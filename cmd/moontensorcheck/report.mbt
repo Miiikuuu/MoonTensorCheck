@@ -9,7 +9,7 @@ fn describe(info : @mtc.TensorInfo?) -> String {
 }
 
 ///|
-fn show_report(report : @mtc.Report) -> Unit {
+fn show_comparison(report : @mtc.Comparison) -> Unit {
   for c in report.checks {
     let name = @json.to_json(c.name).stringify()
     println(
@@ -17,6 +17,10 @@ fn show_report(report : @mtc.Report) -> Unit {
     )
     if c.atol is Some(a) && c.rtol is Some(r) {
       println("  atol=\{a} rtol=\{r}")
+    }
+    if c.metric is Some(m) {
+      let bound = if m.metric == "l2" { "maximum" } else { "minimum" }
+      println("  \{m.metric}=\{m.value} \{bound}=\{m.threshold}")
     }
     if c.stats is Some(s) {
       if s.decision is Some(d) {

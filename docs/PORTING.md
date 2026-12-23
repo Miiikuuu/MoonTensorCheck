@@ -1,6 +1,6 @@
 # Polygraphy porting guide
 
-MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons plus single-set validation. Model execution, GPU backends, calibration, postprocessing and the other Polygraphy metrics are outside v0.1.
+MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics and single-set validation. Model execution, GPU backends, calibration, postprocessing and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries
 
@@ -10,7 +10,7 @@ cmd/moontensorcheck  →  root library (lib.mbt)  →  comparator
                                  └──────→ json ───────┘
 ```
 
-- The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
+- The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `compare_metric`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
 - The [JSON reader](../json/serde.mbt) decodes documents and special float strings. Both the reader and in-memory callers use [the same validator](../comparator/tensor.mbt) to build an ordered set of tensors.
 - The [comparator](../comparator) operates on immutable shapes and samples. It has no dependency on the JSON reader, filesystem or CLI. The report types derive `ToJson` for consumers.
 - The [native CLI](../cmd/moontensorcheck) handles arguments, file access, output formatting and exit codes. A future input adapter can call `from_tensors` without changing the numerical code.
@@ -27,6 +27,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [`comparator/util.py`][stats] | [`stats.mbt`](../comparator/stats.mbt) | One pass computes counts and maxima. Store the first ten failures with zero-based coordinates. |
 | [`SimpleThreshold.passed`][threshold] and [reductions][aggregates] | [`reduction.mbt`](../comparator/reduction.mbt) | Independent absolute and relative reductions select the verdict. Diagnostic samples always use the elementwise mask. |
 | [`_per_output_options`][per-output] and [`value_or_from_dict`][bounds] | [`options.mbt`](../comparator/options.mbt), [`comparator.mbt`](../comparator/comparator.mbt) | Absolute and relative tolerances, modes and quantiles use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
+| [Scalar metric functions][scalar] | [`metric.mbt`](../comparator/metric.mbt) | L2, cosine similarity, PSNR and SNR with per-output thresholds. |
 | [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One materialized set, all outputs in input order. No streaming or early termination. Counts and bounded samples extend the upstream boolean verdict. |
 | [`json/serde.py`][serde] | [`json/serde.mbt`](../json/serde.mbt) | MoonTensorCheck uses its own [document format](../README.md#input-format). Polygraphy run files require conversion. |
 
@@ -78,6 +79,19 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 - The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
 - Median and quantile use two O(n) buffers. [Rank selection](../comparator/select.mbt) partitions the buffers in place and scans the shorter side for an adjacent value. A work limit bounds partitioning to six times the input length, after which only the remaining interval is sorted. The typical cost is linear, with an O(n log n) fallback. The other modes have bounded auxiliary storage for reduction.
 
+## Scalar metrics
+
+`compare_metric` compares equal shapes by exact name. `metric` selects the formula. `threshold` sets the global bound and `threshold_by_name` overrides individual outputs. All bounds must be finite, L2 requires a nonnegative limit and cosine requires a value in [−1, 1]. Scores are computed in float64 with bounded, pairwise accumulators. Floating-point exponentiation and logarithms can differ in the last bits across platforms.
+
+| CLI metric | Default test | Notes |
+| --- | --- | --- |
+| `l2` | distance ≤ 1e-5 | Square root of summed squared differences. Equal empty tensors score 0. |
+| `cosine` | similarity ≥ 0.997 | Dot product divided by the product of norms. Two zero vectors score 1, a single zero vector scores 0. |
+| `psnr` | score ≥ 30 dB | 20 log₁₀(peak) − 10 log₁₀(MSE). Use the reference maximum, falling back to 1 if nonpositive. |
+| `snr` | score ≥ 20 dB | 10 log₁₀(mean reference power / MSE). A zero signal with positive noise scores −∞. |
+
+Both dB metrics return +∞ for zero MSE and NaN for empty inputs. A NaN score always fails. A zero vector can trigger cosine's zero-norm rule even when its partner contains nonfinite values. Use validation with `--check-inf` when inputs must be finite. The [metric tests](../tests/test_metrics.py) pass reference first to the upstream metric functions. This differs from the operand order needed by `SimpleCompareFunc`.
+
 ## Single-set validation matrix
 
 Polygraphy 0.53.6 implements `check_inf` with `isfinite`. The table shows the verdict for a tensor containing only the indicated value. Finite values always pass.
@@ -115,3 +129,4 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [validation]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/comparator.py#L834
 [threshold]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L108-L139
 [aggregates]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L990-L1027
+[scalar]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1272-L1593

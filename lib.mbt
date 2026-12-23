@@ -10,11 +10,34 @@ pub using @comparator {
   type Stats,
   type Decision,
   type Check,
+  type Comparison,
+  type MetricDecision,
   type Report,
   type ValidationReport,
   type ValidationCheck,
   type InvalidValue,
   validate,
+}
+
+///|
+/// Compare named outputs using l2, cosine, psnr or snr. The reference
+/// determines the PSNR peak and SNR signal. Named thresholds take priority.
+pub fn compare_metric(
+  reference : Tensors,
+  actual : Tensors,
+  metric~ : String,
+  threshold? : Double,
+  threshold_by_name? : Map[String, Double],
+) -> Comparison raise InputError {
+  @comparator.compare_metric(
+    reference,
+    actual,
+    metric~,
+    threshold?,
+    threshold_by_name?,
+  ) catch {
+    e => raise input_error(e)
+  }
 }
 
 ///|

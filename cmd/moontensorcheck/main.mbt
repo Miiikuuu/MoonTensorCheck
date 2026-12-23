@@ -29,6 +29,21 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return if report.passed { 0 } else { 1 }
   }
   let actual = load(path)
+  if options.metric is Some(metric) {
+    let result = @mtc.compare_metric(
+      reference,
+      actual,
+      metric~,
+      threshold?=options.threshold,
+      threshold_by_name=options.threshold_by_name,
+    )
+    if options.json {
+      println(@json.to_json(result).stringify())
+    } else {
+      show_comparison(result)
+    }
+    return if result.passed { 0 } else { 1 }
+  }
   let report = @mtc.compare_stat(
     reference,
     actual,
@@ -45,7 +60,7 @@ async fn run(args : ArrayView[String]) -> Int32 {
   if options.json {
     println(@json.to_json(report).stringify())
   } else {
-    show_report(report)
+    show_comparison(report.comparison())
   }
   if report.passed {
     0

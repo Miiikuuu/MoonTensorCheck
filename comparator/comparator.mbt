@@ -63,8 +63,8 @@ pub fn compare_stat(
   let global = Tolerance::new(atol~, rtol~, equal_inf~)
   check_overrides(reference, atol_by_name, "atol")
   check_overrides(reference, rtol_by_name, "rtol")
-  let checks : Array[Check] = Array(capacity=reference.entries.length())
-  for name, expected in reference.entries {
+  let comparison = run_comparison(reference, actual, (expected, t, check) => {
+    let name = expected.name
     let mode = modes.get(name).unwrap_or(default_mode)
     let named = atol_by_name.contains(name) || rtol_by_name.contains(name)
     let tolerance = if named {
@@ -76,9 +76,66 @@ pub fn compare_stat(
     } else {
       global
     }
-    checks.push(
-      check_output(expected, actual.entries.get(name), tolerance, mode, named~),
-    )
+    let bounded = if named {
+      { ..check, atol: Some(tolerance.atol), rtol: Some(tolerance.rtol), }
+    } else {
+      check
+    }
+    guard t is Some(observed) else { return bounded }
+    let stats = measure(expected, observed, tolerance, mode)
+    let passed = match stats.decision {
+      None => stats.mismatches == 0
+      Some(d) => d.passed
+    }
+    { ..bounded, status: verdict(passed), stats: Some(stats), }
+  })
+  {
+    passed: comparison.passed,
+    first_failure: comparison.first_failure,
+    atol,
+    rtol,
+    equal_inf,
+    checks: comparison.checks,
+  }
+}
+
+///|
+fn verdict(passed : Bool) -> String {
+  if passed {
+    PASS
+  } else {
+    "mismatch"
+  }
+}
+
+///|
+/// Apply a comparison strategy to reference outputs in order. A missing or
+/// mismatched output has metadata but no usable candidate. This keeps shape
+/// checks and the order of unexpected outputs consistent across strategies.
+fn run_comparison(
+  reference : Tensors,
+  actual : Tensors,
+  evaluate : (Tensor, Tensor?, Check) -> Check raise InputError,
+) -> Comparison raise InputError {
+  let checks : Array[Check] = Array(capacity=reference.entries.length())
+  for name, expected in reference.entries {
+    let observed = actual.entries.get(name)
+    let (status, candidate) = match observed {
+      None => ("missing", None)
+      Some(t) if t.shape != expected.shape => ("shape_mismatch", None)
+      Some(_) => (PASS, observed)
+    }
+    let check : Check = {
+      name,
+      status,
+      reference: Some(expected.info()),
+      actual: observed.map(t => t.info()),
+      stats: None,
+      metric: None,
+      atol: None,
+      rtol: None,
+    }
+    checks.push(evaluate(expected, candidate, check))
   }
   for name, t in actual.entries {
     if !reference.entries.contains(name) {
@@ -88,6 +145,7 @@ pub fn compare_stat(
         reference: None,
         actual: Some(t.info()),
         stats: None,
+        metric: None,
         atol: None,
         rtol: None,
       })
@@ -100,53 +158,5 @@ pub fn compare_stat(
   } nobreak {
     None
   }
-  {
-    passed: first_failure is None,
-    first_failure,
-    atol,
-    rtol,
-    equal_inf,
-    checks,
-  }
-}
-
-///|
-/// Only a matched pair with identical dimensions can reach the numeric loop.
-fn check_output(
-  expected : Tensor,
-  observed : Tensor?,
-  tolerance : Tolerance,
-  mode : Mode,
-  named~ : Bool,
-) -> Check {
-  let (status, stats) = match observed {
-    None => ("missing", None)
-    Some(t) if t.shape != expected.shape => ("shape_mismatch", None)
-    Some(t) => {
-      let stats = measure(expected, t, tolerance, mode)
-      let passed = match stats.decision {
-        None => stats.mismatches == 0
-        Some(d) => d.passed
-      }
-      let status = if passed { PASS } else { "mismatch" }
-      (status, Some(stats))
-    }
-  }
-  {
-    name: expected.name,
-    status,
-    reference: Some(expected.info()),
-    actual: observed.map(t => t.info()),
-    stats,
-    atol: if named {
-      Some(tolerance.atol)
-    } else {
-      None
-    },
-    rtol: if named {
-      Some(tolerance.rtol)
-    } else {
-      None
-    },
-  }
+  { passed: first_failure is None, first_failure, checks, }
 }

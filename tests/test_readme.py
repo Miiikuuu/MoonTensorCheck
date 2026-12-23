@@ -36,7 +36,19 @@ class ReadmeExamples(unittest.TestCase):
             for line in snippet.splitlines()
             if line.startswith(prefix)
         ]
-        failures = [None, "product", "conv", "features", None, "mixed", None, "loss", "scores"]
+        failures = [
+            None,
+            "product",
+            "conv",
+            "features",
+            None,
+            "mixed",
+            None,
+            None,
+            "conv",
+            "loss",
+            "scores",
+        ]
         self.assertEqual(len(commands), len(failures))
         for command, failure in zip(commands, failures, strict=True):
             with self.subTest(command=command):

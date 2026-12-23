@@ -8,6 +8,8 @@ import {
 // Values
 pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
 
+pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double]) -> Comparison raise InputError
+
 pub fn compare_named(Tensors, Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
 
 pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
@@ -29,8 +31,16 @@ pub struct Check {
   reference : TensorInfo?
   actual : TensorInfo?
   stats : Stats?
+  metric : MetricDecision?
   atol : Double?
   rtol : Double?
+}
+
+#derive(@json.ToJson)
+pub struct Comparison {
+  passed : Bool
+  first_failure : String?
+  checks : Array[Check]
 }
 
 #derive(@json.ToJson)
@@ -49,6 +59,14 @@ pub struct InvalidValue {
 }
 
 #derive(@json.ToJson)
+pub struct MetricDecision {
+  metric : String
+  threshold : Double
+  value : Double
+  passed : Bool
+}
+
+#derive(@json.ToJson)
 pub struct Report {
   passed : Bool
   first_failure : String?
@@ -57,6 +75,7 @@ pub struct Report {
   equal_inf : Bool
   checks : Array[Check]
 }
+pub fn Report::comparison(Self) -> Comparison
 
 #derive(@json.ToJson)
 pub struct Sample {

@@ -33,6 +33,40 @@ priv struct Measurement {
 }
 
 ///|
+#derive(ToJson)
+priv struct ScoreMeasurement {
+  samples_ms : Array[Double]
+  passed : Bool
+  score : Double
+}
+
+///|
+fn run_metric(
+  a : @mtc.Tensors,
+  b : @mtc.Tensors,
+  metric : String,
+  repeats : Int32,
+) -> Unit raise {
+  let samples_ms = []
+  for i in 0..<=repeats {
+    let t = @bench.monotonic_clock_start()
+    let result = @mtc.compare_metric(a, b, metric~)
+    let elapsed = @bench.monotonic_clock_end(t)
+    if i > 0 {
+      samples_ms.push(elapsed / 1000.0)
+    }
+    if i == repeats {
+      let summary : ScoreMeasurement = {
+        samples_ms,
+        passed: result.passed,
+        score: result.checks[0].metric.unwrap().value,
+      }
+      println(@json.to_json(summary).stringify())
+    }
+  }
+}
+
+///|
 async fn run(args : ArrayView[String]) -> Unit {
   guard args.length() == 3 || args.length() == 5 else {
     fail("expected SIZE REPEATS MODE [REFERENCE ACTUAL]")
@@ -47,6 +81,9 @@ async fn run(args : ArrayView[String]) -> Unit {
     Some((values(n, false), values(n, true)))
   } else {
     None
+  }
+  if mode is ("l2" | "cosine" | "psnr" | "snr") && inputs is Some((a, b)) {
+    return run_metric(a, b, mode, repeats)
   }
   let samples_ms = []
   for i in 0..<=repeats {

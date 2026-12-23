@@ -8,6 +8,8 @@ import {
 // Values
 pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
+pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise InputError
+
 pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
 pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
@@ -28,9 +30,13 @@ pub(all) suberror InputError {
 // Type aliases
 pub using @comparator {type Check}
 
+pub using @comparator {type Comparison}
+
 pub using @comparator {type Decision}
 
 pub using @comparator {type InvalidValue}
+
+pub using @comparator {type MetricDecision}
 
 pub using @comparator {type Report}
 

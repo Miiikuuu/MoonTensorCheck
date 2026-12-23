@@ -53,7 +53,7 @@ python3 -m venv .venv
 .venv/bin/ruff format --check benchmarks tests examples
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
-.venv/bin/python tests/test_polygraphy.py
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python benchmarks/run.py --sizes 4096 --repeats 2
 ```
 

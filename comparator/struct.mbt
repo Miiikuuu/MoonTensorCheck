@@ -37,7 +37,7 @@ pub struct TensorInfo {
 }
 
 ///|
-/// The outcome for one name. Only equal-shape pairs have statistics.
+/// The outcome for one name. Only equal-shape pairs have measurements.
 #derive(ToJson)
 pub struct Check {
   name : String
@@ -45,9 +45,29 @@ pub struct Check {
   reference : TensorInfo?
   actual : TensorInfo?
   stats : Stats?
+  metric : MetricDecision?
   // Effective values for explicitly configured outputs only.
   atol : Double?
   rtol : Double?
+}
+
+///|
+/// Verdict and ordered checks shared by the supported comparison strategies.
+#derive(ToJson)
+pub struct Comparison {
+  passed : Bool
+  first_failure : String?
+  checks : Array[Check]
+}
+
+///|
+/// Access the common verdict and checks without copying tensor diagnostics.
+pub fn Report::comparison(self : Report) -> Comparison {
+  {
+    passed: self.passed,
+    first_failure: self.first_failure,
+    checks: self.checks,
+  }
 }
 
 ///|

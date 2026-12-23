@@ -6,6 +6,9 @@ let usage =
   #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
+  #|  --metric MODE  l2, cosine, psnr or snr (exclusive with error statistics)
+  #|  --threshold N  Maximum L2 or minimum cosine, PSNR or SNR
+  #|  --threshold-for NAME N   Override the metric threshold for one output
   #|  --check-error-stat MODE   elemwise (default), max, mean, median or quantile
   #|  --check-error-stat-for NAME MODE   Override the mode for one reference output
   #|  --error-quantile Q        Default for quantile outputs in [0, 1] (default 0.99)
@@ -23,6 +26,9 @@ let usage =
 priv struct Options {
   reference : String
   actual : String?
+  metric : String?
+  threshold : Double?
+  threshold_by_name : Map[String, Double]
   check_error_stat : String
   error_quantile : Double?
   check_error_stat_by_name : Map[String, String]
@@ -41,6 +47,9 @@ priv struct Options {
 /// Parse user arguments without the executable name. None requests help.
 fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
+  let mut metric = None
+  let mut threshold = None
+  let threshold_by_name = Map([])
   let mut stat = None
   let mut error_quantile = None
   let check_error_stat_by_name = Map([])
@@ -58,6 +67,20 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
+      "--metric" => {
+        guard metric is None && i + 1 < args.length() else {
+          raise @mtc.InvalidInput("expected one --metric MODE")
+        }
+        metric = Some(args[i + 1])
+        continue i + 2
+      }
+      "--threshold" => {
+        guard threshold is None else {
+          raise @mtc.InvalidInput("duplicate --threshold")
+        }
+        threshold = Some(parse_bound(args, i + 1, arg))
+        continue i + 2
+      }
       "--check-error-stat" => {
         guard stat is None && i + 1 < args.length() else {
           raise @mtc.InvalidInput("expected one --check-error-stat MODE")
@@ -95,7 +118,10 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
         check_error_stat_by_name[name] = args[i + 2]
         continue i + 3
       }
-      "--atol-for" | "--rtol-for" | "--error-quantile-for" => {
+      "--atol-for"
+      | "--rtol-for"
+      | "--error-quantile-for"
+      | "--threshold-for" => {
         guard i + 2 < args.length() else {
           raise @mtc.InvalidInput("\{arg} needs NAME N")
         }
@@ -103,6 +129,7 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
         let bounds = match arg {
           "--atol-for" => atol_by_name
           "--rtol-for" => rtol_by_name
+          "--threshold-for" => threshold_by_name
           _ => error_quantile_by_name
         }
         guard !bounds.contains(name) else {
@@ -118,22 +145,31 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
       _ => paths.push(arg)
     }
   }
+  let no_bounds = stat is None &&
+    error_quantile is None &&
+    check_error_stat_by_name.is_empty() &&
+    error_quantile_by_name.is_empty() &&
+    atol is None &&
+    rtol is None &&
+    !equal_inf &&
+    atol_by_name.is_empty() &&
+    rtol_by_name.is_empty()
+  let no_thresholds = threshold is None && threshold_by_name.is_empty()
   if validate {
-    guard paths.length() == 1 &&
-      stat is None &&
-      error_quantile is None &&
-      check_error_stat_by_name.is_empty() &&
-      error_quantile_by_name.is_empty() &&
-      atol is None &&
-      rtol is None &&
-      !equal_inf &&
-      atol_by_name.is_empty() &&
-      rtol_by_name.is_empty() else {
+    guard paths.length() == 1 && no_bounds && metric is None && no_thresholds else {
       raise @mtc.InvalidInput(
         "--validate expects one file and no comparison options",
       )
     }
   } else {
+    if metric is Some(_) && !no_bounds {
+      raise @mtc.InvalidInput(
+        "--metric cannot be combined with error statistics or tolerances",
+      )
+    }
+    if metric is None && !no_thresholds {
+      raise @mtc.InvalidInput("metric thresholds require --metric")
+    }
     guard !check_inf && check_nan else {
       raise @mtc.InvalidInput("validation flags require --validate")
     }
@@ -142,6 +178,9 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   Some({
     reference: paths[0],
     actual: paths.get(1),
+    metric,
+    threshold,
+    threshold_by_name,
     check_error_stat: stat.unwrap_or("elemwise"),
     error_quantile,
     check_error_stat_by_name,
@@ -169,7 +208,10 @@ fn parse_bound(
   let value = @string.parse_double(args[index]) catch {
     _ => raise @mtc.InvalidInput("invalid number for \{arg}: \{args[index]}")
   }
-  guard value.is_finite() && value >= 0 else {
+  guard value.is_finite() else {
+    raise @mtc.InvalidInput("\{arg} must be finite")
+  }
+  guard value >= 0 || arg is ("--threshold" | "--threshold-for") else {
     raise @mtc.InvalidInput("\{arg} must be finite and non-negative")
   }
   value

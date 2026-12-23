@@ -103,6 +103,17 @@ moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/stat
 
 Repeat `--check-error-stat-for NAME MODE` for different outputs. Quantile outputs use `--error-quantile Q` (inclusive range 0–1, default 0.99) unless `--error-quantile-for NAME Q` overrides it. A named quantile requires that output to use quantile mode. Unknown names, duplicate settings for the same option and name, and unused quantile settings for other modes are input errors.
 
+### Compare whole tensors
+
+Use cosine similarity to check direction, or L2 to limit the total change. The first command passes. The second fails only on `conv`, whose L2 distance is about 0.00523.
+
+```sh
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --metric cosine --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --metric l2 --threshold 0.006 --threshold-for conv 0.005
+```
+
+Use `@mtc.compare_metric(reference, actual, metric="snr", threshold=20)` for the same check in memory. L2 has a maximum of 1e-5 by default. Cosine, PSNR and SNR have minimums of 0.997, 30 dB and 20 dB. Pass the reference first. Each matched pair reports a score, threshold and verdict in `checks[].metric`. These [metrics](docs/PORTING.md#scalar-metrics) have their own thresholds, so omit elementwise options such as `--atol`.
+
 ### Validate one file
 
 ```sh
@@ -246,7 +257,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
-.venv/bin/python tests/test_polygraphy.py
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareFunc` with the actual values first and the reference second. They check the overall verdict and available maximum errors, then compare each element separately to verify mismatch counts and indices. Independent tests cover strict name matching, exit codes, and input validation.
@@ -362,6 +373,17 @@ moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/stat
 ```
 
 可重复使用 `--check-error-stat-for NAME MODE` 为不同输出指定模式。分位数模式默认使用 `--error-quantile Q`，取值范围为闭区间 [0, 1]，默认值为 0.99。用 `--error-quantile-for NAME Q` 单独指定分位点时，该输出必须采用分位数模式。未知名称、重复设置同一输出的同一选项、给其他模式指定分位点都会返回 `2`。
+
+### 比较整个张量
+
+用余弦相似度检查方向是否接近，用 L2 限制整体偏差。第一条命令通过，第二条命令只有 `conv` 层失败，其 L2 距离约为 0.00523。
+
+```sh
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --metric cosine --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --metric l2 --threshold 0.006 --threshold-for conv 0.005
+```
+
+在内存中可调用 `@mtc.compare_metric(reference, actual, metric="snr", threshold=20)`。L2 默认上限是 1e-5，余弦相似度、PSNR 和 SNR 默认下限分别是 0.997、30 dB 和 20 dB。基准张量放在前面，匹配成功的输出在 `checks[].metric` 中给出分数、阈值和判定。[这些指标](docs/PORTING.md#scalar-metrics)使用独立阈值，请勿同时传入 `--atol` 等逐元素选项。
 
 ### 单文件校验
 
@@ -506,7 +528,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
-.venv/bin/python tests/test_polygraphy.py
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。

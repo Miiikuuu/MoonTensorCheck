@@ -13,8 +13,8 @@ python benchmarks/run.py --baseline target/before.json --output target/after.jso
 ```
 
 - Use `--sizes 4096 --repeats 2` for a smoke test. The default measures 100,000 and 1,000,000 pairs seven times each after one warm-up. Use `--modes median quantile --skip-json` to focus on ordered statistics.
-- Each worker uses one pair of float64 vectors with deterministic binary fractions. The driver checks the verdict and both errors before reporting timings. The elementwise rows compare diagnostic maxima. The other rows compare their decision statistics.
-- In-memory timing starts after input construction. Default bounds are both 1e-5. The `strict` row sets both to zero to exercise mismatches. The quantile is 0.99. The NumPy comparator gets the candidate first to match the reference denominator. Polygraphy 0.53.6 computes additional summaries, including the median, in elementwise mode. These are timings of public APIs with different diagnostic work.
+- Each worker uses one pair of float64 vectors with deterministic binary fractions. The driver checks the verdict and both errors or the selected scalar score before reporting timings. The elementwise rows compare diagnostic maxima. The other rows compare their decision statistics.
+- In-memory timing starts after input construction. Default bounds are both 1e-5. The `strict` row sets both to zero to exercise mismatches. The quantile is 0.99. The NumPy error comparator gets the candidate first to match the reference denominator. Scalar metrics use reference first. Polygraphy 0.53.6 computes additional summaries, including the median, in elementwise mode. These are timings of public APIs with different diagnostic work.
 - `json+elemwise` includes reading the same warm files, decoding, and comparing. Python adapts the MoonTensorCheck schema with `json.load` and NumPy. This is a synthetic adapter workload. Neither timer includes process startup, imports, test data generation or printing.
 - Times are medians in milliseconds. `Poly/MTC` divides Polygraphy's time by MoonTensorCheck's. Where GNU time is available on Linux, RSS is the peak for a fresh worker process in MiB, including inputs, interpreter, libraries, warm-up and all iterations. Elsewhere the table shows a dash.
 - A `(check)` flag indicates a native median more than 20% above a matching baseline row. Repeat on an idle machine before investigating. CI checks numerical agreement only.
@@ -44,11 +44,22 @@ The two JSON files total 35.05 MiB. Peak RSS fell from 111.3 to 82.2 MiB for rea
 
 Treat the ratios as measurements of this workload. Data order, hardware, file formatting and the statistics computed by each API affect the results. The JSON row measures the Python adapter plus Polygraphy. It does not measure Polygraphy's native saved-results format.
 
+### Scalar metrics
+
+The same machine and toolchain measured one million pairs with `--sizes 1000000 --repeats 13 --modes l2 cosine psnr snr --skip-json`. The measurements include the public comparison API. Each MoonBit metric accumulates its products in one pass without allocating full-size temporary arrays.
+
+| Metric | MoonTensorCheck ms | Polygraphy ms | MoonTensorCheck MiB | Polygraphy MiB |
+| --- | ---: | ---: | ---: | ---: |
+| L2 | 0.588 | 4.169 | 18.3 | 62.6 |
+| Cosine | 0.816 | 2.606 | 18.3 | 55.0 |
+| PSNR | 0.728 | 6.365 | 18.3 | 62.7 |
+| SNR | 0.714 | 4.826 | 18.2 | 62.5 |
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
 
-默认用 10 万、100 万对 float64 数值，预热 1 次、正式运行 7 次，取毫秒中位数。两边使用相同的二进制可精确表示的数据，并核对判定与两项误差。内存测试排除构造输入的时间。`strict` 使用零容差来覆盖大量超差的情况，其他模式两项容差均为 1e-5，分位点为 0.99。Polygraphy 0.53.6 在逐元素模式下也计算中位数等额外统计量，解读结果时需考虑两套 API 的工作量差异。
+默认用 10 万、100 万对 float64 数值，预热 1 次、正式运行 7 次，取毫秒中位数。两边使用相同的二进制可精确表示的数据，并核对判定与两项误差或对应的指标分数。内存测试排除构造输入的时间。`strict` 使用零容差来覆盖大量超差的情况，其他模式两项容差均为 1e-5，分位点为 0.99。Polygraphy 0.53.6 在逐元素模式下也计算中位数等额外统计量，解读结果时需考虑两套 API 的工作量差异。
 
 `json+elemwise` 从相同的缓存文件读取、解码并比较，Python 端用 `json.load` 与 NumPy 适配本项目格式。计时排除启动、导入依赖、生成数据和打印报告。Linux 上使用 GNU time 获取独立进程峰值 RSS，包含输入、运行时和库。表中的 `Poly/MTC` 是 Polygraphy 耗时除以 MoonTensorCheck 耗时。相对基线慢 20% 以上会提示复测，CI 仅检查数值一致性。
 
@@ -57,3 +68,5 @@ Treat the ratios as measurements of this workload. Data order, hardware, file fo
 [上表](#measurements)比较了优化前的 `923f533`、优化后的 `4b99c74` 和 Polygraphy 0.53.6。测试使用 i7-13700H 的同一个逻辑核心，预热一次后取 9 次运行的中位数。百万对数值的中位数和第 99 百分位数计算分别加速 10.09 倍和 20.09 倍。读取合计 35.05 MiB 的两份 JSON 并逐元素比较，加速 3.20 倍，进程峰值内存从 111.3 降至 82.2 MiB。
 
 中位数和分位数现在按排名选值，最大误差复用诊断统计，均值直接用八个 float32 局部变量累加。输入顺序、文件格式、机器负载以及两个库额外执行的统计都会影响实际耗时。参见[全部测量数据](measurements.csv)和[解析及数值细节](../docs/PORTING.md#json-decoding)。
+
+[四项指标](#scalar-metrics)使用相同机器和工具链，分别预热一次后取 13 次运行的中位数。对百万对输入，MoonTensorCheck 单次遍历同时累加各项乘积，不分配与输入等大的中间数组。实测仅代表这组数据及运行环境。

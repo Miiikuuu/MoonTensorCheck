@@ -9,8 +9,22 @@ from pathlib import Path
 
 import numpy as np
 import polygraphy
-from polygraphy.comparator import IterationResult, SimpleCompareFunc
+from polygraphy.comparator import (
+    CosineSimilarityCompareFunc,
+    IterationResult,
+    L2CompareFunc,
+    PsnrCompareFunc,
+    SimpleCompareFunc,
+    SnrCompareFunc,
+)
 from polygraphy.logger import G_LOGGER
+
+METRICS = {
+    "l2": (L2CompareFunc, "l2_norm"),
+    "cosine": (CosineSimilarityCompareFunc, "cosine_similarity"),
+    "psnr": (PsnrCompareFunc, "psnr"),
+    "snr": (SnrCompareFunc, "snr"),
+}
 
 
 def inputs(size):
@@ -44,28 +58,38 @@ def compare_files(compare, ref_path, actual_path):
 def run(size, repeats, mode, *paths):
     stat = "elemwise" if mode == "strict" else mode
     bound = 0.0 if mode == "strict" else 1e-5
-    compare = SimpleCompareFunc(
-        check_error_stat=stat, atol=bound, rtol=bound, error_quantile=0.99
-    )
+    if mode in METRICS:
+        compare = METRICS[mode][0]()
+    else:
+        compare = SimpleCompareFunc(
+            check_error_stat=stat, atol=bound, rtol=bound, error_quantile=0.99
+        )
     if not paths:
         ref, actual = inputs(size)
+        pair = (ref, actual) if mode in METRICS else (actual, ref)
     samples = []
     with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
         for i in range(repeats + 1):
             start = time.perf_counter_ns()
-            verdicts = compare_files(compare, *paths) if paths else compare(actual, ref)
+            verdicts = compare_files(compare, *paths) if paths else compare(*pair)
             elapsed = time.perf_counter_ns() - start
             result = verdicts["x"]
-            if bool(result) != (mode != "strict"):
+            if mode not in METRICS and bool(result) != (mode != "strict"):
                 raise ValueError("Unexpected Polygraphy benchmark verdict")
             if i:
                 samples.append(elapsed / 1e6)
     metric = "max" if stat == "elemwise" else stat
+    if mode in METRICS:
+        scores = {"score": float(getattr(result, METRICS[mode][1]))}
+    else:
+        scores = {
+            "abs_diff": float(getattr(result, f"{metric}_absdiff")),
+            "rel_diff": float(getattr(result, f"{metric}_reldiff")),
+        }
     return {
         "samples_ms": samples,
         "passed": bool(result),
-        "abs_diff": float(getattr(result, f"{metric}_absdiff")),
-        "rel_diff": float(getattr(result, f"{metric}_reldiff")),
+        **scores,
         "numpy": np.__version__,
         "polygraphy": polygraphy.__version__,
     }
