@@ -42,6 +42,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
 
+## JSON decoding
+
+For documents of at least 4096 UTF-16 code units, the [dense reader](../json/dense.mbt) tries to decode flat data arrays directly into numeric buffers. The core JSON decoder still parses the metadata and checks duplicate keys. An escaped key, unrelated data array, unexpected token or invalid metadata sends the original text to the general reader, preserving error details. Both paths call `from_tensors` for names, shapes and dtypes.
+
+The [decimal converter](../json/number.mbt) accepts only tokens already checked against JSON number syntax. Exact operands use one division. When the significand or divisor is too large, the converter brackets the scaled result using a 64-bit reciprocal. It uses a result only if both endpoints round to the same double. Ambiguous cases, longer numbers and exponents outside the supported range use the standard converter. [Cross-backend tests](../json/dense_wbtest.mbt) check binary64 bit patterns against core JSON, including signed zero.
+
 ## Aggregate decisions
 
 Use `compare_stat` or `--check-error-stat` to select the default mode. The original `compare` and `compare_named` stay elementwise. In aggregate modes `stats.decision` stores the selected mode, optional quantile, both measured errors and the verdict. Each output uses its effective named or global bounds. Missing names and unequal shapes still fail before numerical comparison.

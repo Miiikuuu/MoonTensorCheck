@@ -65,3 +65,45 @@ test "bad data identifies both tensor and flat index" {
   }
   assert_true(message.contains("x: invalid data[1]"))
 }
+
+///|
+test "large documents retain strict JSON grammar and data indices" {
+  let padding = " ".repeat(4096)
+  for
+    item in [
+      "+1", ".5", "1.", "3E", "3E+", "1_2", "0x01", "02", "-00", "1e999", "", "null",
+      "false", "3 4", "3, ", ",4", "[1]", "NaN", "\"+Infinity\"",
+    ] {
+    ignore(@test.expect_error(() => one("[2]", "[1,\{padding}\{item}]")))
+  }
+  let invalid = @test.expect_error(() => one("[2]", "[1,\{padding}\"error\"]"))
+  guard invalid is @comparator.InvalidInput(message) else {
+    fail("expected indexed input error")
+  }
+  assert_true(message.contains("x: invalid data[1]"))
+  for
+    fields in [
+      "\"data\":[1],\"data\":[2]", "\"data\":[1],\"da\\u0074a\":[2]", "\"data\":[1],\"meta\":{\"key\":1,\"key\":2}",
+      "\"data\":[1] trailing", "\"meta\":{\"data\":[1]}", "\"meta\":{\"data\":[1]},\"data\":null",
+    ] {
+    let text = "\{padding}{\"tensors\":[{\"name\":\"x\",\"dtype\":\"float64\",\"shape\":[],\{fields}}]}"
+    ignore(@test.expect_error(() => @json.parse(text)))
+  }
+}
+
+///|
+test "metadata and escapes cannot redirect a data buffer to another tensor" {
+  let extra =
+    #|{"meta":{"data":[42]},"tensors":[
+    #|  {"name":"a","shape":[],"dtype":"float32","data":[1]},
+    #|  {"name":"b","shape":[],"dtype":"float32","da\u0074a":[2]}]}
+  let escaped =
+    #|{"note":"\"data\":[66]","tensors":[
+    #|  {"name":"a","shape":[],"dtype":"float32","data":[1]},
+    #|  {"name":"b","shape":[],"dtype":"float32","data":[2]}]}
+  for text in [extra, escaped] {
+    let regular = @json.parse(text)
+    let large = @json.parse(" ".repeat(4096) + text)
+    assert_true(@comparator.compare(regular, large, atol=0, rtol=0).passed)
+  }
+}
