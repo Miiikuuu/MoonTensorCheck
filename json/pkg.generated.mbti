@@ -1,0 +1,17 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/json"
+
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub fn parse(String) -> @comparator.Tensors raise @comparator.InputError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

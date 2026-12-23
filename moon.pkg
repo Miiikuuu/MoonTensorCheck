@@ -1,6 +1,6 @@
 import {
-  "moonbitlang/core/json",
-  "moonbitlang/core/double",
+  "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/json" @tensor_json,
 }
 
 import {

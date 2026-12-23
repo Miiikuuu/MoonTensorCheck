@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+/// One failing pair and its zero-based row-major coordinates.
+#derive(ToJson)
+pub struct Sample {
+  index : Array[Int32]
+  reference : Double
+  actual : Double
+  abs_diff : Double
+  rel_diff : Double
+}
+
+///|
+/// NaN differences are excluded from maxima. Counts cover the entire tensor,
+/// while samples are limited to the first ten mismatches in row-major order.
+#derive(ToJson)
+pub struct Stats {
+  count : Int32
+  mismatches : Int32
+  mismatch_ratio : Double
+  nan_pairs : Int32
+  inf_pairs : Int32
+  max_abs_diff : Double?
+  max_rel_diff : Double?
+  max_abs_index : Array[Int32]?
+  samples : Array[Sample]
+}
+
+///|
+/// A detached copy of tensor metadata for the report.
+#derive(ToJson)
+pub struct TensorInfo {
+  dtype : String
+  shape : Array[Int32]
+}
+
+///|
+/// The outcome for one name. Only equal-shape pairs have statistics.
+#derive(ToJson)
+pub struct Check {
+  name : String
+  status : String
+  reference : TensorInfo?
+  actual : TensorInfo?
+  stats : Stats?
+}
+
+///|
+/// All outcomes in reference order followed by unexpected outputs.
+#derive(ToJson)
+pub struct Report {
+  passed : Bool
+  first_failure : String?
+  atol : Double
+  rtol : Double
+  equal_inf : Bool
+  checks : Array[Check]
+}
+
+///|
+fn Tensor::info(self : Tensor) -> TensorInfo {
+  { shape: Array::from_iter(self.shape.iter()), dtype: self.dtype, }
+}

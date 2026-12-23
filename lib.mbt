@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+/// Types shared by the JSON and in-memory entry points.
+pub using @comparator {
+  type Tensor,
+  type Tensors,
+  type TensorInfo,
+  type Sample,
+  type Stats,
+  type Check,
+  type Report,
+}
+
+///|
+/// Invalid inputs and options raise this error. A completed comparison
+/// returns a report, including when one or more outputs fail.
+pub(all) suberror InputError {
+  InvalidInput(String)
+}
+
+///|
+// Re-exporting only the type would break existing @mtc.InvalidInput patterns.
+fn input_error(error : @comparator.InputError) -> InputError {
+  let @comparator.InvalidInput(message) = error
+  InvalidInput(message)
+}
+
+///|
+/// Decode one UTF-8 JSON document with a nonempty array of named tensors.
+pub fn parse(text : String) -> Tensors raise InputError {
+  @tensor_json.parse(text) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Validate in-memory tensors in execution order. This accepts the same
+/// names, dimensions and floating-point dtypes as the JSON reader.
+pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
+  @comparator.from_tensors(tensors) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Match outputs by exact name, then compare equal shapes element by element.
+/// Both tolerances default to 1e-5. Set equal_inf to accept same-sign infinities.
+pub fn compare(
+  reference : Tensors,
+  actual : Tensors,
+  atol? : Double,
+  rtol? : Double,
+  equal_inf? : Bool,
+) -> Report raise InputError {
+  @comparator.compare(reference, actual, atol?, rtol?, equal_inf?) catch {
+    e => raise input_error(e)
+  }
+}

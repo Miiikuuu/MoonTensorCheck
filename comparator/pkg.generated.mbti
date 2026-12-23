@@ -1,0 +1,77 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/comparator"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+
+pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
+
+// Errors
+pub(all) suberror InputError {
+  InvalidInput(String)
+}
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Check {
+  name : String
+  status : String
+  reference : TensorInfo?
+  actual : TensorInfo?
+  stats : Stats?
+}
+
+#derive(@json.ToJson)
+pub struct Report {
+  passed : Bool
+  first_failure : String?
+  atol : Double
+  rtol : Double
+  equal_inf : Bool
+  checks : Array[Check]
+}
+
+#derive(@json.ToJson)
+pub struct Sample {
+  index : Array[Int32]
+  reference : Double
+  actual : Double
+  abs_diff : Double
+  rel_diff : Double
+}
+
+#derive(@json.ToJson)
+pub struct Stats {
+  count : Int32
+  mismatches : Int32
+  mismatch_ratio : Double
+  nan_pairs : Int32
+  inf_pairs : Int32
+  max_abs_diff : Double?
+  max_rel_diff : Double?
+  max_abs_index : Array[Int32]?
+  samples : Array[Sample]
+}
+
+pub(all) struct Tensor {
+  name : String
+  shape : ReadOnlyArray[Int32]
+  dtype : String
+  data : ReadOnlyArray[Double]
+}
+
+#derive(@json.ToJson)
+pub struct TensorInfo {
+  dtype : String
+  shape : Array[Int32]
+}
+
+type Tensors
+
+// Type aliases
+
+// Traits

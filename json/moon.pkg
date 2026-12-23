@@ -1,0 +1,9 @@
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+  "moonbitlang/core/double",
+  "moonbitlang/core/json" @core_json,
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

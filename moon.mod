@@ -13,3 +13,5 @@ keywords = [ "tensor", "accuracy", "testing" ]
 preferred_target = "native"
 
 description = "Compare named tensor outputs against a reference in MoonBit"
+
+warnings = "+missing_doc"

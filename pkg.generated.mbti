@@ -2,13 +2,15 @@
 package "Miiikuuu/moon_tensor_check"
 
 import {
-  "moonbitlang/core/json",
+  "Miiikuuu/moon_tensor_check/comparator",
 }
 
 // Values
-pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
-pub fn parse(String) -> Tensors raise InputError
+pub fn from_tensors(ArrayView[@comparator.Tensor]) -> @comparator.Tensors raise InputError
+
+pub fn parse(String) -> @comparator.Tensors raise InputError
 
 // Errors
 pub(all) suberror InputError {
@@ -16,55 +18,20 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
-#derive(@json.ToJson)
-pub struct Check {
-  name : String
-  status : String
-  reference : TensorInfo?
-  actual : TensorInfo?
-  stats : Stats?
-}
-
-#derive(@json.ToJson)
-pub struct Report {
-  passed : Bool
-  first_failure : String?
-  atol : Double
-  rtol : Double
-  equal_inf : Bool
-  checks : Array[Check]
-}
-
-#derive(@json.ToJson)
-pub struct Sample {
-  index : Array[Int32]
-  reference : Double
-  actual : Double
-  abs_diff : Double
-  rel_diff : Double
-}
-
-#derive(@json.ToJson)
-pub struct Stats {
-  count : Int32
-  mismatches : Int32
-  mismatch_ratio : Double
-  nan_pairs : Int32
-  inf_pairs : Int32
-  max_abs_diff : Double?
-  max_rel_diff : Double?
-  max_abs_index : Array[Int32]?
-  samples : Array[Sample]
-}
-
-#derive(@json.ToJson)
-pub struct TensorInfo {
-  dtype : String
-  shape : Array[Int32]
-}
-
-type Tensors
 
 // Type aliases
+pub using @comparator {type Check}
+
+pub using @comparator {type Report}
+
+pub using @comparator {type Sample}
+
+pub using @comparator {type Stats}
+
+pub using @comparator {type Tensor}
+
+pub using @comparator {type TensorInfo}
+
+pub using @comparator {type Tensors}
 
 // Traits
