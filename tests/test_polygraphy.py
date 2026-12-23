@@ -7,6 +7,7 @@ import math
 import tempfile
 import unittest
 import warnings
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -290,6 +291,78 @@ class PolygraphyParity(unittest.TestCase):
                 for item in json.loads(result.stdout)["checks"]:
                     self.assertEqual(item["status"] == "pass", bool(expected[item["name"]]))
                 self.assertEqual(result.returncode, 0 if all(expected.values()) else 1)
+
+    def test_per_output_statistics(self):
+        base = EXAMPLES / "statistics"
+        ref, actual = base / "reference.json", base / "actual.json"
+        expected, observed = read_tensors(ref), read_tensors(actual)
+        modes = ["elemwise", "max", "mean", "median", "quantile"]
+        for default, spike in product(modes, repeat=2):
+            with (
+                self.subTest(default=default, spike=spike),
+                G_LOGGER.verbosity(G_LOGGER.CRITICAL),
+            ):
+                args = [
+                    ref,
+                    actual,
+                    "--json",
+                    "--atol",
+                    "0.5",
+                    "--rtol",
+                    "0.02",
+                    "--atol-for",
+                    "spike",
+                    "1",
+                    "--check-error-stat",
+                    default,
+                    "--check-error-stat-for",
+                    "spike",
+                    spike,
+                ]
+                quantiles = {}
+                if default == "quantile" or (default == "mean" and spike == "quantile"):
+                    quantiles[""] = 0.75
+                    args.extend(["--error-quantile", "0.75"])
+                if spike == "quantile" and default in ("quantile", "elemwise"):
+                    quantiles["spike"] = 0.5
+                    args.extend(["--error-quantile-for", "spike", "0.5"])
+                compare = SimpleCompareFunc(
+                    check_error_stat={"": default, "spike": spike},
+                    error_quantile=quantiles or None,
+                    atol={"": 0.5, "spike": 1.0},
+                    rtol=0.02,
+                )
+                verdicts = compare(IterationResult(observed), IterationResult(expected))
+                result = invoke(*args)
+                self.assertEqual(
+                    result.returncode, 0 if all(verdicts.values()) else 1, result.stderr
+                )
+                report = json.loads(result.stdout, parse_constant=self.fail)
+                failed = [k for k in expected if not verdicts[k]]
+                self.assertEqual(report.get("first_failure"), failed[0] if failed else None)
+                self.assertEqual([c["name"] for c in report["checks"]], list(expected))
+                for check in report["checks"]:
+                    name = check["name"]
+                    mode = spike if name == "spike" else default
+                    target = verdicts[name]
+                    self.assertEqual(check["status"] == "pass", bool(target))
+                    if mode == "elemwise":
+                        self.assertNotIn("decision", check["stats"])
+                        continue
+                    decision = check["stats"]["decision"]
+                    self.assertEqual(decision["check_error_stat"], mode)
+                    self.assertEqual(decision["passed"], bool(target))
+                    for key in ("abs", "rel"):
+                        self.assertEqual(
+                            decision[key + "_diff"], getattr(target, mode + "_" + key + "diff")
+                        )
+                    if mode == "quantile":
+                        self.assertEqual(
+                            decision["error_quantile"],
+                            quantiles.get(name, quantiles.get("", 0.99)),
+                        )
+                    else:
+                        self.assertNotIn("error_quantile", decision)
 
     def test_float32_reduction_boundaries(self):
         rng = np.random.default_rng(68)

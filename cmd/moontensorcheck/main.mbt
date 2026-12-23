@@ -34,6 +34,8 @@ async fn run(args : ArrayView[String]) -> Int32 {
     actual,
     check_error_stat=options.check_error_stat,
     error_quantile?=options.error_quantile,
+    check_error_stat_by_name=options.check_error_stat_by_name,
+    error_quantile_by_name=options.error_quantile_by_name,
     atol_by_name=options.atol_by_name,
     rtol_by_name=options.rtol_by_name,
     atol?=options.atol,

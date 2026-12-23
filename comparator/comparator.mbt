@@ -17,22 +17,6 @@ pub fn compare(
 }
 
 ///|
-fn check_overrides(
-  reference : Tensors,
-  overrides : Map[String, Double],
-  field : String,
-) -> Unit raise InputError {
-  for name, value in overrides {
-    guard reference.entries.contains(name) else {
-      raise InvalidInput("\{field}: unknown reference tensor \{name}")
-    }
-    guard value.is_finite() && value >= 0 else {
-      raise InvalidInput("\{field} for \{name} must be finite and non-negative")
-    }
-  }
-}
-
-///|
 /// Apply exact-name overrides independently, falling back to each global
 /// tolerance. Reject unknown names to catch misspelled configuration.
 pub fn compare_named(
@@ -57,25 +41,31 @@ pub fn compare_named(
 }
 
 ///|
-/// Compare using elemwise, max, mean, median or quantile. Quantile uses
-/// linear interpolation and defaults to 0.99. Named bounds take priority.
+/// Compare using elemwise (default), max, mean, median or quantile.
+/// Per-output modes, quantiles and bounds override defaults independently.
+/// Named quantiles require an effective quantile mode for that output.
 pub fn compare_stat(
   reference : Tensors,
   actual : Tensors,
-  check_error_stat~ : String,
+  check_error_stat~ : String = "elemwise",
   error_quantile? : Double,
+  check_error_stat_by_name~ : Map[String, String] = Map([]),
+  error_quantile_by_name~ : Map[String, Double] = Map([]),
   atol_by_name~ : Map[String, Double] = Map([]),
   rtol_by_name~ : Map[String, Double] = Map([]),
   atol~ : Double = 1.0e-5,
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
 ) -> Report raise InputError {
-  let mode = Mode::parse(check_error_stat, error_quantile)
+  let (default_mode, modes) = resolve_modes(
+    reference, check_error_stat, error_quantile, check_error_stat_by_name, error_quantile_by_name,
+  )
   let global = Tolerance::new(atol~, rtol~, equal_inf~)
   check_overrides(reference, atol_by_name, "atol")
   check_overrides(reference, rtol_by_name, "rtol")
   let checks : Array[Check] = Array(capacity=reference.entries.length())
   for name, expected in reference.entries {
+    let mode = modes.get(name).unwrap_or(default_mode)
     let named = atol_by_name.contains(name) || rtol_by_name.contains(name)
     let tolerance = if named {
       Tolerance::new(

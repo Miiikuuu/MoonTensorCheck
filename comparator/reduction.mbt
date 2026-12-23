@@ -22,22 +22,13 @@ priv enum Mode {
 }
 
 ///|
-fn Mode::parse(name : String, q : Double?) -> Mode raise InputError {
-  guard name == "quantile" || q is None else {
-    raise InvalidInput("error_quantile requires check_error_stat=quantile")
-  }
+fn Mode::parse(name : String, q : Double) -> Mode raise InputError {
   match name {
     "elemwise" => Elemwise
     "max" => Maximum
     "mean" => Mean
     "median" => Median
-    "quantile" => {
-      let value = q.unwrap_or(0.99)
-      guard value >= 0 && value <= 1 else {
-        raise InvalidInput("error_quantile must be in [0, 1]")
-      }
-      Quantile(value)
-    }
+    "quantile" => Quantile(q)
     _ => raise InvalidInput("unknown check_error_stat: \{name}")
   }
 }

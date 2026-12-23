@@ -77,7 +77,7 @@ Repeat `--atol-for NAME N` or `--rtol-for NAME N` for different reference names.
 
 ### Choose an error statistic
 
-The default `--check-error-stat elemwise` preserves the original report. With `max`, `mean`, `median` or `quantile`, the comparator reduces absolute and relative errors separately for each output. The output passes if either statistic is at or below its effective tolerance. The mode applies to all outputs. Named tolerance overrides still apply.
+The default `--check-error-stat elemwise` preserves the original report. With `max`, `mean`, `median` or `quantile`, the comparator reduces absolute and relative errors separately for each output. The output passes if either statistic is at or below its effective tolerance. Each output inherits the global mode and tolerances unless you override them.
 
 ```sh
 moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat quantile --error-quantile 0.75 --json
@@ -93,7 +93,15 @@ This example exits with `1`. For `spike`, errors of 0, 0, 0 and 4 give a linearl
 | `median` | 0 | `mixed` |
 | `quantile` at 0.75 | 1 | `mixed` |
 
-Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Only quantile mode accepts `--error-quantile` (inclusive range 0–1, default 0.99). Mean uses float32 accumulation. Median and quantile sort two arrays of differences in memory. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
+Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Mean uses float32 accumulation. Median and quantile sort two arrays of differences in memory. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
+
+To tolerate an outlier only in `spike`, choose its 75th percentile while keeping `mixed` elementwise. The same data now passes (exit `0`). The report still identifies the outlier at index `[3]`.
+
+```sh
+moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat-for spike quantile --error-quantile-for spike 0.75 --json
+```
+
+Repeat `--check-error-stat-for NAME MODE` for different outputs. Quantile outputs use `--error-quantile Q` (inclusive range 0–1, default 0.99) unless `--error-quantile-for NAME Q` overrides it. A named quantile requires that output to use quantile mode. Unknown names, duplicate settings for the same option and name, and unused quantile settings for other modes are input errors.
 
 ### Validate one file
 
@@ -204,7 +212,7 @@ pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool rai
 }
 ```
 
-Use `compare_stat` for the same percentile check from MoonBit.
+Use `compare_stat` for the global percentile check. To apply it only to `spike`, replace the two global statistic arguments with `check_error_stat_by_name={"spike": "quantile"}` and `error_quantile_by_name={"spike": 0.75}`.
 
 ```moonbit
 pub fn compare_p75(reference : @mtc.Tensors, actual : @mtc.Tensors) -> @mtc.Report raise @mtc.InputError {
@@ -321,7 +329,7 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 ### 选择误差统计量
 
-默认 `--check-error-stat elemwise` 保留原报告。选择 `max`、`mean`、`median` 或 `quantile` 时，工具对每个输出的绝对误差和相对误差分别做统计，任一统计量小于等于对应容差即通过。所有输出使用同一模式，仍可按名称覆盖容差。
+默认 `--check-error-stat elemwise` 保留原报告。选择 `max`、`mean`、`median` 或 `quantile` 时，工具对每个输出的绝对误差和相对误差分别做统计，任一统计量小于等于对应容差即通过。每个输出默认使用全局模式和容差，也可按名称单独设置。
 
 ```sh
 moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat quantile --error-quantile 0.75 --json
@@ -337,7 +345,15 @@ moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/stat
 | `median` | 0 | `mixed` |
 | `quantile` 取 0.75 | 1 | `mixed` |
 
-统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。仅分位数模式接受 `--error-quantile`，范围为闭区间 [0, 1]，默认 0.99。均值采用 float32 累加，中位数和分位数需要在内存中排序两组误差。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
+统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。均值采用 float32 累加，中位数和分位数需要在内存中排序两组误差。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
+
+如果只有 `spike` 允许出现离群值，可以单独对它使用第 75 百分位数，`mixed` 保持逐元素判定。相同数据这次通过，退出码为 `0`，报告仍列出 `spike` 在索引 `[3]` 处的超差值。
+
+```sh
+moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat-for spike quantile --error-quantile-for spike 0.75 --json
+```
+
+可重复使用 `--check-error-stat-for NAME MODE` 为不同输出指定模式。分位数模式默认使用 `--error-quantile Q`，取值范围为闭区间 [0, 1]，默认值为 0.99。用 `--error-quantile-for NAME Q` 单独指定分位点时，该输出必须采用分位数模式。未知名称、重复设置同一输出的同一选项、给其他模式指定分位点都会返回 `2`。
 
 ### 单文件校验
 
@@ -448,7 +464,7 @@ pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool rai
 }
 ```
 
-用 `compare_stat` 在 MoonBit 中复现上面的分位数判定。
+用 `compare_stat` 在 MoonBit 中复现全局分位数判定。若只对 `spike` 使用分位数，将两个全局统计参数替换为 `check_error_stat_by_name={"spike": "quantile"}` 和 `error_quantile_by_name={"spike": 0.75}`。
 
 ```moonbit
 pub fn compare_p75(reference : @mtc.Tensors, actual : @mtc.Tensors) -> @mtc.Report raise @mtc.InputError {

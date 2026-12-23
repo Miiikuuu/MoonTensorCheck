@@ -26,7 +26,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [`SimpleCompareFunc`][criterion] and its [elementwise mask][mask] | [`compare.mbt`](../comparator/compare.mbt) | Absolute and relative errors, zero denominators, signed infinities and inclusive tolerances. |
 | [`comparator/util.py`][stats] | [`stats.mbt`](../comparator/stats.mbt) | One pass computes counts and maxima. Store the first ten failures with zero-based coordinates. |
 | [`SimpleThreshold.passed`][threshold] and [reductions][aggregates] | [`reduction.mbt`](../comparator/reduction.mbt) | Independent absolute and relative reductions select the verdict. Diagnostic samples always use the elementwise mask. |
-| [`value_or_from_dict`][bounds] | [`compare_named`](../comparator/comparator.mbt) | Separate absolute and relative maps use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
+| [`_per_output_options`][per-output] and [`value_or_from_dict`][bounds] | [`options.mbt`](../comparator/options.mbt), [`comparator.mbt`](../comparator/comparator.mbt) | Absolute and relative tolerances, modes and quantiles use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
 | [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One materialized set, all outputs in input order. No streaming or early termination. Counts and bounded samples extend the upstream boolean verdict. |
 | [`json/serde.py`][serde] | [`json/serde.mbt`](../json/serde.mbt) | MoonTensorCheck uses its own [document format](../README.md#input-format). Polygraphy run files require conversion. |
 
@@ -44,7 +44,18 @@ The links in the first column point to the pinned revision. A matching responsib
 
 ## Aggregate decisions
 
-Use `compare_stat` or `--check-error-stat` for one mode across a document. The original `compare` and `compare_named` stay elementwise. In aggregate modes `stats.decision` stores the selected mode, optional quantile, both measured errors and the verdict. Each output uses its effective named or global bounds. Missing names and unequal shapes still fail before numerical comparison.
+Use `compare_stat` or `--check-error-stat` to select the default mode. The original `compare` and `compare_named` stay elementwise. In aggregate modes `stats.decision` stores the selected mode, optional quantile, both measured errors and the verdict. Each output uses its effective named or global bounds. Missing names and unequal shapes still fail before numerical comparison.
+
+The CLI and library resolve the following options independently. A named setting takes precedence over the global value. Changing a mode never resets an explicitly supplied tolerance.
+
+| CLI override | MoonBit map | Fallback |
+| --- | --- | --- |
+| `--atol-for NAME N` | `atol_by_name` | `--atol` or 1e-5 |
+| `--rtol-for NAME N` | `rtol_by_name` | `--rtol` or 1e-5 |
+| `--check-error-stat-for NAME MODE` | `check_error_stat_by_name` | `--check-error-stat` or elemwise |
+| `--error-quantile-for NAME Q` | `error_quantile_by_name` | `--error-quantile` or 0.99 |
+
+The default quantile is valid when the global mode or a named mode is `quantile`. A named quantile requires that output's effective mode to be `quantile`. For example, switching an output to `elemwise` drops the inherited quantile and omits `stats.decision`. The [parity suite](../tests/test_polygraphy.py) exercises all 25 combinations of the five modes on two outputs listed in different orders.
 
 The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table shows the scalar returned for **each** error channel on an empty tensor. Diagnostic maxima are still omitted.
 
@@ -59,7 +70,7 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 - NaN propagates through each scalar reduction independently. A NaN channel cannot satisfy its bound. Diagnostic maxima skip NaN, so they can differ from the decision even in max mode.
 - Matching infinities with `equal_inf=true` give zero errors. An isolated infinite error can leave a finite median. Quantile interpolation follows NumPy’s nearer-endpoint formula, including IEEE operations at exact ranks. For errors `[0, +Inf]`, q=0.25 gives +Inf and q=0.5 gives NaN. To reject all nonfinite inputs regardless of the statistic, run standalone validation with `check_inf=true`.
 - The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
-- The quantile defaults to 0.99. MoonTensorCheck rejects a quantile supplied for another mode instead of silently ignoring it. The mode and q are global, while tolerances are independently configurable per output. Ordered statistics require O(n) storage and O(n log n) sorting. The other modes have bounded auxiliary storage.
+- Median and quantile require O(n) storage and O(n log n) sorting. The other modes have bounded auxiliary storage for reduction.
 
 ## Single-set validation matrix
 
@@ -94,6 +105,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [serde]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/json/serde.py
 [names]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L55-L77
 [bounds]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L147
+[per-output]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L898-L907
 [validation]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/comparator.py#L834
 [threshold]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L108-L139
 [aggregates]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L990-L1027

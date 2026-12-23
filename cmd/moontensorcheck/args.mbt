@@ -7,7 +7,9 @@ let usage =
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
   #|  --check-error-stat MODE   elemwise (default), max, mean, median or quantile
-  #|  --error-quantile Q        Quantile in [0, 1] (default 0.99, quantile mode only)
+  #|  --check-error-stat-for NAME MODE   Override the mode for one reference output
+  #|  --error-quantile Q        Default for quantile outputs in [0, 1] (default 0.99)
+  #|  --error-quantile-for NAME Q   Override Q for one output in quantile mode
   #|  --atol-for NAME N   Override absolute tolerance for one reference output
   #|  --rtol-for NAME N   Override relative tolerance for one reference output
   #|  --atol N      Absolute tolerance (default 1e-5)
@@ -23,6 +25,8 @@ priv struct Options {
   actual : String?
   check_error_stat : String
   error_quantile : Double?
+  check_error_stat_by_name : Map[String, String]
+  error_quantile_by_name : Map[String, Double]
   check_nan : Bool
   check_inf : Bool
   atol_by_name : Map[String, Double]
@@ -39,6 +43,8 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
   let mut stat = None
   let mut error_quantile = None
+  let check_error_stat_by_name = Map([])
+  let error_quantile_by_name = Map([])
   let mut validate = false
   let mut check_inf = false
   let mut check_nan = true
@@ -78,15 +84,26 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
         }
         continue i + 2
       }
-      "--atol-for" | "--rtol-for" => {
+      "--check-error-stat-for" => {
+        guard i + 2 < args.length() else {
+          raise @mtc.InvalidInput("\{arg} needs NAME MODE")
+        }
+        let name = args[i + 1]
+        guard !check_error_stat_by_name.contains(name) else {
+          raise @mtc.InvalidInput("duplicate \{arg} for \{name}")
+        }
+        check_error_stat_by_name[name] = args[i + 2]
+        continue i + 3
+      }
+      "--atol-for" | "--rtol-for" | "--error-quantile-for" => {
         guard i + 2 < args.length() else {
           raise @mtc.InvalidInput("\{arg} needs NAME N")
         }
         let name = args[i + 1]
-        let bounds = if arg == "--atol-for" {
-          atol_by_name
-        } else {
-          rtol_by_name
+        let bounds = match arg {
+          "--atol-for" => atol_by_name
+          "--rtol-for" => rtol_by_name
+          _ => error_quantile_by_name
         }
         guard !bounds.contains(name) else {
           raise @mtc.InvalidInput("duplicate \{arg} for \{name}")
@@ -105,6 +122,8 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     guard paths.length() == 1 &&
       stat is None &&
       error_quantile is None &&
+      check_error_stat_by_name.is_empty() &&
+      error_quantile_by_name.is_empty() &&
       atol is None &&
       rtol is None &&
       !equal_inf &&
@@ -125,6 +144,8 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     actual: paths.get(1),
     check_error_stat: stat.unwrap_or("elemwise"),
     error_quantile,
+    check_error_stat_by_name,
+    error_quantile_by_name,
     check_nan,
     check_inf,
     atol_by_name,

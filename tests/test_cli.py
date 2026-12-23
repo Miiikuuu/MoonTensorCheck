@@ -176,6 +176,70 @@ class TensorCLI(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
         self.assertEqual(invoke("--validate", path, "--check-error-stat", "mean").returncode, 2)
 
+    def test_named_statistics(self):
+        base = EXAMPLES / "statistics"
+        args = [
+            base / "reference.json",
+            base / "actual.json",
+            "--atol",
+            "0.5",
+            "--rtol",
+            "0.02",
+            "--atol-for",
+            "spike",
+            "1",
+        ]
+        report = self.report(
+            "--error-quantile-for",
+            "spike",
+            "0.75",
+            *args,
+            "--check-error-stat-for",
+            "spike",
+            "quantile",
+            code=0,
+        )
+        spike, mixed = report["checks"]
+        self.assertEqual(spike["stats"]["decision"]["error_quantile"], 0.75)
+        self.assertEqual(spike["stats"]["mismatches"], 1)
+        self.assertNotIn("decision", mixed["stats"])
+        # Explicitly opting out of the global quantile must also drop its q.
+        again = self.report(
+            *args,
+            "--check-error-stat",
+            "quantile",
+            "--error-quantile",
+            "0.75",
+            "--check-error-stat-for",
+            "mixed",
+            "elemwise",
+            code=0,
+        )
+        self.assertEqual(report, again)
+
+    def test_bad_named_statistics(self):
+        path = EXAMPLES / "statistics/reference.json"
+        mode, q = "--check-error-stat-for", "--error-quantile-for"
+        for options in [
+            [mode, "mixed"],
+            [q, "spike"],
+            [mode, "mixed", "bad"],
+            [mode, "Mixed", "max"],
+            ["--check-error-stat", "quantile", q, "unknown", "0.75"],
+            [q, "mixed", "0.5"],
+            ["--check-error-stat", "quantile", q, "mixed", "0.5", mode, "mixed", "max"],
+            [mode, "mixed", "mean", mode, "mixed", "median"],
+            [mode, "mixed", "quantile", q, "mixed", "0", q, "mixed", "1"],
+            *[[mode, "spike", "quantile", q, "spike", n] for n in ["-1", "1.1", "NaN", "inf"]],
+        ]:
+            with self.subTest(options=options):
+                result = invoke(path, path, *options)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("error:", result.stderr)
+        for options in [[mode, "mixed", "max"], [q, "spike", "0"]]:
+            self.assertEqual(invoke("--validate", path, *options).returncode, 2)
+
     def test_invalid_cli_and_input(self):
         path = EXAMPLES / "matmul/reference.json"
         for args in [

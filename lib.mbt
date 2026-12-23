@@ -89,13 +89,17 @@ pub fn compare_named(
 }
 
 ///|
-/// Apply an aggregate error statistic with optional per-output tolerances.
-/// The default quantile is 0.99. Elementwise diagnostics remain available.
+/// Select elemwise (default), max, mean, median or quantile for each output.
+/// Named modes, quantiles and tolerances override defaults independently.
+/// Quantile defaults to 0.99. A named quantile requires quantile mode for
+/// that reference output. Elementwise diagnostics remain available.
 pub fn compare_stat(
   reference : Tensors,
   actual : Tensors,
-  check_error_stat~ : String,
+  check_error_stat? : String,
   error_quantile? : Double,
+  check_error_stat_by_name? : Map[String, String],
+  error_quantile_by_name? : Map[String, Double],
   atol_by_name? : Map[String, Double],
   rtol_by_name? : Map[String, Double],
   atol? : Double,
@@ -105,8 +109,10 @@ pub fn compare_stat(
   @comparator.compare_stat(
     reference,
     actual,
-    check_error_stat~,
+    check_error_stat?,
     error_quantile?,
+    check_error_stat_by_name?,
+    error_quantile_by_name?,
     atol_by_name?,
     rtol_by_name?,
     atol?,

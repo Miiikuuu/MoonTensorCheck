@@ -142,3 +142,86 @@ test "a lone NaN fails the finiteness check even without the dedicated NaN check
     }
   }
 }
+
+///|
+test "named statistics use independent fallbacks in reference order" {
+  let spike : @moon_tensor_check.Tensor = {
+    name: "spike",
+    dtype: "float64",
+    shape: [4],
+    data: [1, 1, 1, 1],
+  }
+  let mixed = { ..spike, name: "mixed", shape: [2], data: [1, 100], }
+  let reference = @moon_tensor_check.from_tensors([spike, mixed])
+  let actual = @moon_tensor_check.from_tensors([
+    { ..mixed, data: [1.5, 102], },
+    { ..spike, data: [1, 1, 1, 5], },
+  ])
+  let report = @moon_tensor_check.compare_stat(
+    reference,
+    actual,
+    check_error_stat_by_name={ "spike": "quantile" },
+    error_quantile_by_name={ "spike": 0.75 },
+    atol=0.5,
+    rtol=0.02,
+    atol_by_name={ "spike": 1.0 },
+  )
+  assert_true(report.passed)
+  let stats = report.checks[0].stats.unwrap()
+  assert_true(stats.decision.unwrap().abs_diff == 1 && stats.mismatches == 1)
+  assert_true(report.checks[1].stats.unwrap().decision is None)
+  let fallback = @moon_tensor_check.compare_stat(
+    reference,
+    actual,
+    check_error_stat="quantile",
+    error_quantile=1.0,
+    error_quantile_by_name={ "spike": 0.0 },
+    atol=0.5,
+    rtol=0.02,
+  )
+  assert_true(fallback.first_failure == Some("mixed"))
+  let d = fallback.checks.map(c => c.stats.unwrap().decision.unwrap())
+  assert_true(d[0].abs_diff == 0 && d[0].error_quantile == Some(0.0))
+  assert_true(d[1].abs_diff == 2 && d[1].error_quantile == Some(1.0))
+}
+
+///|
+test "invalid named statistics fail before matching the candidate" {
+  let x : @moon_tensor_check.Tensor = {
+    name: "x",
+    dtype: "float32",
+    shape: [],
+    data: [1],
+  }
+  let reference = @moon_tensor_check.from_tensors([x])
+  let other = @moon_tensor_check.from_tensors([{ ..x, name: "X", }])
+  for
+    (name, mode, q) in [
+      ("X", "quantile", 0.5),
+      ("x", "invalid", 0.5),
+      ("x", "median", 0.5),
+      ("x", "quantile", -1.0),
+      ("x", "quantile", 1.01),
+      ("x", "quantile", @double.not_a_number),
+      ("x", "quantile", @double.infinity),
+    ] {
+    ignore(
+      @test.expect_error(() => {
+        @moon_tensor_check.compare_stat(
+          reference,
+          other,
+          check_error_stat="quantile",
+          check_error_stat_by_name=Map([(name, mode)]),
+          error_quantile_by_name=Map([(name, q)]),
+        )
+      }),
+    )
+  }
+  let result = @moon_tensor_check.compare_stat(
+    reference,
+    other,
+    check_error_stat_by_name={ "x": "quantile" },
+    error_quantile=0.5,
+  )
+  assert_true(result.checks.map(c => c.status) == ["missing", "unexpected"])
+}
