@@ -128,7 +128,11 @@ pub fn coerce_inputs(
       raise @comparator.InvalidInput("unused source input \{source.name}")
     }
   }
-  let result = @comparator.from_tensors(tensors)
+  let result = if tensors.is_empty() {
+    @comparator.empty_feed()
+  } else {
+    @comparator.from_tensors(tensors)
+  }
   metadata.check(result)
   result
 }

@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["surgeon", .. tail] {
+    return surgeon(tail)
+  }
   if args is ["check", "lint", .. tail] {
     return lint_model(tail)
   }

@@ -12,6 +12,7 @@ pub using @common {
 
 ///|
 /// Construct validated metadata from ordered input specifications.
+/// An empty contract describes a model without external inputs.
 pub fn metadata(
   inputs : ArrayView[TensorSpec],
 ) -> TensorMetadata raise InputError {

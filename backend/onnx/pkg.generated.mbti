@@ -23,6 +23,15 @@ pub struct Attribute {
   value : @json.Json
 }
 
+pub(all) enum AttributeValue {
+  Integer(Int64)
+  Float32(Double)
+  Text(String)
+  Integers(ReadOnlyArray[Int64])
+  Floats(ReadOnlyArray[Double])
+  Strings(ReadOnlyArray[String])
+}
+
 #derive(@json.ToJson)
 pub struct GraphInfo {
   name : String
@@ -63,10 +72,19 @@ pub struct LintSummary {
 }
 
 type Model
+pub fn Model::annotate(Self, ArrayView[@common.TensorSpec]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::extract(Self, inputs? : Array[String], outputs? : Array[String], trim_inputs? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::fold_constants(Self, (Self) -> Array[@moon_tensor_check.PackedTensor] raise @moon_tensor_check.InputError, fold_shapes? : Bool, size_threshold? : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::info(Self) -> GraphInfo
 pub fn Model::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
+pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : ArrayView[String], name? : String, domain? : String, attributes? : Map[String, AttributeValue]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
+pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::select_outputs(Self, names? : Array[String], types? : Array[String], exclude? : Array[String]) -> Array[String] raise @moon_tensor_check.InputError
 pub fn Model::serialize(Self) -> Bytes
+pub fn Model::shape_probe(Self) -> Self raise @moon_tensor_check.InputError
+pub fn Model::toposort(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::visualize(Self) -> String
 pub fn Model::weight(Self, String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
 pub fn Model::weights(Self) -> Array[@comparator.Tensor] raise @moon_tensor_check.InputError

@@ -171,3 +171,33 @@ test "integer draws can put a floating-point draw across a state boundary" {
     sample.get("x").unwrap().data == [0.9452596147999075, 0.959969213401075],
   )
 }
+
+///|
+test "zero-input feeds round trip without making empty comparisons valid" {
+  let metadata = @moon_tensor_check.metadata([])
+  let sample = @moon_tensor_check.data_loader(metadata, iterations=2).sample(1)
+  assert_true(sample.is_empty())
+  @moon_tensor_check.check_inputs(metadata, sample)
+  let feeds : @moon_tensor_check.Dataset = Inputs([
+    sample,
+    @moon_tensor_check.empty_feed(),
+  ])
+  for polygraphy in [false, true] {
+    let text = @moon_tensor_check.data_json(feeds, polygraphy~)
+    let samples = @moon_tensor_check.samples(
+      @moon_tensor_check.parse_data(text),
+    )
+    assert_eq(samples.length(), 2)
+    assert_true(samples.all(t => t.is_empty()))
+  }
+  ignore(@test.expect_error(() => @moon_tensor_check.from_tensors([])))
+  ignore(@test.expect_error(() => @moon_tensor_check.compare(sample, sample)))
+  assert_false(@moon_tensor_check.validate(sample).passed)
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.from_runs([
+        { name: "invalid", iterations: [{ outputs: sample, runtime: None, }], },
+      ])
+    }),
+  )
+}

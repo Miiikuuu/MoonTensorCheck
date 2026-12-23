@@ -4,6 +4,8 @@
 
 - Read ONNX graphs and dense initializer data in MoonBit. Inspect nodes and attributes without loading a runtime. Save an offline interactive HTML viewer.
 - Check graph structure, report invalid and skipped nodes, and optionally execute generated or saved feeds. Inspect the runtime version and providers. See [graph commands](docs/GRAPH.md).
+- Extract and rejoin subgraphs, insert operators, mark intermediate outputs, change shapes and fold deterministic constant regions. Preserve lexical dependencies and pass through opaque fields.
+- Support zero-input models and empty per-iteration feeds. Keep output sets nonempty. Write edited graphs directly into the serialized model buffer.
 
 ## 0.3.0
 

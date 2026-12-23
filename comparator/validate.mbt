@@ -82,7 +82,7 @@ pub fn validate(
     })
   }
   {
-    passed: first_failure is None,
+    passed: first_failure is None && !tensors.is_empty(),
     first_failure,
     check_nan,
     check_inf,

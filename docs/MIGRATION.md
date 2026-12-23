@@ -11,7 +11,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.1, comparison | Ordered named tensors, JSON, strict shape checks, validation, five error modes, four scalar metrics, Top-K, index comparisons, aligned iterations and average verdicts | [Examples](../examples), [CLI and Polygraphy tests](../tests), [timing and memory](../benchmarks/README.md) |
 | v0.2, interchange | [Numeric NPY and NPZ](PORTING.md#numpy-arrays) plus [Polygraphy JSON and data commands](PORTING.md#data-commands) implemented. Streamed iteration directories and [saved accuracy checks](WORKFLOWS.md#change-thresholds-without-loading-tensors) implemented. [Input metadata and replay](WORKFLOWS.md#generate-and-reuse-inputs) implemented | Round trips with NumPy and Polygraphy, malformed files, cross-target tests and large inputs |
 | v0.3, runners | [Lazy sessions, buffered and streamed runs, ONNX Runtime](BACKENDS.md#english), symbolic inspection, packed tensors, CPU and GPU provider selection | [CPU oracle checks](../tests/backends/test_onnxrt.py), [opt-in hardware tests](../tests/backends/accelerator.py) and [runner timing](../benchmarks/runner.py) |
-| v0.4, graph tools | [Native ONNX inspection, interactive HTML and lint](GRAPH.md#english). Planned conversion, extraction, insertion, simplification, reduction, debugging and weight utilities | Check transformed graphs, compare outputs where semantics should be preserved and reproduce known failures |
+| v0.4, graph tools | [ONNX inspection, interactive HTML, lint, layer outputs, extraction, insertion, cleanup and constant folding](GRAPH.md#english). Planned conversion, reduction, debugging and weight utilities | Check transformed graphs, compare outputs where semantics should be preserved and reproduce known failures |
 | Accelerator tools | Planned CUDA, TensorRT and TensorRT RTX integration, profiles, calibration, tactic inspection, precision debugging, plugins and multi-device workflows | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 The scope also includes PyTorch, TensorFlow, reference plugin execution and perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -25,7 +25,7 @@ The scope also includes PyTorch, TensorFlow, reference plugin execution and perc
 | v0.1 比较 | JSON、严格名称与形状检查、五种误差模式、四项指标、Top-K、索引比较和多轮汇总。用手算样例、Polygraphy 对照和性能基准验证。 |
 | v0.2 数据交换 | 已支持 NPY、NPZ、类型校验、Polygraphy 保存结果、检查、拼接、合并、按轮读写和[保存报告后重新设阈值](WORKFLOWS.md#不读原始张量重新设阈值)。支持张量元数据、可复现的输入生成和缓存复用。验证跨工具往返、错误输入和大文件。 |
 | v0.3 推理运行器 | [按需加载、缓存和流式推理、ONNX Runtime](BACKENDS.md#简体中文)、动态形状、原始字节和 CPU/GPU 选择。对照 Polygraphy 逐轮比较，并单独验证硬件。 |
-| v0.4 计算图工具 | [原生 ONNX 读取、检查和离线交互页面](GRAPH.md#简体中文)。计划覆盖转换、提取、插入、简化、故障定位和权重工具。对保留语义的变换同时验证图结构和执行结果。 |
+| v0.4 计算图工具 | [ONNX 读取、检查、离线交互页面、中间输出、提取、插入、清理和常量折叠](GRAPH.md#简体中文)。计划覆盖转换、故障定位和权重工具。对保留语义的变换同时验证图结构和执行结果。 |
 | 加速器 | 计划覆盖 CUDA、TensorRT、TensorRT RTX、优化配置、校准、策略与精度排查、插件和多设备流程。依赖设备的项目单独记录实测与未测范围。 |
 
 PyTorch、TensorFlow、参考插件和感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

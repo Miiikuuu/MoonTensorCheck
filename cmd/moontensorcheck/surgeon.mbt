@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+let surgeon_usage =
+  #|Usage: moontensorcheck surgeon extract MODEL -o NEW [--inputs NAME...] [--outputs NAME...]
+  #|       moontensorcheck surgeon insert MODEL -o NEW --op OP --inputs NAME... --outputs NAME...
+  #|       moontensorcheck surgeon sanitize MODEL -o NEW [--cleanup] [--toposort]
+  #|  --inputs X:[batch,2]:float32  Override an extracted input contract, or use X:auto:auto
+  #|  --outputs Y:auto              Extract and infer a declared output type
+  #|  --outputs-by-type OP...       Expose outputs of matching operator types
+  #|  --onnx-outputs mark all       Expose intermediate values on the sanitized graph
+  #|  --onnx-exclude-outputs N...   Exclude named outputs
+  #|  --attrs KEY=VALUE...          Insert string, integer, float or homogeneous list attributes
+  #|  --name NAME --domain DOMAIN   Name the inserted node and select an imported domain
+  #|  --shape NAME DIMS             Change an input shape, e.g. 1,3,224,224
+  #|  --shape-inference             Refresh shape metadata with ONNX Runtime
+  #|  --no-shape-inference          Require declared or explicit cut-point metadata
+  #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
+  #|  --fold-constants              Evaluate pure constant regions in sanitize
+  #|  --num-passes N                Limit folding passes (default until stable)
+  #|  --no-fold-shapes              Keep Shape operations live
+  #|  --no-per-pass-shape-inference Skip refreshing types between folding passes
+  #|  --fold-size-threshold N       Maximum bytes per new initializer (K/M/G allowed)
+  #|  --verify                      Open the new graph with ONNX Runtime before saving
+
+///|
+priv struct GraphEdit {
+  source : String
+  target : String
+  command : String
+  inputs : Array[String]?
+  outputs : Array[String]?
+  exclude : Array[String]
+  types : Array[String]
+  shapes : Map[String, ReadOnlyArray[@mtc.Dimension]]
+  attrs : Map[String, @onnx.AttributeValue]
+  name : String
+  op : String
+  domain : String
+  topological : Bool
+  cleanup : Bool
+  trim_inputs : Bool
+  infer : Bool?
+  fold : FoldOptions?
+  verify : Bool
+}
+
+///|
+fn list_end(args : ArrayView[String], start : Int32) -> Int32 {
+  let mut end = start
+  while end < args.length() &&
+        !args[end].has_prefix("--") &&
+        args[end] != "-o" &&
+        args[end] != "-h" {
+    end += 1
+  }
+  end
+}
+
+///|
+fn parse_graph_edit(
+  command : String,
+  args : ArrayView[String],
+) -> GraphEdit raise @mtc.InputError {
+  guard command is ("extract" | "insert" | "sanitize") else {
+    raise @mtc.InvalidInput("unknown surgeon command: \{command}")
+  }
+  let mut source = None
+  let mut target = None
+  let mut inputs = None
+  let mut outputs = None
+  let mut exclude = None
+  let mut types = None
+  let mut attrs = None
+  let mut name = None
+  let mut op = None
+  let mut domain = None
+  let mut topological = false
+  let mut cleanup = false
+  let mut trim_inputs = false
+  let mut infer = None
+  let mut verify = false
+  let mut fold = false
+  let mut fold_shapes = true
+  let mut per_pass = true
+  let mut passes = None
+  let mut threshold = None
+  let shapes = Map([])
+  for i = 0; i < args.length(); i = i + 1 {
+    let option = args[i]
+    match option {
+      "--toposort" => topological = true
+      "--cleanup" => cleanup = true
+      "--trim-inputs" => trim_inputs = true
+      "--verify" => verify = true
+      "--fold-constants" => fold = true
+      "--no-fold-shapes" => fold_shapes = false
+      "--no-per-pass-shape-inference" => per_pass = false
+      "--num-passes" | "--num-const-fold-passes" => {
+        let count = integer_option(args, i, passes)
+        guard count > 0 else {
+          raise @mtc.InvalidInput(
+            "expected a positive number of folding passes",
+          )
+        }
+        passes = Some(count)
+        continue i + 2
+      }
+      "--fold-size-threshold" if threshold is None && i + 1 < args.length() => {
+        threshold = Some(byte_count(args[i + 1]))
+        continue i + 2
+      }
+      "--shape-inference" if infer is None => infer = Some(true)
+      "--no-shape-inference" if infer is None => infer = Some(false)
+      "--shape" if i + 2 < args.length() => {
+        let key = args[i + 1]
+        guard !shapes.contains(key) else {
+          raise @mtc.InvalidInput("duplicate --shape for \{key}")
+        }
+        shapes[key] = parse_shape_arg(args[i + 2])
+        continue i + 3
+      }
+      "--inputs"
+      | "--outputs"
+      | "--onnx-outputs"
+      | "--outputs-by-type"
+      | "--onnx-outputs-by-type"
+      | "--exclude-outputs"
+      | "--onnx-exclude-outputs"
+      | "--attrs" => {
+        let end = list_end(args, i + 1)
+        let items = args[i + 1:end].to_owned()
+        guard !items.is_empty() ||
+          (command == "extract" && option == "--inputs") else {
+          raise @mtc.InvalidInput("expected values for \{option}")
+        }
+        match option {
+          "--inputs" if inputs is None => inputs = Some(items)
+          "--outputs" | "--onnx-outputs" if outputs is None =>
+            outputs = Some(items)
+          "--outputs-by-type" | "--onnx-outputs-by-type" if types is None =>
+            types = Some(items)
+          "--exclude-outputs" | "--onnx-exclude-outputs" if exclude is None =>
+            exclude = Some(items)
+          "--attrs" if attrs is None => attrs = Some(parse_attributes(items))
+          _ => raise @mtc.InvalidInput("duplicate option: \{option}")
+        }
+        continue end
+      }
+      "--name" | "--domain" | "--op" | "-o" | "--output" if i + 1 <
+        args.length() => {
+        let value = args[i + 1]
+        guard !value.has_prefix("-") && !value.is_blank() else {
+          raise @mtc.InvalidInput("invalid option: \{option}")
+        }
+        match option {
+          "-o" | "--output" if target is None => target = Some(value)
+          "--name" if name is None => name = Some(value)
+          "--op" if op is None => op = Some(value)
+          "--domain" if domain is None => domain = Some(value)
+          _ => raise @mtc.InvalidInput("duplicate option: \{option}")
+        }
+        continue i + 2
+      }
+      arg if arg.has_prefix("-") || source is Some(_) =>
+        raise @mtc.InvalidInput("invalid surgeon argument: \{arg}")
+      path => source = Some(path)
+    }
+  }
+  guard source is Some(path) && target is Some(destination) else {
+    raise @mtc.InvalidInput(surgeon_usage)
+  }
+  guard !fold || command == "sanitize" else {
+    raise @mtc.InvalidInput("--fold-constants requires surgeon sanitize")
+  }
+  guard fold || (fold_shapes && per_pass && passes is None && threshold is None) else {
+    raise @mtc.InvalidInput("folding options require --fold-constants")
+  }
+  if command == "insert" {
+    guard op is Some(_) &&
+      inputs is Some(_) &&
+      outputs is Some(_) &&
+      exclude is None &&
+      types is None &&
+      !trim_inputs &&
+      !cleanup else {
+      raise @mtc.InvalidInput("insert requires --op, --inputs and --outputs")
+    }
+  } else {
+    guard op is None && name is None && attrs is None && domain is None else {
+      raise @mtc.InvalidInput("operator options require surgeon insert")
+    }
+    guard command != "sanitize" || (inputs is None && (!trim_inputs || cleanup)) else {
+      raise @mtc.InvalidInput(
+        "use surgeon extract to change inputs or --cleanup with --trim-inputs",
+      )
+    }
+  }
+  {
+    command,
+    source: path,
+    target: destination,
+    inputs,
+    outputs,
+    exclude: exclude.unwrap_or([]),
+    types: types.unwrap_or([]),
+    shapes,
+    attrs: attrs.unwrap_or(Map([])),
+    name: name.unwrap_or(""),
+    op: op.unwrap_or(""),
+    domain: domain.unwrap_or(""),
+    topological,
+    cleanup,
+    trim_inputs,
+    infer,
+    fold: if fold {
+      Some({
+        fold_shapes,
+        per_pass: per_pass && infer != Some(false),
+        passes,
+        threshold,
+      })
+    } else {
+      None
+    },
+    verify,
+  }
+}
+
+///|
+fn infer_graph(model : @onnx.Model) -> @onnx.Model raise @mtc.InputError {
+  @onnxrt.infer_shapes(model, settings=@onnxrt.options(threads=1))
+}
+
+///|
+fn GraphEdit::select(
+  self : GraphEdit,
+  graph : @onnx.Model,
+) -> @onnx.Model raise @mtc.InputError {
+  let known = Map([])
+  for item in graph.info().inputs {
+    known[item.name] = true
+  }
+  for item in graph.info().initializers {
+    known[item.name] = true
+  }
+  let constants = Map([])
+  for item in graph.info().initializers {
+    constants[item.name] = true
+  }
+  for name in graph.layer_outputs() {
+    known[name] = true
+  }
+  let ins = self.inputs.map(items => {
+    items.map(x => port_option(x, known, input=true))
+  })
+  let chosen = if self.command == "extract" &&
+    self.types.is_empty() &&
+    self.exclude.is_empty() &&
+    self.outputs is Some(list) &&
+    !(list is ["mark", "all"]) &&
+    list.all(s => known.contains(s) || !s.contains_any(chars="*?[")) {
+    list
+  } else {
+    graph.select_outputs(
+      names?=self.outputs,
+      types=self.types,
+      exclude=self.exclude,
+    )
+  }
+  let outs = chosen.map(x => port_option(x, known, input=false))
+  let ports = ins.unwrap_or([])[:].to_owned()
+  ports.append(outs)
+  let declared = graph_ports(graph)
+  let needs_types = ports.any(option => {
+    !constants.contains(option.name) &&
+    !(declared.get(option.name) is Some({ shape: Some(_), .. })) &&
+    !(option.shape is Some(_) && option.dtype is Some(_))
+  })
+  let mut model = if needs_types && self.infer != Some(false) {
+    infer_graph(graph)
+  } else {
+    graph
+  }
+  let overrides = ports.filter(p => p.shape is Some(_) || p.dtype is Some(_))
+  if !overrides.is_empty() {
+    let current = graph_ports(model)
+    model = model.annotate(overrides.map(p => p.spec(current)))
+  }
+  let outputs = outs.map(p => p.name)
+  if self.command == "extract" || self.cleanup {
+    model.extract(
+      inputs?=ins.map(items => items.map(p => p.name)),
+      outputs~,
+      trim_inputs=self.trim_inputs,
+    )
+  } else if self.outputs is Some(_) ||
+    !self.exclude.is_empty() ||
+    !self.types.is_empty() {
+    model.mark_outputs(outputs)
+  } else {
+    model
+  }
+}
+
+///|
+fn GraphEdit::apply(
+  self : GraphEdit,
+  source : @onnx.Model,
+) -> @onnx.Model raise @mtc.InputError {
+  let mut model = if self.topological { source.toposort() } else { source }
+  if !self.shapes.is_empty() {
+    let specs = []
+    for name, shape in self.shapes {
+      guard model.info().inputs.search_by(p => p.name == name) is Some(input) else {
+        raise @mtc.InvalidInput("unknown graph input: \{name}")
+      }
+      specs.push(@mtc.spec(name, model.info().inputs[input].dtype, shape[:]))
+    }
+    model = model.annotate(specs)
+  }
+  model = if self.command == "insert" {
+    model.insert(
+      self.op,
+      inputs=self.inputs.unwrap(),
+      outputs=self.outputs.unwrap(),
+      name=self.name,
+      domain=self.domain,
+      attributes=self.attrs,
+    )
+  } else {
+    self.select(model)
+  }
+  if self.infer == Some(true) || (!self.shapes.is_empty() && self.infer is None) {
+    model = infer_graph(model)
+  }
+  if self.fold is Some(options) {
+    model = options.apply(model)
+  }
+  let report = model.lint()
+  for issue in report.lint_entries {
+    if issue.level == "exception" {
+      raise @mtc.InvalidInput("invalid edited graph: \{issue.message}")
+    }
+  }
+  if self.verify {
+    ignore(
+      @onnxrt.inspect(
+        Memory(model.serialize()),
+        settings=@onnxrt.options(threads=1),
+      ),
+    )
+  }
+  model
+}
+
+///|
+async fn surgeon(args : ArrayView[String]) -> Int32 {
+  if args.is_empty() || args.contains("-h") || args.contains("--help") {
+    println(surgeon_usage)
+    return 0
+  }
+  let options = parse_graph_edit(args[0], args[1:])
+  let input = read_model(options.source)
+  let output = options.apply(input)
+  @fs.write_binary(options.target, output.serialize(), create_mode=CreateNew)
+  println(
+    "saved \{options.target} nodes=\{output.info().nodes.length()} initializers=\{output.info().initializers.length()}",
+  )
+  0
+}

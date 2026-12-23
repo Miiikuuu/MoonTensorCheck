@@ -48,6 +48,9 @@ pub fn from_runs(
       )
     }
     for j, iteration in runner.iterations {
+      guard !iteration.outputs.is_empty() else {
+        raise InvalidInput("empty outputs at iteration \{j} of runner \{i}")
+      }
       if iteration.runtime is Some(t) && (!t.is_finite() || t < 0) {
         raise InvalidInput(
           "runner \{i}, iteration \{j}: runtime must be finite and non-negative",

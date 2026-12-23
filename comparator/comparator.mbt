@@ -121,6 +121,9 @@ fn run_comparison(
   actual : Tensors,
   evaluate : (Tensor, Tensor?, Check) -> Check raise InputError,
 ) -> Comparison raise InputError {
+  guard !reference.is_empty() && !actual.is_empty() else {
+    raise InvalidInput("comparison requires nonempty outputs")
+  }
   let checks : Array[Check] = Array(capacity=reference.entries.length())
   for name, expected in reference.entries {
     let observed = actual.entries.get(name)

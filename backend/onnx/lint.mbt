@@ -244,7 +244,7 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
   let referenced = Map([])
   let skipped_nodes = Map([])
   let blocked = Map([])
-  let mut nested = false
+  let wires = self.graph.all(1)
   for n in g.nodes {
     let node = n.label()
     if !n.name.is_empty() && names.contains(n.name) {
@@ -263,11 +263,12 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
         d.add("blank or duplicate attribute '\{attr.name}'", node~)
       }
       attr_names[attr.name] = true
-      if attr.kind is ("graph" | "graphs") {
-        nested = true
-      }
     }
-    for name in n.inputs {
+    let reads = n.inputs[:].to_owned()
+    if n.attributes.any(a => a.kind is ("graph" | "graphs")) {
+      reads.append(hidden_inputs(decode(wires[n.index].blob()), 0))
+    }
+    for name in reads {
       if name.is_empty() {
         continue
       }
@@ -309,12 +310,9 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
     outputs[out.name] = true
     referenced[out.name] = true
   }
-  // Subgraphs may implicitly capture a parent initializer by name.
-  if !nested {
-    for name, _ in init {
-      if !referenced.contains(name) {
-        d.add("unused initializer '\{name}'", warning=true)
-      }
+  for name, _ in init {
+    if !referenced.contains(name) {
+      d.add("unused initializer '\{name}'", warning=true)
     }
   }
   let passing = []

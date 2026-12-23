@@ -24,6 +24,8 @@ pub fn concat_runs(ArrayView[RunResults]) -> RunResults raise InputError
 
 pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
+pub fn empty_feed() -> Tensors
+
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
@@ -268,6 +270,7 @@ pub struct TensorInfo {
 
 type Tensors
 pub fn Tensors::get(Self, String) -> Tensor?
+pub fn Tensors::is_empty(Self) -> Bool
 pub fn Tensors::tensors(Self) -> Array[Tensor]
 pub impl @json.ToJson for Tensors
 

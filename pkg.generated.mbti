@@ -41,6 +41,8 @@ pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise InputError
 
 pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
 
+pub fn empty_feed() -> @comparator.Tensors
+
 pub fn from_feed_dict(@comparator.Tensors) -> @common.TensorMetadata
 
 pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults raise InputError

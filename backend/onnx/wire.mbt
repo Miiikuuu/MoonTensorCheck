@@ -100,28 +100,85 @@ fn write_varint(out : @buffer.Buffer, value : UInt64) -> Unit {
 }
 
 ///|
+fn varint_size(n : UInt64) -> Int32 {
+  (70 - (n | 1UL).clz()) / 7
+}
+
+///|
+fn Field::encoded_size(self : Field) -> Int32 {
+  let key = varint_size(self.tag.to_uint64() << 3)
+  key +
+  (match self.value {
+    Number(n) => varint_size(n)
+    Blob(data) => varint_size(data.length().to_uint64()) + data.length()
+    Bits32(_) => 4
+    Bits64(_) => 8
+  })
+}
+
+///|
+fn Field::write(self : Field, out : @buffer.Buffer) -> Unit {
+  let { tag, value, } = self
+  let key = tag.to_uint64() << 3
+  match value {
+    Number(n) => {
+      write_varint(out, key)
+      write_varint(out, n)
+    }
+    Blob(data) => {
+      write_varint(out, key | 2UL)
+      write_varint(out, data.length().to_uint64())
+      out.write_bytesview(data)
+    }
+    Bits32(data) => {
+      write_varint(out, key | 5UL)
+      out.write_bytesview(data)
+    }
+    Bits64(data) => {
+      write_varint(out, key | 1UL)
+      out.write_bytesview(data)
+    }
+  }
+}
+
+///|
+fn Message::encoded_size(self : Message) -> Int32 {
+  self.fields.fold(init=0, (n, field) => n + field.encoded_size())
+}
+
+///|
+fn Message::write(self : Message, out : @buffer.Buffer) -> Unit {
+  for field in self.fields {
+    field.write(out)
+  }
+}
+
+///|
 fn Message::encode(self : Message) -> Bytes {
-  let out = @buffer.Buffer()
-  for { tag, value, } in self.fields {
-    let key = tag.to_uint64() << 3
-    match value {
-      Number(n) => {
-        write_varint(out, key)
-        write_varint(out, n)
-      }
-      Blob(data) => {
-        write_varint(out, key | 2UL)
-        write_varint(out, data.length().to_uint64())
-        out.write_bytesview(data)
-      }
-      Bits32(data) => {
-        write_varint(out, key | 5UL)
-        out.write_bytesview(data)
-      }
-      Bits64(data) => {
-        write_varint(out, key | 1UL)
-        out.write_bytesview(data)
-      }
+  let out = @buffer.Buffer(capacity=self.encoded_size())
+  self.write(out)
+  out.to_bytes()
+}
+
+///|
+// Write the edited graph directly into the enclosing ModelProto. The
+// header has exactly one graph field, checked when decoding the model.
+fn Message::encode_model(self : Message, graph : Message) -> Bytes {
+  let length = graph.encoded_size()
+  let mut size = 1 + varint_size(length.to_uint64()) + length
+  for field in self.fields {
+    if field.tag != 7 {
+      size += field.encoded_size()
+    }
+  }
+  let out = @buffer.Buffer(capacity=size)
+  for field in self.fields {
+    if field.tag == 7 {
+      out.write_byte(0x3a)
+      write_varint(out, length.to_uint64())
+      graph.write(out)
+    } else {
+      field.write(out)
     }
   }
   out.to_bytes()

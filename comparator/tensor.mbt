@@ -26,6 +26,19 @@ struct Tensors {
 }
 
 ///|
+/// Construct the single empty input mapping required by a constant model.
+/// Output documents and comparisons still require at least one tensor.
+pub fn empty_feed() -> Tensors {
+  { entries: Map([]), }
+}
+
+///|
+/// Whether the mapping represents an input-free model.
+pub fn Tensors::is_empty(self : Tensors) -> Bool {
+  self.entries.is_empty()
+}
+
+///|
 /// Return a snapshot in output order. Payloads and shapes are immutable.
 pub fn Tensors::tensors(self : Tensors) -> Array[Tensor] {
   self.entries.values().collect()

@@ -5,6 +5,7 @@
 pub using @comparator {
   type Tensor,
   type Tensors,
+  empty_feed,
   type TensorInfo,
   type Sample,
   type Stats,

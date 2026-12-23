@@ -26,6 +26,33 @@ Expect three nodes in order, Relu, Add and ReduceSum. The bias is a scalar and `
 
 The [MoonBit API](../backend/onnx/pkg.generated.mbti) exposes `parse`, `Model::info`, `Model::lint`, `Model::weight` and `Model::visualize`. The parser retains opaque fields and reads length-delimited data through byte views. It accepts standard ONNX wire types 0, 1, 2 and 5 and rejects malformed lengths, duplicate scalar fields it decodes and dimensions outside Int32. [Examples and differential tests](../tests/backends/test_graph.py) run against ONNX and Polygraphy.
 
+### Trace and edit intermediate tensors
+
+Use the models generated above. These commands keep the source intact and refuse to overwrite a destination. The first run includes `positive` alongside `y` and `sum`. The next two commands split the graph at `positive`. The head now returns the exact input required by the tail. Inserting `Neg` on `y` changes both `y` and its downstream row sums. The last command sets the batch size to three.
+
+```sh
+moon run cmd/moontensorcheck -- run target/graph-demo/baseline.onnx --threads 1 --onnx-outputs mark all --dim batch 3 --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --outputs positive:auto -o target/graph-demo/head.onnx --verify
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --inputs positive:auto:auto -o target/graph-demo/tail.onnx --verify
+moon run cmd/moontensorcheck -- surgeon insert target/graph-demo/baseline.onnx --op Neg --name flip --inputs y --outputs y -o target/graph-demo/negated.onnx --verify
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx --shape x 3,2 --toposort --cleanup --verify -o target/graph-demo/fixed.onnx
+```
+
+- Select just the activations with `--onnx-outputs-by-type Relu`, or use quoted globs such as `--onnx-outputs '*' --onnx-exclude-outputs 's*'`. Marking all skips Constant nodes and omitted optional outputs. Only top-level outputs are exposed.
+- Use `--no-shape-inference` with explicit input metadata such as `--inputs 'positive:[batch,2]:float32'` for offline cuts. When metadata is missing, the default probes a temporary model with ONNX Runtime. Use `--shape-inference` after changing an operator's output type or shape. `--verify` opens the edited model before writing. Check numerical equivalence separately.
+- `--cleanup` removes unreachable producers. Add `--trim-inputs` to remove unused inputs. Dependencies from nested graphs are preserved. Insertion rejects rewiring a capture that would require rewriting the nested graph. `--attrs alpha=0.25` supplies a float attribute. Integers, text and homogeneous lists are supported.
+
+### Fold a constant expression
+
+The example computes the scalar bias as `0.0625 + 0.0625`. Folding turns the extra Add into one initializer, leaving three nodes. All three iterations should pass at zero tolerance.
+
+```sh
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --fold-size-threshold 1K --verify -o target/graph-demo/folded.onnx
+moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph-demo/folded.onnx --threads 1 --dim batch 7 --iterations 3 --atol 0 --rtol 0 --json
+```
+
+The editor folds an allowlist of deterministic numeric operators and known slices of Shape. It retains runtime inputs, overridable weights, random operations, control flow and custom operators. `--no-fold-shapes` disables shape folding. `--num-passes N` limits passes, otherwise folding stops when the node count stabilizes. `--fold-size-threshold` accepts a byte count or a binary K, M or G suffix. It limits each retained tensor. The evaluator may still allocate larger working buffers. [Graph edits](../tests/backends/test_surgeon.py) and [folding](../tests/backends/test_fold.py) are checked with the ONNX checker, Polygraphy and CPU execution.
+
 ## 简体中文
 
 ### 查看并检查计算图
@@ -49,3 +76,30 @@ moon run cmd/moontensorcheck -- check lint target/graph-demo/baseline.onnx --dim
 - 包含警告的通过结果返回 0，模型检查失败返回 1，参数、文件或运行库不可用等错误返回 2。报告保留 `summary` 和 `lint_entries`，受上游失败影响的节点列在 `summary.skipped` 中。运行时错误无法定位到单个节点时，会记录整图错误。
 
 [MoonBit 接口](../backend/onnx/pkg.generated.mbti)提供 `parse`、`Model::info`、`Model::lint`、`Model::weight` 和 `Model::visualize`。解析器保留未知字段，通过字节视图读取变长数据，支持 ONNX 使用的 0、1、2、5 四种编码。字段长度错误、已解析的单值字段重复或维度超出 Int32 范围时会报错。[测试](../tests/backends/test_graph.py)使用 ONNX 和 Polygraphy 对照。
+
+### 跟踪和编辑中间张量
+
+接着使用上面生成的模型。每条编辑命令都写入新文件，已有文件不会被覆盖。首条命令同时输出 `positive`、`y` 和 `sum`。接下来在 `positive` 处分成两段，前半段输出正好可以作为后半段输入。然后在 `y` 上插入 Neg，`y` 和下游行和都会变号。最后把批大小固定为 3。
+
+```sh
+moon run cmd/moontensorcheck -- run target/graph-demo/baseline.onnx --threads 1 --onnx-outputs mark all --dim batch 3 --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --outputs positive:auto -o target/graph-demo/head.onnx --verify
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --inputs positive:auto:auto -o target/graph-demo/tail.onnx --verify
+moon run cmd/moontensorcheck -- surgeon insert target/graph-demo/baseline.onnx --op Neg --name flip --inputs y --outputs y -o target/graph-demo/negated.onnx --verify
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx --shape x 3,2 --toposort --cleanup --verify -o target/graph-demo/fixed.onnx
+```
+
+- 用 `--onnx-outputs-by-type Relu` 只查看激活值，或用带引号的通配符 `--onnx-outputs '*' --onnx-exclude-outputs 's*'` 筛选。全选跳过 Constant 和省略的可选输出，仅暴露顶层图中的张量。
+- 离线提取时用 `--no-shape-inference` 和 `--inputs 'positive:[batch,2]:float32'` 显式指定输入。默认在元数据缺失时用 ONNX Runtime 探测临时图。算子输出类型或形状改变后可加 `--shape-inference`。`--verify` 会在写文件前尝试打开模型，数值一致性仍需另行比较。
+- `--cleanup` 移除不影响输出的节点，配合 `--trim-inputs` 可以去掉未使用的输入。工具保留嵌套子图对外层张量的依赖。插入算子时，若需同时改写子图里的捕获变量，会明确报错。`--attrs alpha=0.25` 传递浮点属性，也可使用整数、字符串和同类元素列表。
+
+### 折叠常量表达式
+
+示例模型用 `0.0625 + 0.0625` 计算偏置。折叠后这个额外的 Add 变为一个权重，保留三个节点。下面三轮比较均应在零容差下通过。
+
+```sh
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --fold-size-threshold 1K --verify -o target/graph-demo/folded.onnx
+moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph-demo/folded.onnx --threads 1 --dim batch 7 --iterations 3 --atol 0 --rtol 0 --json
+```
+
+折叠范围为已支持的确定性数值算子和 Shape 中已知的维度切片。运行时输入、可覆盖权重、随机算子、控制流和自定义算子都会保留。`--no-fold-shapes` 禁止折叠 Shape，`--num-passes N` 限制轮数，默认在节点数稳定时停止。`--fold-size-threshold` 可使用字节数或二进制 K、M、G 后缀，限制每个写回张量的大小，求值时仍可能需要更大的临时内存。[图编辑](../tests/backends/test_surgeon.py)和[常量折叠](../tests/backends/test_fold.py)会经过 ONNX 检查器、Polygraphy 和 CPU 执行验证。

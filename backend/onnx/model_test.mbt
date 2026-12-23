@@ -52,3 +52,80 @@ test "lint reports graph failures separately from runtime issues" {
   assert_false(missing.passed)
   assert_true(missing.lint_entries.length() >= 2)
 }
+
+///|
+test "extract an annotated intermediate and preserve the original graph" {
+  let model = @onnx.parse(baseline)
+  let graph = model.annotate([
+    @mtc.spec("positive", "float32", [Symbol("batch"), Fixed(2)]),
+  ])
+  let first = graph.extract(outputs=["positive"])
+  let second = graph.extract(inputs=["positive"], outputs=["sum"])
+  assert_eq(first.info().nodes.length(), 1)
+  assert_eq(first.info().initializers.length(), 0)
+  assert_eq(second.info().nodes.length(), 2)
+  assert_eq(second.info().inputs[0].name, "positive")
+  assert_true(@onnx.parse(second.serialize()).toposort().lint().passed)
+  assert_true(model.serialize() == baseline)
+  ignore(@test.expect_error(() => graph.extract(inputs=[], outputs=["y"])))
+  ignore(@test.expect_error(() => graph.extract(outputs=["y", "y"])))
+  ignore(@test.expect_error(() => graph.mark_outputs(["missing"])))
+  ignore(@test.expect_error(() => model.extract(outputs=["positive"])))
+}
+
+///|
+test "insertion preserves public names and repeated operands" {
+  let model = @onnx.parse(baseline)
+  let edited = model.insert(
+    "Add",
+    inputs=["y", "y"],
+    outputs=["y"],
+    name="twice",
+  )
+  let info = edited.info()
+  assert_true(edited.lint().passed)
+  assert_eq(info.nodes.length(), 4)
+  assert_eq(info.outputs[0].name, "y")
+  assert_eq(info.nodes[2].name, "twice")
+  assert_true(info.nodes[2].inputs == ["y__original", "y__original"])
+  let replaced = model.insert(
+    "Abs",
+    inputs=["x"],
+    outputs=["positive"],
+    name="abs",
+  )
+  assert_eq(replaced.info().nodes.length(), 3)
+  assert_eq(replaced.info().nodes[0].op, "Abs")
+  let internal = model.insert("LeakyRelu", inputs=["x"], outputs=["x"], attributes={
+    "alpha": Float32(0.25),
+  })
+  assert_eq(internal.info().nodes[0].op, "LeakyRelu")
+  assert_eq(internal.info().inputs[0].name, "x")
+  ignore(
+    @test.expect_error(() => {
+      model.insert("Neg", inputs=["sum"], outputs=["positive"])
+    }),
+  )
+  ignore(
+    @test.expect_error(() => model.insert("Neg", inputs=["y"], outputs=["x"])),
+  )
+}
+
+///|
+test "graph output selection supports globs, ordering, exclusions and op names" {
+  let model = @onnx.parse(baseline)
+  assert_true(
+    model.select_outputs(names=["mark", "all"]) == ["positive", "y", "sum"],
+  )
+  assert_true(
+    model.select_outputs(names=["s?m", "[a-r]*", "sum"]) == ["sum", "positive"],
+  )
+  assert_true(
+    model.select_outputs(names=["*"], exclude=["[!p-rx-z]*", "*ve"]) == ["y"],
+  )
+  assert_true(
+    model.select_outputs(types=["REDUCESUM", "relu"]) == ["sum", "positive"],
+  )
+  ignore(@test.expect_error(() => model.select_outputs(names=["unknown*"])))
+  ignore(@test.expect_error(() => model.select_outputs(types=["abs"])))
+}

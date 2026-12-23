@@ -11,7 +11,7 @@ MoonTensorCheck compares two sets of model or operator outputs by tensor name. I
 
 Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
-[Inspect, lint and visualize ONNX graphs](docs/GRAPH.md#english) locally. Run ONNX models with the optional [native ONNX Runtime backend](docs/BACKENDS.md#english). Inspect symbolic shapes, replay identical inputs on CPU and GPU and compare the outputs with saved runs.
+[Inspect and edit ONNX graphs](docs/GRAPH.md#english) locally. Trace intermediate outputs, extract subgraphs, insert operators and fold constants. Run ONNX models with the optional [native ONNX Runtime backend](docs/BACKENDS.md#english). Inspect symbolic shapes, replay identical inputs on CPU and GPU and compare the outputs with saved runs.
 
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
@@ -332,7 +332,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
-支持[离线读取、检查和可视化 ONNX 计算图](docs/GRAPH.md#简体中文)。通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。
+支持[离线检查、可视化和编辑 ONNX 计算图](docs/GRAPH.md#简体中文)，可跟踪中间输出、提取子图、插入算子和折叠常量。通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。
 
 [使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 

@@ -79,6 +79,7 @@ pub struct GraphInfo {
 struct Model {
   header : Message
   graph : Message
+  original : BytesView?
   info : GraphInfo
 }
 
@@ -91,7 +92,10 @@ pub fn Model::info(self : Model) -> GraphInfo {
 ///|
 /// Export an ONNX ModelProto, retaining unknown fields and their order.
 pub fn Model::serialize(self : Model) -> Bytes {
-  self.header.encode()
+  match self.original {
+    Some(bytes) => bytes.to_owned()
+    None => self.header.encode_model(self.graph)
+  }
 }
 
 ///|
@@ -208,6 +212,17 @@ pub fn parse(bytes : BytesView) -> Model raise @mtc.InputError {
   guard header.sub(7) is Some(graph) else {
     raise @mtc.InvalidInput("ONNX: missing model graph")
   }
+  assemble(header, graph, original=bytes)
+}
+
+///|
+// Edited graphs keep the original header until final serialization. This
+// avoids copying a potentially large initializer set on each intermediate edit.
+fn assemble(
+  header : Message,
+  graph : Message,
+  original? : BytesView,
+) -> Model raise @mtc.InputError {
   let opsets : Array[Opset] = header
     .messages(8)
     .map(o => { domain: o.text(1), version: extent(o.number(2)), })
@@ -225,7 +240,7 @@ pub fn parse(bytes : BytesView) -> Model raise @mtc.InputError {
     sparse_initializers: graph.all(15).length(),
     functions: header.all(25).length(),
   }
-  { header, graph, info, }
+  { header, graph, info, original, }
 }
 
 ///|

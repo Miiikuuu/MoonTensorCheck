@@ -68,9 +68,6 @@ pub fn spec(
 pub fn metadata(
   inputs : ArrayView[TensorSpec],
 ) -> TensorMetadata raise @comparator.InputError {
-  guard !inputs.is_empty() else {
-    raise @comparator.InvalidInput("input metadata cannot be empty")
-  }
   let names = Map([])
   for item in inputs {
     let name = item.name

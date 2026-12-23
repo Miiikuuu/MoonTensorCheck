@@ -20,13 +20,13 @@ pub fn parse_data(text : String) -> @data.Dataset raise @comparator.InputError {
       guard !items.is_empty() else {
         raise @comparator.InvalidInput("empty input data")
       }
-      Inputs(ReadOnlyArray::makei(items.length(), i => decode_sample(items[i])))
+      Inputs(ReadOnlyArray::makei(items.length(), i => decode_input(items[i])))
     }
     Object(fields) if fields.get("inputs") is Some(Array(items)) => {
       guard !items.is_empty() else {
         raise @comparator.InvalidInput("empty input data")
       }
-      Inputs(ReadOnlyArray::makei(items.length(), i => decode_sample(items[i])))
+      Inputs(ReadOnlyArray::makei(items.length(), i => decode_input(items[i])))
     }
     _ => Outputs(decode_sample(value))
   }
@@ -47,6 +47,22 @@ pub fn parse_data_bytes(
     _ => raise @comparator.InvalidInput("expected UTF-8 dataset")
   }
   parse_data(text)
+}
+
+///|
+// Only a sequence of input feeds can include an empty mapping.
+fn decode_input(
+  value : Json,
+) -> @comparator.Tensors raise @comparator.InputError {
+  if value is Object(fields) &&
+    (
+      fields.is_empty() ||
+      (fields.length() == 1 && fields.get("tensors") is Some(Array([])))
+    ) {
+    @comparator.empty_feed()
+  } else {
+    decode_sample(value)
+  }
 }
 
 ///|
@@ -80,6 +96,8 @@ pub fn data_json(
       } else {
         @core_json.to_json(runs).stringify()
       }
+    Outputs(values) if values.is_empty() =>
+      data_json(Inputs([values]), polygraphy~)
     Outputs(values) =>
       if polygraphy {
         encode_outputs(values, false).stringify()

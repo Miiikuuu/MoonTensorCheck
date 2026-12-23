@@ -4,11 +4,16 @@ package "Miiikuuu/moon_tensor_check/backend/onnxrt"
 import {
   "Miiikuuu/moon_tensor_check",
   "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/common",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn fold_constants(@onnx.Model, settings? : Options, fold_shapes? : Bool, size_threshold? : Int32) -> @onnx.Model raise @moon_tensor_check.InputError
+
+pub fn infer_shapes(@onnx.Model, settings? : Options) -> @onnx.Model raise @moon_tensor_check.InputError
+
 pub fn inspect(Model, settings? : Options) -> ModelInfo raise @moon_tensor_check.InputError
 
 pub fn open_packed(Model, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError

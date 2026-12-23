@@ -12,6 +12,7 @@ let usage =
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
+  #|       moontensorcheck surgeon extract|insert|sanitize MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck check lint MODEL.onnx [--static] [--output REPORT.json]
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy

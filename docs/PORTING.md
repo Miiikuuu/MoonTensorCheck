@@ -24,6 +24,8 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [Extract][extract], [insert][insert] and [sanitize][sanitize] | [Graph editor](../backend/onnx/edit.mbt), [dependency analysis](../backend/onnx/dependencies.mbt) and [CLI](../cmd/moontensorcheck/surgeon.mbt) | Immutable top-level edits, inferred or explicit ports, output selection, lexical dependencies and cleanup |
+| [FoldConstants][onnx-loader] | [Constant region analysis](../backend/onnx/fold.mbt) and [ONNX Runtime evaluator](../backend/onnxrt/shape.mbt) | Pure numeric operators, static Shape slices, size limits and repeated passes |
 | [ONNX loader][onnx-loader] and [inspect model][inspect-model] | [`backend/onnx`](../backend/onnx) | Top-level graph decoding, initializer storage and an offline HTML viewer |
 | [`check lint`][lint] | [`lint.mbt`](../backend/onnx/lint.mbt), [CLI](../cmd/moontensorcheck/lint.mbt) | MoonBit structural diagnostics plus optional whole-model inference. Skipped nodes and local sources are explicit. See [limits](GRAPH.md#english) |
 | [`BaseRunner`][base-runner] and [`Comparator.run`][orchestrator] | [`backend/base`](../backend/base) | Lazy activation, strict input metadata, warm-up, timings, ordered cached runs and streamed groups |
@@ -223,3 +225,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [onnx-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py
 [inspect-model]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/model.py
 [lint]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/lint.py
+[extract]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/extract.py
+[insert]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/insert.py
+[sanitize]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/sanitize.py

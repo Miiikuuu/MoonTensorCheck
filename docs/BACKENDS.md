@@ -22,7 +22,7 @@ moon run examples/onnxrt -- --packed
 
 ### Create a baseline and replay it
 
-Generate two small ONNX files in a **new** directory. Both take `x` of shape `[batch, 2]` and return a rectified matrix `y` and the sum of each row. Inspection saves a contract usable by `data generate`. Run seven batches of three rows, with two unrecorded warm-ups. Replay exactly the saved inputs and compare the new outputs to the saved baseline. All seven comparisons should pass.
+Generate the two regression models and a graph surgery example in a **new** directory. The regression models take `x` of shape `[batch, 2]` and return a rectified matrix `y` and the sum of each row. Inspection saves a contract usable by `data generate`. Run seven batches of three rows, with two unrecorded warm-ups. Replay exactly the saved inputs and compare the new outputs to the saved baseline. All seven comparisons should pass.
 
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
@@ -60,7 +60,7 @@ Hardware check on a GeForce RTX 4060 Laptop GPU with ONNX Runtime GPU 1.32.0, Te
 
 - Import [backend/base](../backend/base/pkg.generated.mbti) for a custom `Runner`. Its activation callback returns input metadata, an inference function and a cleanup function. `with_session` owns only sessions it opens. `run` reuses a cache and `activate_all` creates a streaming group.
 - [backend/onnxrt](../backend/onnxrt/pkg.generated.mbti) accepts `File(path)` or `Memory(bytes)`. Use a file for external weights. `runner` returns ordinary tensors. `open_packed` accepts validated little-endian `PackedTensor` buffers and returns independently owned bytes. Call `close` when finished. Timing in seconds covers the runtime call, excluding conversions.
-- The runner accepts models with at least one input and one output, both dense numeric or boolean tensors. Strings, sequences, sparse values and complex numbers are unsupported. Raw storage can preserve all integer bits. Comparison values must fit the [exact numeric range](../README.md#input-format). Input names and types are strict. Use [data adapt](WORKFLOWS.md#generate-and-reuse-inputs) for explicit conversions.
+- Models may have zero inputs and must have at least one output. Use dense numeric or boolean tensors. A constant graph has one empty feed per iteration, serialized as `{}` in a Polygraphy input list. Strings, sequences, sparse values and complex numbers are unsupported. Raw storage can preserve all integer bits. Comparison values must fit the [exact numeric range](../README.md#input-format). Input names and types are strict. Use [data adapt](WORKFLOWS.md#generate-and-reuse-inputs) for explicit conversions.
 - See [test coverage](../tests/backends/test_onnxrt.py), [performance methodology](../benchmarks/README.md) and the [source map](PORTING.md). CPU verification uses the same environment as the setup above.
 
 ```sh
@@ -88,7 +88,7 @@ moon run examples/onnxrt -- --packed
 
 ### 生成并回放基准
 
-在**新目录**中生成两个小型 ONNX 模型。输入 `x` 形状为 `[batch, 2]`，输出分别是经过 Relu 的矩阵 `y` 和每行的和。检查命令保存的输入说明也可供 `data generate` 使用。先预热两次，再执行 7 轮，每轮 3 行。用保存的同一批输入重新运行，预期 7 轮都和基准相同。
+在**新目录**中生成两个用于回归测试的模型和一个计算图编辑示例。回归模型输入 `x` 形状为 `[batch, 2]`，输出分别是经过 Relu 的矩阵 `y` 和每行的和。检查命令保存的输入说明也可供 `data generate` 使用。先预热两次，再执行 7 轮，每轮 3 行。用保存的同一批输入重新运行，预期 7 轮都和基准相同。
 
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
@@ -126,7 +126,7 @@ PYTHONPATH=tests python tests/backends/accelerator.py cuda
 
 - 使用 [backend/base](../backend/base/pkg.generated.mbti) 自定义 `Runner`。激活函数提供输入说明、推理函数和释放函数。`with_session` 只关闭它自己打开的会话。`run` 复用缓存，`activate_all` 批量激活流式会话。
 - [backend/onnxrt](../backend/onnxrt/pkg.generated.mbti) 支持 `File(path)` 和 `Memory(bytes)`。带外部权重的模型使用文件路径。`runner` 返回普通张量，`open_packed` 直接接收经过校验的小端 `PackedTensor` 缓冲区，输出字节独立保存。使用结束后调用 `close`。耗时以秒表示，只统计运行库执行时间。
-- 模型需至少有一个输入和一个输出，仅支持稠密数值和布尔张量。暂不支持字符串、序列、稀疏值和复数。原始字节能保留全部整数位，进入数值比较时需符合[精确范围](../README.md#input-format)。名称和类型须严格匹配，可通过 [data adapt](WORKFLOWS.md#生成并复用输入) 显式转换。
+- 模型允许零个输入，至少要有一个输出。仅支持稠密数值和布尔张量。常量图每轮保存一份空输入，在 Polygraphy 输入列表中写为 `{}`。暂不支持字符串、序列、稀疏值和复数。原始字节能保留全部整数位，进入数值比较时需符合[精确范围](../README.md#input-format)。名称和类型须严格匹配，可通过 [data adapt](WORKFLOWS.md#生成并复用输入) 显式转换。
 - 参阅[集成测试](../tests/backends/test_onnxrt.py)、[基准方法](../benchmarks/README.md)和[源码映射](PORTING.md)。以下 CPU 验证使用开头配置的环境。
 
 ```sh

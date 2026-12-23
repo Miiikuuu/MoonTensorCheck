@@ -189,8 +189,9 @@ static int load_ports(Runtime *r, Ports *ports, int input) {
   OrtStatus *status = input ? api->SessionGetInputCount(r->session, &ports->count)
                             : api->SessionGetOutputCount(r->session, &ports->count);
   if (!ok(r, status)) return 0;
+  if (!ports->count && input) return 1;
   if (!ports->count || ports->count > INT32_MAX)
-    return fail(r, "expected a model with tensor inputs and outputs");
+    return fail(r, "expected a model with at least one tensor output");
   ports->names = calloc(ports->count, sizeof(char *));
   ports->values = calloc(ports->count, sizeof(OrtValue *));
   if (!ports->names || !ports->values) return fail(r, "cannot allocate model ports");
@@ -300,6 +301,7 @@ MOONBIT_FFI_EXPORT Runtime *mtc_ort_open(moonbit_bytes_t path, moonbit_bytes_t m
   api->ReleaseSessionOptions(options);
   if (!r->session || !load_ports(r, &r->inputs, 1) || !load_ports(r, &r->outputs, 0))
     return r;
+  if (!r->inputs.count) return r;
   r->buffers = calloc(r->inputs.count, sizeof(void *));
   if (!r->buffers) fail(r, "cannot allocate ONNX Runtime input references");
   return r;

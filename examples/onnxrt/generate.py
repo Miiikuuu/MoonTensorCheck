@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Generate two small local ONNX models for a reproducible regression test."""
+"""Generate small local ONNX models for regression testing and graph edits."""
 
 import argparse
 from pathlib import Path
@@ -34,11 +34,18 @@ def build(delta, width=2):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out", type=Path, help="new directory for both graphs")
+    parser.add_argument("out", type=Path, help="new directory for the example graphs")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     for name, delta in [("baseline", 0), ("changed", 0.125)]:
         save_model(build(delta), args.out / f"{name}.onnx")
+    foldable = build(0.0625)
+    foldable.graph.initializer[0].name = "half_bias"
+    foldable.graph.node.insert(
+        0, helper.make_node("Add", ["half_bias", "half_bias"], ["bias"], name="make_bias")
+    )
+    checker.check_model(foldable, full_check=True)
+    save_model(foldable, args.out / "foldable.onnx")
 
 
 if __name__ == "__main__":

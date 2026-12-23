@@ -101,6 +101,9 @@ pub fn DataLoader::sample(
   guard index >= 0 && index < self.iterations else {
     raise @comparator.InvalidInput("input iteration \{index} is out of bounds")
   }
+  if self.feeds.is_empty() {
+    return @comparator.empty_feed()
+  }
   let rng = Sampler::new(self.seed + index.reinterpret_as_uint())
   let tensors = self.feeds.map(f => {
     let data = if f.constant is Some(values) {

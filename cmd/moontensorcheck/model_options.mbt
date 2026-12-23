@@ -11,6 +11,9 @@ let model_usage =
   #|  --no-cpu-fallback              Require GPU providers to handle all nodes
   #|  --device N --threads N          GPU device and CPU intra-op thread count
   #|  --optimization LEVEL           disabled, basic, extended or all
+  #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
+  #|  --onnx-outputs-by-type OP...   Select intermediate outputs by operator
+  #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
   #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
   #|  --load-outputs FILE_OR_DIR     Add saved results after the active runners
   #|  --warm-up N                    Unrecorded calls using the first input
@@ -194,10 +197,11 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
 }
 
 ///|
-fn parse_inference(
-  args : ArrayView[String],
-) -> InferenceOptions raise @mtc.InputError {
+async fn parse_inference(args : ArrayView[String]) -> InferenceOptions {
   let models = []
+  let mut marked = None
+  let mut omitted = None
+  let mut by_type = None
   let names = []
   let load_inputs = []
   let load_outputs = []
@@ -219,6 +223,20 @@ fn parse_inference(
       continue next
     }
     match args[i] {
+      "--onnx-outputs" | "--onnx-exclude-outputs" | "--onnx-outputs-by-type" => {
+        let end = list_end(args, i + 1)
+        let values = args[i + 1:end].to_owned()
+        guard !values.is_empty() else {
+          raise @mtc.InvalidInput("missing value for \{args[i]}")
+        }
+        match args[i] {
+          "--onnx-outputs" if marked is None => marked = Some(values)
+          "--onnx-exclude-outputs" if omitted is None => omitted = Some(values)
+          "--onnx-outputs-by-type" if by_type is None => by_type = Some(values)
+          _ => raise @mtc.InvalidInput("duplicate option: \{args[i]}")
+        }
+        continue end
+      }
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
       "--warm-up" => {
@@ -312,9 +330,28 @@ fn parse_inference(
       destinations[path] = true
     }
   }
+  let prepared = Map([])
+  if marked is Some(_) || omitted is Some(_) || by_type is Some(_) {
+    for path in models {
+      if prepared.contains(path) {
+        continue
+      }
+      let graph = read_model(path)
+      let keys = graph.select_outputs(
+        names?=marked,
+        types?=by_type,
+        exclude?=omitted,
+      )
+      prepared[path] = graph.mark_outputs(keys, allow_untyped=true).serialize()
+    }
+  }
   let runners = models.mapi((i, path) => {
     let name = if names.is_empty() { "onnxrt-\{i}" } else { names[i] }
-    @onnxrt.runner(File(path), name~, settings=backend.options(index=i))
+    let model : @onnxrt.Model = match prepared.get(path) {
+      None => File(path)
+      Some(bytes) => Memory(bytes)
+    }
+    @onnxrt.runner(model, name~, settings=backend.options(index=i))
   })
   {
     runners,
