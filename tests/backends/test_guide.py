@@ -42,3 +42,30 @@ class ModelWalkthrough(unittest.TestCase):
                         self.assertEqual(report["first_failure"], "y")
                     if i == 3:
                         self.assertEqual(report["pairs"][0]["matched"], 7)
+
+    def test_graph_walkthrough(self):
+        text = (ROOT / "docs/GRAPH.md").read_text(encoding="utf8")
+        english, chinese = text.split("## 简体中文\n")
+        pattern = r"\x60{3}sh\n(.*?)\n\x60{3}"
+        snippets = re.findall(pattern, english, re.DOTALL)
+        self.assertTrue(snippets)
+        self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
+        prefix = "moon run cmd/moontensorcheck -- "
+        with tempfile.TemporaryDirectory() as work:
+            for block in snippets:
+                for line in block.splitlines():
+                    if line.startswith(prefix):
+                        args = [CLI, *shlex.split(line.removeprefix(prefix))]
+                    else:
+                        self.assertEqual(
+                            line, "python examples/onnxrt/generate.py target/graph-demo"
+                        )
+                        args = [
+                            sys.executable,
+                            EXAMPLES / "onnxrt/generate.py",
+                            "target/graph-demo",
+                        ]
+                    result = subprocess.run(
+                        args, cwd=work, capture_output=True, text=True, timeout=30
+                    )
+                    self.assertEqual(result.returncode, 0, line + result.stderr + result.stdout)

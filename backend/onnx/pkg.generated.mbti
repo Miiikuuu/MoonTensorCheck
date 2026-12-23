@@ -1,0 +1,109 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/onnx"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/common",
+  "Miiikuuu/moon_tensor_check/comparator",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn load_failure(String) -> LintReport
+
+pub fn parse(BytesView) -> Model raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Attribute {
+  name : String
+  kind : String
+  value : @json.Json
+}
+
+#derive(@json.ToJson)
+pub struct GraphInfo {
+  name : String
+  ir_version : Int32
+  producer : String
+  producer_version : String
+  opsets : ReadOnlyArray[Opset]
+  inputs : ReadOnlyArray[TensorInfo]
+  outputs : ReadOnlyArray[TensorInfo]
+  values : ReadOnlyArray[TensorInfo]
+  initializers : ReadOnlyArray[Weight]
+  nodes : ReadOnlyArray[Node]
+  sparse_initializers : Int32
+  functions : Int32
+}
+
+#derive(@json.ToJson)
+pub struct LintEntry {
+  level : String
+  source : String
+  message : String
+  nodes : ReadOnlyArray[String]
+}
+
+#derive(@json.ToJson)
+pub struct LintReport {
+  passed : Bool
+  summary : LintSummary
+  lint_entries : ReadOnlyArray[LintEntry]
+}
+pub fn LintReport::runtime_failure(Self, String) -> Self
+
+#derive(@json.ToJson)
+pub struct LintSummary {
+  passing : ReadOnlyArray[String]
+  failing : ReadOnlyArray[String]
+  skipped : ReadOnlyArray[String]
+}
+
+type Model
+pub fn Model::info(Self) -> GraphInfo
+pub fn Model::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
+pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
+pub fn Model::serialize(Self) -> Bytes
+pub fn Model::visualize(Self) -> String
+pub fn Model::weight(Self, String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+pub fn Model::weights(Self) -> Array[@comparator.Tensor] raise @moon_tensor_check.InputError
+
+#derive(@json.ToJson)
+pub struct Node {
+  index : Int32
+  name : String
+  domain : String
+  op : String
+  inputs : ReadOnlyArray[String]
+  outputs : ReadOnlyArray[String]
+  attributes : ReadOnlyArray[Attribute]
+}
+pub fn Node::label(Self) -> String
+
+#derive(@json.ToJson)
+pub struct Opset {
+  domain : String
+  version : Int32
+}
+
+#derive(@json.ToJson)
+pub struct TensorInfo {
+  name : String
+  dtype : String
+  shape : ReadOnlyArray[@common.Dimension]?
+}
+
+#derive(@json.ToJson)
+pub struct Weight {
+  name : String
+  dtype : String
+  shape : ReadOnlyArray[Int32]
+  external_data : String?
+}
+
+// Type aliases
+
+// Traits

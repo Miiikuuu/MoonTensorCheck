@@ -4,13 +4,15 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
-  #|       moontensorcheck inspect model MODEL.onnx [--json]
+  #|       moontensorcheck inspect runtime [--json]
+  #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck data generate|metadata|check|adapt ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
+  #|       moontensorcheck check lint MODEL.onnx [--static] [--output REPORT.json]
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy
   #|  --per-sample   Restore per-sample verdicts when rechecking saved averages

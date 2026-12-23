@@ -104,3 +104,19 @@ fn Handle::check(self : Handle) -> Unit raise @mtc.InputError {
     raise @mtc.InvalidInput(@utf8.decode_lossy(err))
   }
 }
+
+///|
+#borrow(library)
+extern "C" fn probe_native(library : Bytes) -> Handle = "mtc_ort_probe"
+
+///|
+#borrow(self)
+extern "C" fn Handle::version(self : Handle) -> Bytes = "mtc_ort_version"
+
+///|
+#borrow(self)
+extern "C" fn Handle::provider_count(self : Handle) -> Int32 = "mtc_ort_provider_count"
+
+///|
+#borrow(self)
+extern "C" fn Handle::provider(self : Handle, i : Int32) -> Bytes = "mtc_ort_provider"

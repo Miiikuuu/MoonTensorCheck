@@ -2,7 +2,9 @@
 
 ///|
 let model_usage =
-  #|Usage: moontensorcheck inspect model MODEL.onnx [--json] [--save-input-metadata FILE]
+  #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
+  #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime
+  #|  --save-visual FILE.html         Save a standalone interactive graph
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
@@ -87,6 +89,11 @@ fn BackendOptions::options(
 
 ///|
 async fn inspect_model(args : ArrayView[String]) -> Int32 {
+  if args.contains("--graph") ||
+    args.contains("--show") ||
+    args.contains("--save-visual") {
+    return inspect_graph(args)
+  }
   if args.is_empty() || args.contains("--help") || args.contains("-h") {
     println(model_usage)
     return 0

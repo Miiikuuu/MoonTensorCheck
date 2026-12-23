@@ -3,13 +3,26 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
-  #|       moontensorcheck inspect model MODEL.onnx [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect runtime [--json]
+  #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
   #|  Inspect the first iteration of each runner. --all includes every sample.
   #|  --histogram shows ten bins over finite values. --show-values previews
   #|  the first 16 elements by default. --num-items -1 prints every value.
 
 ///|
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
+  if args is ["runtime"] || args is ["runtime", "--json"] {
+    let runtime = @onnxrt.runtime()
+    if args.length() == 2 {
+      println(@json.to_json(runtime).stringify())
+    } else {
+      println("ONNX Runtime \{runtime.version}")
+      for provider in runtime.providers {
+        println("  \{provider}")
+      }
+    }
+    return 0
+  }
   if args is ["model", .. tail] {
     return inspect_model(tail)
   }

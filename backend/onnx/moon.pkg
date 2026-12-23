@@ -1,0 +1,11 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/int",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

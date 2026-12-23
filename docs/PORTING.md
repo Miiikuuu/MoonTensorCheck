@@ -24,6 +24,8 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [ONNX loader][onnx-loader] and [inspect model][inspect-model] | [`backend/onnx`](../backend/onnx) | Top-level graph decoding, initializer storage and an offline HTML viewer |
+| [`check lint`][lint] | [`lint.mbt`](../backend/onnx/lint.mbt), [CLI](../cmd/moontensorcheck/lint.mbt) | MoonBit structural diagnostics plus optional whole-model inference. Skipped nodes and local sources are explicit. See [limits](GRAPH.md#english) |
 | [`BaseRunner`][base-runner] and [`Comparator.run`][orchestrator] | [`backend/base`](../backend/base) | Lazy activation, strict input metadata, warm-up, timings, ordered cached runs and streamed groups |
 | [`SessionFromOnnx`][ort-loader] and [`OnnxrtRunner`][ort-runner] | [`backend/onnxrt`](../backend/onnxrt), [`run`](../cmd/moontensorcheck/infer.mbt) | Native C API, file or memory models, execution providers, packed data and numeric results. [Behavior and limits](BACKENDS.md#english) |
 | [`comparator/struct.py`][struct] | [`tensor.mbt`](../comparator/tensor.mbt), [`struct.mbt`](../comparator/struct.mbt) | One named set per iteration. The report records status, metadata, statistics and samples. |
@@ -218,3 +220,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [base-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/base/runner.py
 [ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
 [ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py
+[onnx-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py
+[inspect-model]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/model.py
+[lint]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/lint.py

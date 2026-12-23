@@ -172,3 +172,36 @@ pub fn inspect(
   defer handle.close()
   handle.info()
 }
+
+///|
+/// Runtime version and execution providers advertised by this build. The
+/// provider libraries, drivers and actual graph are checked during activation.
+#derive(ToJson)
+pub struct RuntimeInfo {
+  version : String
+  providers : ReadOnlyArray[String]
+}
+
+///|
+/// Inspect the selected library without creating an environment or loading
+/// a model. Fail if the selected provider is absent from this runtime build.
+pub fn runtime(settings? : Options) -> RuntimeInfo raise @mtc.InputError {
+  let config = if settings is Some(x) { x } else { options() }
+  let handle = probe_native(c_string(config.library))
+  defer handle.close()
+  handle.check()
+  let providers = ReadOnlyArray::makei(handle.provider_count(), i => {
+    identifier(handle.provider(i))
+  })
+  let expected = match config.provider {
+    1 => "CUDAExecutionProvider"
+    2 => "TensorrtExecutionProvider"
+    _ => "CPUExecutionProvider"
+  }
+  guard providers.contains(expected) else {
+    raise @mtc.InvalidInput(
+      "\{expected} is unavailable in this ONNX Runtime build",
+    )
+  }
+  { version: identifier(handle.version()), providers, }
+}

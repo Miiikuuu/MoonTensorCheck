@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Read ONNX graphs and dense initializer data in MoonBit. Inspect nodes and attributes without loading a runtime. Save an offline interactive HTML viewer.
+- Check graph structure, report invalid and skipped nodes, and optionally execute generated or saved feeds. Inspect the runtime version and providers. See [graph commands](docs/GRAPH.md).
+
 ## 0.3.0
 
 - Add lazy runner activation, cleanup, timing, warm-up and streamed runner groups. Support native ONNX Runtime with CPU, CUDA or TensorRT execution providers.

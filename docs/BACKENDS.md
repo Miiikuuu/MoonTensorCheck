@@ -54,6 +54,8 @@ PYTHONPATH=tests python tests/backends/accelerator.py cuda
 
 Use `--provider tensorrt` for the TensorRT execution provider inside ONNX Runtime. Run `PYTHONPATH=tests python tests/backends/accelerator.py tensorrt` with a compatible installation. A serialized TensorRT engine requires a separate backend.
 
+Hardware check on a GeForce RTX 4060 Laptop GPU with ONNX Runtime GPU 1.32.0, TensorRT 10.16.1.11 and cuDNN 9.29.0.40 passed both CUDA and TensorRT runs with CPU fallback disabled. This covers the example graph only.
+
 ### Library and limits
 
 - Import [backend/base](../backend/base/pkg.generated.mbti) for a custom `Runner`. Its activation callback returns input metadata, an inference function and a cleanup function. `with_session` owns only sessions it opens. `run` reuses a cache and `activate_all` creates a streaming group.
@@ -117,6 +119,8 @@ PYTHONPATH=tests python tests/backends/accelerator.py cuda
 ```
 
 `--provider tensorrt` 使用 ONNX Runtime 内置的 TensorRT 执行后端。安装匹配的依赖后运行 `PYTHONPATH=tests python tests/backends/accelerator.py tensorrt`。独立的 TensorRT 序列化引擎需要单独的后端。
+
+本地实测使用 GeForce RTX 4060 Laptop GPU、ONNX Runtime GPU 1.32.0、TensorRT 10.16.1.11 和 cuDNN 9.29.0.40。禁用 CPU 回退时，示例模型的 CUDA 和 TensorRT 对照均通过。结论仅适用于此次测试的计算图。
 
 ### 库接口和边界
 

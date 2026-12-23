@@ -17,6 +17,8 @@ pub fn options(provider? : String, device? : Int32, threads? : Int32, optimizati
 
 pub fn runner(Model, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 
+pub fn runtime(settings? : Options) -> RuntimeInfo raise @moon_tensor_check.InputError
+
 // Errors
 
 // Types and methods
@@ -37,6 +39,12 @@ type PackedSession
 pub fn PackedSession::close(Self) -> Unit
 pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
 pub fn PackedSession::info(Self) -> ModelInfo
+
+#derive(@json.ToJson)
+pub struct RuntimeInfo {
+  version : String
+  providers : ReadOnlyArray[String]
+}
 
 // Type aliases
 

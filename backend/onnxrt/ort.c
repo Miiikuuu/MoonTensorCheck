@@ -29,6 +29,9 @@ typedef struct {
 typedef struct {
   Library library;
   const OrtApi *api;
+  const char *version;
+  char **providers;
+  int provider_count;
   OrtEnv *env;
   OrtSession *session;
   OrtMemoryInfo *cpu;
@@ -119,6 +122,10 @@ MOONBIT_FFI_EXPORT void mtc_ort_close(void *payload) {
   if (r->session) r->api->ReleaseSession(r->session);
   if (r->cpu) r->api->ReleaseMemoryInfo(r->cpu);
   if (r->env) r->api->ReleaseEnv(r->env);
+  if (r->providers) {
+    OrtStatus *status = r->api->ReleaseAvailableProviders(r->providers, r->provider_count);
+    if (status) r->api->ReleaseStatus(status);
+  }
   if (r->library) {
 #ifdef _WIN32
     FreeLibrary(r->library);
@@ -169,7 +176,10 @@ static int open_library(Runtime *r, const char *path) {
   GetApiBase base = (GetApiBase)dlsym(r->library, "OrtGetApiBase");
 #endif
   if (!base) return fail(r, "library does not export OrtGetApiBase");
-  r->api = base()->GetApi(ORT_API_VERSION);
+  const OrtApiBase *api_base = base();
+  if (!api_base) return fail(r, "library returned no API");
+  r->version = api_base->GetVersionString();
+  r->api = api_base->GetApi(ORT_API_VERSION);
   if (!r->api) return fail(r, "ONNX Runtime C API version 23 is required");
   return 1;
 }
@@ -193,17 +203,38 @@ static int load_ports(Runtime *r, Ports *ports, int input) {
   return 1;
 }
 
+static int get_providers(Runtime *r) {
+  return ok(r, r->api->GetAvailableProviders(&r->providers, &r->provider_count));
+}
+
+MOONBIT_FFI_EXPORT Runtime *mtc_ort_probe(moonbit_bytes_t library) {
+  Runtime *r = moonbit_make_external_object(mtc_ort_close, sizeof(Runtime));
+  memset(r, 0, sizeof(*r));
+  if (open_library(r, (const char *)library)) get_providers(r);
+  return r;
+}
+
+MOONBIT_FFI_EXPORT int32_t mtc_ort_provider_count(Runtime *r) {
+  return r->provider_count;
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_ort_provider(Runtime *r, int32_t index) {
+  return text_bytes(index >= 0 && index < r->provider_count ? r->providers[index] : NULL);
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_ort_version(Runtime *r) {
+  return text_bytes(r->version);
+}
+
 static int configure_provider(Runtime *r, OrtSessionOptions *options, int provider,
                               int device) {
   if (provider == 0) return 1;
   const OrtApi *api = r->api;
   const char *expected = provider == 1 ? "CUDAExecutionProvider" : "TensorrtExecutionProvider";
-  char **names = NULL;
-  int count = 0;
-  if (!ok(r, api->GetAvailableProviders(&names, &count))) return 0;
+  if (!get_providers(r)) return 0;
   int found = 0;
-  for (int i = 0; i < count; ++i) found |= strcmp(expected, names[i]) == 0;
-  if (!ok(r, api->ReleaseAvailableProviders(names, count))) return 0;
+  for (int i = 0; i < r->provider_count; ++i)
+    found |= strcmp(expected, r->providers[i]) == 0;
   if (!found) {
     snprintf(r->error, sizeof(r->error), "%s is unavailable in this ONNX Runtime build", expected);
     return 0;
