@@ -49,7 +49,7 @@ jobs:
           cache-dependency-path: tests/requirements.txt
       - name: Test the CLI without Python dependencies
         run: python tests/test_cli.py
-      - name: Compile README examples as an external consumer
+      - name: Check README commands and compile external library examples
         run: python tests/test_readme.py
       - name: Check Python examples and tests
         run: |

@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Compile the documented public API from a separate consumer module."""
+"""Run the CLI examples and compile the public API from a separate consumer module."""
 
 import json
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from cli_support import ROOT
+from cli_support import ROOT, invoke
 
 
 def blocks(markdown, language=r"\w+"):
@@ -18,11 +19,42 @@ def blocks(markdown, language=r"\w+"):
 
 
 class ReadmeExamples(unittest.TestCase):
-    def test_library_examples(self):
+    def setUp(self):
         english, chinese = (
             (ROOT / "README.md").read_text(encoding="utf8").split("## 简体中文\n")
         )
         self.assertEqual(blocks(english), blocks(chinese))
+        self.english = english
+
+    def test_cli_examples(self):
+        # Run only the example arguments against the built CLI. Never execute
+        # shell snippets, environment setup or installation commands.
+        prefix = "moon run cmd/moontensorcheck -- "
+        commands = [
+            line.removeprefix(prefix)
+            for snippet in blocks(self.english, "sh")
+            for line in snippet.splitlines()
+            if line.startswith(prefix)
+        ]
+        failures = [None, "product", "conv", "features", None, "mixed", None, "loss", "scores"]
+        self.assertEqual(len(commands), len(failures))
+        for command, failure in zip(commands, failures, strict=True):
+            with self.subTest(command=command):
+                args = shlex.split(command)
+                args = [ROOT / x if x.startswith("examples/") else x for x in args]
+                result = invoke(*args)
+                self.assertEqual(result.returncode, int(failure is not None), result.stderr)
+                self.assertEqual(result.stderr, "")
+                if "--json" in args:
+                    report = json.loads(result.stdout, parse_constant=self.fail)
+                    self.assertEqual(report.get("first_failure"), failure)
+                    self.assertIs(report["passed"], failure is None)
+                else:
+                    last = "PASS" if failure is None else f'FAIL first_failure="{failure}"'
+                    self.assertEqual(result.stdout.splitlines()[-1], last)
+
+    def test_library_examples(self):
+        english = self.english
         package, *functions = blocks(english, "moonbit")
         (sample,) = blocks(english, "json")
         json.loads(sample)
