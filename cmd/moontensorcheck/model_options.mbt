@@ -5,6 +5,7 @@ let model_usage =
   #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
   #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime
   #|  --save-visual FILE.html         Save a standalone interactive graph
+  #|  --external-data-dir DIR         Load external weights relative to DIR
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
@@ -14,6 +15,7 @@ let model_usage =
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
   #|  --onnx-outputs-by-type OP...   Select intermediate outputs by operator
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
+  #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
   #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
   #|  --load-outputs FILE_OR_DIR     Add saved results after the active runners
   #|  --warm-up N                    Unrecorded calls using the first input
@@ -93,6 +95,9 @@ fn BackendOptions::options(
 ///|
 async fn inspect_model(args : ArrayView[String]) -> Int32 {
   if args.contains("--graph") ||
+    args.contains("--external-data-dir") ||
+    args.contains("--load-external-data") ||
+    args.contains("--ext") ||
     args.contains("--show") ||
     args.contains("--save-visual") {
     return inspect_graph(args)
@@ -197,9 +202,12 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
 }
 
 ///|
-async fn parse_inference(args : ArrayView[String]) -> InferenceOptions {
+async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
+  let (files, raw) = graph_files(argv, writable=false)
+  let args = raw[:]
   let models = []
   let mut marked = None
+  let mut half = false
   let mut omitted = None
   let mut by_type = None
   let names = []
@@ -223,6 +231,7 @@ async fn parse_inference(args : ArrayView[String]) -> InferenceOptions {
       continue next
     }
     match args[i] {
+      "--fp-to-fp16" | "--convert-to-fp16" => half = true
       "--onnx-outputs" | "--onnx-exclude-outputs" | "--onnx-outputs-by-type" => {
         let end = list_end(args, i + 1)
         let values = args[i + 1:end].to_owned()
@@ -331,12 +340,21 @@ async fn parse_inference(args : ArrayView[String]) -> InferenceOptions {
     }
   }
   let prepared = Map([])
-  if marked is Some(_) || omitted is Some(_) || by_type is Some(_) {
+  if marked is Some(_) ||
+    half ||
+    omitted is Some(_) ||
+    by_type is Some(_) ||
+    files.directory is Some(_) {
     for path in models {
       if prepared.contains(path) {
         continue
       }
-      let graph = read_model(path)
+      let source = load_graph(path, directory?=files.directory)
+      let graph = if half { half_graph(source) } else { source }
+      if marked is None && omitted is None && by_type is None {
+        prepared[path] = graph.serialize()
+        continue
+      }
       let keys = graph.select_outputs(
         names?=marked,
         types?=by_type,

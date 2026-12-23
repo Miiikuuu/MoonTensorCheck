@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Convert ONNX models with external weights, repack tensor slices and lower supported FP32 operators to FP16 while retaining public I/O types.
 - Inspect 2:4 sparsity, prune eligible weights, exchange weightless models with Polygraphy and generate seeded proxy weights. Add [graph benchmarks](benchmarks/graph.py).
 - Read ONNX graphs and dense initializer data in MoonBit. Inspect nodes and attributes without loading a runtime. Save an offline interactive HTML viewer.
 - Check graph structure, report invalid and skipped nodes, and optionally execute generated or saved feeds. Inspect the runtime version and providers. See [graph commands](docs/GRAPH.md).

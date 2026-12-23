@@ -5,6 +5,7 @@ import {
   "Miiikuuu/moon_tensor_check" @mtc,
   "moonbitlang/core/env",
   "moonbitlang/core/int",
+  "moonbitlang/core/path",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/async/fs",

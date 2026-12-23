@@ -149,12 +149,7 @@ fn check_initializer(
   weight : Message,
   info : Weight,
 ) -> Unit raise @mtc.InputError {
-  if info.external_data is Some(location) {
-    guard !location.is_empty() &&
-      weight.number(14) == 1L &&
-      weight.one(9) is None else {
-      raise @mtc.InvalidInput("\{info.name}: invalid external initializer")
-    }
+  if weight.reference() is Some(_) {
     return
   }
   if @mtc.DataType::parse(info.dtype) is Some(dtype) {

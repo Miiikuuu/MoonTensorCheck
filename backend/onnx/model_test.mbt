@@ -129,3 +129,45 @@ test "graph output selection supports globs, ordering, exclusions and op names" 
   ignore(@test.expect_error(() => model.select_outputs(names=["unknown*"])))
   ignore(@test.expect_error(() => model.select_outputs(types=["abs"])))
 }
+
+///|
+test "external payload round trip preserves shape control and opaque fields" {
+  let bytes = baseline + b"\x82\x10\x03raw"
+  let source = @onnx.parse(bytes)
+  let split = source.externalize("weights.bin", size_threshold=0)
+  let refs = split.model.external_data()
+  assert_eq(refs.length(), 1)
+  assert_eq(refs[0].name, "bias")
+  assert_eq(refs[0].length, 4)
+  assert_eq(refs[0].offset, 0L)
+  assert_eq(split.parts[0].length(), 4)
+  assert_true(split.model.lint().passed)
+  assert_true(split.model.weight("axes").unpack().data == [1.0])
+  let packed = @onnx.parse(split.model.serialize())
+  let embedded = packed.embed_external([split.parts[0].to_owned()])
+  assert_true(embedded.external_data().is_empty())
+  assert_true(embedded.serialize().has_suffix(b"\x82\x10\x03raw"))
+  assert_true(embedded.weight("bias").data == source.weight("bias").data)
+  for path in ["", "../w", "./w", "x/../w", "/w", "w/", "C:\\w"] {
+    ignore(@test.expect_error(() => source.externalize(path)))
+  }
+  ignore(@test.expect_error(() => packed.embed_external([])))
+  ignore(@test.expect_error(() => packed.embed_external([b"\x00"])))
+  ignore(@test.expect_error(() => source.embed_external([b""])))
+  assert_eq(source.serialize(), bytes)
+}
+
+///|
+test "precision boundaries retain public I/O and share internal values" {
+  let graph = @onnx.parse(baseline).annotate([
+    @mtc.spec("positive", "float32", [Symbol("batch"), Fixed(2)]),
+  ])
+  let half = graph.to_fp16()
+  assert_eq(half.info().inputs[0].dtype, "float32")
+  assert_eq(half.info().outputs[0].dtype, "float32")
+  assert_eq(half.weight("bias").dtype.name(), "float16")
+  assert_eq(half.weight("axes").dtype.name(), "int64")
+  assert_eq(half.info().nodes.length(), 6)
+  assert_true(@onnx.parse(half.serialize()).lint().passed)
+  ignore(@test.expect_error(() => half.to_fp16()))
+}

@@ -40,7 +40,8 @@ fn show_graph(graph : @onnx.GraphInfo, layers : Bool, attrs : Bool) -> Unit {
 }
 
 ///|
-async fn inspect_graph(args : ArrayView[String]) -> Int32 {
+async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
+  let (files, args) = graph_files(argv, writable=false)
   if args.contains("-h") || args.contains("--help") {
     println(model_usage)
     return 0
@@ -97,7 +98,11 @@ async fn inspect_graph(args : ArrayView[String]) -> Int32 {
       "metadata and viewer must have different destinations",
     )
   }
-  let model = read_model(path)
+  let model = if files.directory is Some(directory) {
+    load_graph(path, directory~)
+  } else {
+    read_model(path)
+  }
   let data = if weights { Some(model.weights()) } else { None }
   if metadata is Some(destination) {
     @fs.write_text(

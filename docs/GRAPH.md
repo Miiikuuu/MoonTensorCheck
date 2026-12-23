@@ -71,6 +71,32 @@ moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/proxy.onnx --
 - `weight-strip` removes selected tensor payloads and marks the file `TRT_WEIGHTLESS`. This file needs reconstruction before inference. It may still contain other weights and identifying information. Pass `--exclude-list FILE` to pruning or stripping to skip specific initializer names, one per line.
 - `weight-reconstruct` generates synthetic values with NumPy RandomState draw order. Original values are lost. The default seed is 1 and the default total allocation limit for new payloads is 512 MiB. Set `--max-bytes 1G` to raise the limit. [Cross-tool tests](../tests/backends/test_sparse.py) exchange stripped files with Polygraphy.
 
+### Split and repack an ONNX model
+
+Write the 128-byte matrix to `weights.bin` next to the new graph. Inspect the location, repack the model and compare all three forms at zero tolerance. Both output paths must be new.
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/matrix.onnx -o target/graph-demo/separate.onnx --save-external-data weights.bin --external-data-size-threshold 0 --verify
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/separate.onnx --graph --json
+moon run cmd/moontensorcheck -- convert target/graph-demo/separate.onnx -o target/graph-demo/inline.onnx --verify
+moon run cmd/moontensorcheck -- run target/graph-demo/matrix.onnx target/graph-demo/separate.onnx target/graph-demo/inline.onnx --threads 1 --iterations 3 --dim batch 7 --atol 0 --rtol 0
+```
+
+Conversion and surgery resolve external data relative to the source graph. Use `--external-data-dir DIR` if the files moved. Static `inspect model --graph` only reports references. Pass `--show weights --external-data-dir DIR` to load values. Native editing accepts relative regular files, rejects parent traversal and symlinks in referenced paths, and checks offsets, lengths, shapes and dtypes. The importer does not verify optional checksums. Use trusted models and directories.
+
+The export threshold defaults to 1024 bytes. Some shape-control inputs such as reduction axes must stay inline for runtime shape inference. Export only moves dense top-level initializers. Import also resolves external tensors in attributes and nested graphs. File offsets can exceed 2 GiB. The embedded result must fit a MoonBit buffer. [File tests](../tests/backends/test_external.py) exercise malformed references and relocation.
+
+### Convert FP32 operators to FP16
+
+Keep the public FP32 contract and convert eligible computations and weights. The model exposes `y` and uses it internally for a reduction. One cast restores the public output. The reduction reads the internal half-precision value. Four comparisons should pass at this example's absolute tolerance.
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/changed.onnx --fp-to-fp16 -o target/graph-demo/half.onnx --verify
+moon run cmd/moontensorcheck -- run target/graph-demo/changed.onnx target/graph-demo/half.onnx --threads 1 --dim batch 64 --iterations 4 --range -2 2 --rtol 0 --atol 0.005
+```
+
+`run --fp-to-fp16` applies the same transformation in memory. The [operator list](../backend/onnx/fp16.mbt) is conservative. Unsupported operators and subgraphs keep their original precision. If intermediate types are missing, the CLI uses ONNX Runtime for type inference unless disabled. Nonzero finite FP32 constants are clipped in magnitude to [1e−7, 1e4] before rounding. Check accuracy with representative inputs. CPU runtimes may promote computations to FP32. See [conversion tests](../tests/backends/test_fp16.py).
+
 ## 简体中文
 
 ### 查看并检查计算图
@@ -139,3 +165,29 @@ moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/proxy.onnx --
 - `surgeon prune` 在每组四个值中保留绝对值最大的两个，支持 float32、float16 和 bfloat16，遇到非有限值报错。剪枝可能降低精度，适合验证稀疏执行流程。
 - `weight-strip` 移除选中的权重内容并标记 `TRT_WEIGHTLESS`。文件需要重建才能运行，仍可能包含其他权重和可识别的信息。剪枝和剥离均可传入 `--exclude-list FILE`，每行填写一个要保留的权重名称。
 - `weight-reconstruct` 按 NumPy RandomState 的取样顺序生成替代值，无法找回原值。种子默认为 1，新增权重的总大小上限为 512 MiB，可用 `--max-bytes 1G` 调整。[跨工具测试](../tests/backends/test_sparse.py)验证与 Polygraphy 双向交换剥离文件。
+
+### 拆分和重新打包 ONNX 模型
+
+下面先把 128 字节的矩阵写到新模型旁的 `weights.bin`，查看权重位置，再把权重嵌回模型。最后使用零容差对照三种形式。模型和权重文件都要使用新路径。
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/matrix.onnx -o target/graph-demo/separate.onnx --save-external-data weights.bin --external-data-size-threshold 0 --verify
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/separate.onnx --graph --json
+moon run cmd/moontensorcheck -- convert target/graph-demo/separate.onnx -o target/graph-demo/inline.onnx --verify
+moon run cmd/moontensorcheck -- run target/graph-demo/matrix.onnx target/graph-demo/separate.onnx target/graph-demo/inline.onnx --threads 1 --iterations 3 --dim batch 7 --atol 0 --rtol 0
+```
+
+转换和编辑默认从原图所在目录加载外部权重。数据文件已移动时可用 `--external-data-dir DIR` 指定目录。静态 `inspect model --graph` 只显示引用，显式传入 `--show weights --external-data-dir DIR` 才会读取内容。原生编辑器只接受相对路径上的普通文件，拒绝引用中的上级目录和符号链接，并校验偏移、长度、形状和数据类型。导入时不验证可选的校验和，请使用可信模型与目录。
+
+默认拆分阈值为 1024 字节。归约轴等参与形状推断的参数保留在模型中。导出只移动顶层稠密权重，导入也能处理属性和嵌套图中的外部张量。文件偏移可超过 2 GiB，重新嵌入后的结果必须能放入一个 MoonBit 字节缓冲区。详见[文件测试](../tests/backends/test_external.py)。
+
+### 将 FP32 算子转换为 FP16
+
+保留公开的 FP32 输入输出，转换支持的算子和权重。例子里的 `y` 既是输出也参与内部求和。对外用一次类型转换还原输出，内部求和直接读取半精度值。按示例设置绝对容差，四轮对照都应通过。
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/changed.onnx --fp-to-fp16 -o target/graph-demo/half.onnx --verify
+moon run cmd/moontensorcheck -- run target/graph-demo/changed.onnx target/graph-demo/half.onnx --threads 1 --dim batch 64 --iterations 4 --range -2 2 --rtol 0 --atol 0.005
+```
+
+`run --fp-to-fp16` 可以在内存中完成相同转换。[支持范围](../backend/onnx/fp16.mbt)之外的算子和嵌套图保持原精度。缺少中间张量类型时，命令行默认用 ONNX Runtime 推断。有限且非零的 FP32 常量先将绝对值限制到 [1e−7, 1e4] 再舍入。实际容差应根据有代表性的输入决定，CPU 运行库可能提升到 FP32 计算。详见[转换测试](../tests/backends/test_fp16.py)。

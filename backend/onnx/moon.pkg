@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/string",
   "Miiikuuu/moon_tensor_check/datatype",
   "Miiikuuu/moon_tensor_check" @mtc,
   "moonbitlang/core/buffer",

@@ -24,6 +24,7 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [Convert][convert] and [ONNX loaders][onnx-loader] | [External tensor slices](../backend/onnx/external.mbt) and [precision conversion](../backend/onnx/fp16.mbt) | ONNX output, dense numeric data, pure MoonBit graph editing and FP32 I/O preservation |
 | [SparsityPruner][sparse], [WeightStripper][weight-strip] and [WeightReconstructor][weight-reconstruct] | [Weight discovery](../backend/onnx/weight_paths.mbt), [pruning](../backend/onnx/sparse.mbt) and [proxy weights](../backend/onnx/weightless.mbt) | Dense initializers, 2:4 checks, exclusions, marked payloads and seeded reconstruction |
 | [Extract][extract], [insert][insert] and [sanitize][sanitize] | [Graph editor](../backend/onnx/edit.mbt), [dependency analysis](../backend/onnx/dependencies.mbt) and [CLI](../cmd/moontensorcheck/surgeon.mbt) | Immutable top-level edits, inferred or explicit ports, output selection, lexical dependencies and cleanup |
 | [FoldConstants][onnx-loader] | [Constant region analysis](../backend/onnx/fold.mbt) and [ONNX Runtime evaluator](../backend/onnxrt/shape.mbt) | Pure numeric operators, static Shape slices, size limits and repeated passes |
@@ -53,6 +54,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
+
+## ONNX conversion
+
+`--fp-to-fp16` uses a shared cast for each boundary between an FP32 and FP16 region. The externally visible tensor retains its previous name. An intermediate that is also a graph output can still feed other FP16 nodes directly. With Polygraphy 0.53.6 and onnxconverter-common 1.16.0, the [changed graph](../examples/onnxrt/generate.py) instead feeds the public FP32 value into ReduceSum with a declared FP16 result. ONNX 1.24.0 full checking and ONNX Runtime 1.32.0 reject that graph. The [tests](../tests/backends/test_fp16.py) check this branch against explicit expected values and compare a single-output matrix with the upstream converter.
+
+The external data reader and writer share the graph codec. The reader uses bounded file slices. The writer recognizes both raw bytes and repeated scalar fields. The size threshold counts payload bytes. Shape-control values such as axes stay in the graph so readers can infer shapes before opening an external data file.
 
 ## Structured sparsity and weightless graphs
 
@@ -238,3 +245,4 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [sparse]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/sparse.py
 [weight-strip]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_strip.py
 [weight-reconstruct]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_reconstruct.py
+[convert]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/convert/convert.py

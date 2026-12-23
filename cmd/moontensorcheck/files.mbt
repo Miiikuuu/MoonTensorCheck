@@ -56,12 +56,28 @@ async fn save(
 ///|
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
+  #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
+  #|  --external-data-dir DIR       Read existing data relative to DIR
+  #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
+  #|  --save-external-data [FILE]   Split large weights into a sibling file
+  #|  --external-data-size-threshold N  Default 1024 bytes, K/M/G allowed
   #|  Create a new .json, .npy or .npz tensor file.
   #|  --name NAME  Name a standalone NPY input or select a named tensor.
   #|  --store      Write uncompressed NPZ members (default DEFLATE).
 
 ///|
 async fn convert(args : ArrayView[String]) -> Int32 {
+  if !args.contains("-h") &&
+    !args.contains("--help") &&
+    (
+      args.contains("--convert-to") ||
+      (
+        !args.contains("--name") &&
+        args.any(s => s.to_lower().has_suffix(".onnx"))
+      )
+    ) {
+    return convert_graph(args)
+  }
   let mut name = None
   let mut compressed = true
   let paths = []

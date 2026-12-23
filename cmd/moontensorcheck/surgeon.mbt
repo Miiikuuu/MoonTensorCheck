@@ -22,11 +22,14 @@ let surgeon_usage =
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
   #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
   #|  --fold-constants              Evaluate pure constant regions in sanitize
+  #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --num-passes N                Limit folding passes (default until stable)
   #|  --no-fold-shapes              Keep Shape operations live
   #|  --no-per-pass-shape-inference Skip refreshing types between folding passes
   #|  --fold-size-threshold N       Maximum bytes per new initializer (K/M/G allowed)
   #|  --verify                      Open the new graph with ONNX Runtime before saving
+  #|  --external-data-dir DIR       Resolve model weight files relative to DIR
+  #|  --save-external-data [FILE]   Save large weights separately, as in convert
 
 ///|
 priv struct GraphEdit {
@@ -47,6 +50,7 @@ priv struct GraphEdit {
   trim_inputs : Bool
   infer : Bool?
   fold : FoldOptions?
+  half : Bool
   verify : Bool
 }
 
@@ -86,6 +90,7 @@ fn parse_graph_edit(
   let mut infer = None
   let mut verify = false
   let mut fold = false
+  let mut half = false
   let mut fold_shapes = true
   let mut per_pass = true
   let mut passes = None
@@ -99,6 +104,7 @@ fn parse_graph_edit(
       "--trim-inputs" => trim_inputs = true
       "--verify" => verify = true
       "--fold-constants" => fold = true
+      "--fp-to-fp16" | "--convert-to-fp16" => half = true
       "--no-fold-shapes" => fold_shapes = false
       "--no-per-pass-shape-inference" => per_pass = false
       "--num-passes" | "--num-const-fold-passes" => {
@@ -218,6 +224,7 @@ fn parse_graph_edit(
     cleanup,
     trim_inputs,
     infer,
+    half,
     fold: if fold {
       Some({
         fold_shapes,
@@ -235,6 +242,22 @@ fn parse_graph_edit(
 ///|
 fn infer_graph(model : @onnx.Model) -> @onnx.Model raise @mtc.InputError {
   @onnxrt.infer_shapes(model, settings=@onnxrt.options(threads=1))
+}
+
+///|
+fn half_graph(
+  graph : @onnx.Model,
+  infer~ : Bool = true,
+) -> @onnx.Model raise @mtc.InputError {
+  let ports = graph_ports(graph)
+  let missing = graph
+    .layer_outputs()
+    .any(k => !ports.contains(k) || ports[k].dtype == "undefined")
+  if missing && infer {
+    infer_graph(graph).to_fp16()
+  } else {
+    graph.to_fp16()
+  }
 }
 
 ///|
@@ -342,6 +365,9 @@ fn GraphEdit::apply(
   if self.fold is Some(options) {
     model = options.apply(model)
   }
+  if self.half {
+    model = half_graph(model, infer=self.infer != Some(false))
+  }
   validate_edit(model, verify=self.verify)
   model
 }
@@ -373,13 +399,14 @@ async fn surgeon(args : ArrayView[String]) -> Int32 {
     println(surgeon_usage)
     return 0
   }
+  let (files, rest) = graph_files(args[1:])
   if args[0] is ("prune" | "weight-strip" | "weight-reconstruct") {
-    return edit_weights(args[0], args[1:])
+    return edit_weights(args[0], rest, files)
   }
-  let options = parse_graph_edit(args[0], args[1:])
-  let input = read_model(options.source)
+  let options = parse_graph_edit(args[0], rest)
+  let input = load_graph(options.source, directory?=files.directory)
   let output = options.apply(input)
-  @fs.write_binary(options.target, output.serialize(), create_mode=CreateNew)
+  files.save(options.target, output, verify=options.verify)
   println(
     "saved \{options.target} nodes=\{output.info().nodes.length()} initializers=\{output.info().initializers.length()}",
   )

@@ -62,6 +62,50 @@ def check(directory, provider, device, stream):
     print(f"{provider} device {device}, streaming {stream}, 5 iterations and replay passed")
 
 
+def check_half(directory, provider, device):
+    model = directory / "models/changed.onnx"
+    converted = directory / f"half-{provider}.onnx"
+    subprocess.run(
+        [CLI, "convert", model, "--fp-to-fp16", "-o", converted, "--verify"], check=True
+    )
+    result = json.loads(
+        subprocess.check_output(
+            [
+                CLI,
+                "run",
+                model,
+                converted,
+                "--provider",
+                provider,
+                "--no-cpu-fallback",
+                "--device",
+                str(device),
+                "--range",
+                "-2",
+                "2",
+                "--dim",
+                "batch",
+                "128",
+                "--threads",
+                "1",
+                "--iterations",
+                "5",
+                "--atol",
+                "0.005",
+                "--rtol",
+                "0",
+                "--stream",
+                "--json",
+            ],
+            text=True,
+            timeout=180,
+        )
+    )
+    if not result["passed"] or result["pairs"][0]["matched"] != 5:
+        raise AssertionError(result)
+    print(f"{provider} device {device}, FP32 vs FP16, 5 iterations with atol 0.005 passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("providers", nargs="+", choices=["cuda", "tensorrt"])
@@ -75,6 +119,7 @@ def main():
         for provider in args.providers:
             for stream in [False, True]:
                 check(root, provider, args.device, stream)
+            check_half(root, provider, args.device)
 
 
 if __name__ == "__main__":

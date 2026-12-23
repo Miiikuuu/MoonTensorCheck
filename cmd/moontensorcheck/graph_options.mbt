@@ -104,7 +104,7 @@ fn parse_shape_arg(
           guard !text.contains_any(chars="[]") &&
             !text.has_prefix("-") &&
             !text.has_prefix("+") &&
-            !text[:1].contains_any(chars="0123456789") else {
+            !text.iter().next().unwrap().is_digit(10U) else {
             raise @mtc.InvalidInput("invalid dimension: \{text}")
           }
           result.push(Symbol(text))

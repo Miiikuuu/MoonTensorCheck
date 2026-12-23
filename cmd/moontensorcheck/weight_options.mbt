@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-async fn inspect_sparsity(args : ArrayView[String]) -> Int32 {
+async fn inspect_sparsity(argv : ArrayView[String]) -> Int32 {
+  let (files, args) = graph_files(argv, writable=false)
   let mut source = None
   let mut json = false
   let mut require = false
@@ -14,7 +15,7 @@ async fn inspect_sparsity(args : ArrayView[String]) -> Int32 {
     }
   }
   guard source is Some(file) else { raise @mtc.InvalidInput(inspect_usage) }
-  let report = read_model(file).sparsity()
+  let report = load_graph(file, directory?=files.directory).sparsity()
   if json {
     println(@json.to_json(report).stringify())
   } else {
@@ -37,7 +38,11 @@ async fn inspect_sparsity(args : ArrayView[String]) -> Int32 {
 }
 
 ///|
-async fn edit_weights(command : String, args : ArrayView[String]) -> Int32 {
+async fn edit_weights(
+  command : String,
+  args : ArrayView[String],
+  files : GraphFiles,
+) -> Int32 {
   let mut source = None
   let mut target = None
   let mut exclude = None
@@ -81,7 +86,7 @@ async fn edit_weights(command : String, args : ArrayView[String]) -> Int32 {
   guard source is Some(file) && target is Some(path) else {
     raise @mtc.InvalidInput(surgeon_usage)
   }
-  let model = read_model(file)
+  let model = load_graph(file, directory?=files.directory)
   let omit = []
   if exclude is Some(exclusions) {
     let names = Map([])
@@ -110,7 +115,10 @@ async fn edit_weights(command : String, args : ArrayView[String]) -> Int32 {
   if command != "weight-strip" {
     validate_edit(result, verify~)
   }
-  @fs.write_binary(path, result.serialize(), create_mode=CreateNew)
+  guard command != "weight-strip" || files.external is None else {
+    raise @mtc.InvalidInput("external data is unavailable for stripped weights")
+  }
+  files.save(path, result, verify~)
   match command {
     "weight-strip" =>
       println("saved \{path} stripped=\{result.stripped_weights().length()}")

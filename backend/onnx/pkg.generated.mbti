@@ -33,6 +33,19 @@ pub(all) enum AttributeValue {
 }
 
 #derive(@json.ToJson)
+pub struct ExternalData {
+  name : String
+  location : String
+  offset : Int64
+  length : Int32
+}
+
+pub struct ExternalModel {
+  model : Model
+  parts : ReadOnlyArray[BytesView]
+}
+
+#derive(@json.ToJson)
 pub struct GraphInfo {
   name : String
   ir_version : Int32
@@ -73,6 +86,9 @@ pub struct LintSummary {
 
 type Model
 pub fn Model::annotate(Self, ArrayView[@common.TensorSpec]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::embed_external(Self, ArrayView[Bytes]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::external_data(Self) -> Array[ExternalData] raise @moon_tensor_check.InputError
+pub fn Model::externalize(Self, String, size_threshold? : Int32) -> ExternalModel raise @moon_tensor_check.InputError
 pub fn Model::extract(Self, inputs? : Array[String], outputs? : Array[String], trim_inputs? : Bool) -> Self raise @moon_tensor_check.InputError
 pub fn Model::fold_constants(Self, (Self) -> Array[@moon_tensor_check.PackedTensor] raise @moon_tensor_check.InputError, fold_shapes? : Bool, size_threshold? : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::info(Self) -> GraphInfo
@@ -89,6 +105,7 @@ pub fn Model::shape_probe(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::sparsity(Self) -> SparsityReport raise @moon_tensor_check.InputError
 pub fn Model::strip_weights(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::stripped_weights(Self) -> Array[String] raise @moon_tensor_check.InputError
+pub fn Model::to_fp16(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::toposort(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::visualize(Self) -> String
 pub fn Model::weight(Self, String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
