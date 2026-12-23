@@ -3,11 +3,171 @@
 [![CI](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
+
+Version 0.1 reads JSON only. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
+
+### Quick start
+
+Install the [MoonBit toolchain](https://www.moonbitlang.com/download) and a C compiler. The CLI uses the native backend and has been tested with `moonc v1.0.0-rc3`.
+
+```sh
+git clone https://github.com/Miiikuuu/MoonTensorCheck.git
+cd MoonTensorCheck
+moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/pass.json
+```
+
+The last line should read `PASS`. Supply the reference file first and the actual output second. Use `--json` to write the full report to stdout or `--help` to list the options.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | All tensors passed. |
+| `1` | The comparison found a value, name, or shape mismatch. |
+| `2` | Invalid arguments, an unreadable file, or malformed input. See stderr for details. |
+
+### Three reproducible examples
+
+Each command below demonstrates a failure and should exit with code `1`. The repository includes all input files. See [generate.py](examples/generate.py) for the calculations behind them.
+
+#### 1. Locate a single error in a matrix product
+
+An operator developer compares two 2 × 3 products computed from the same input matrices. The example adds 0.004 to the last element of the candidate output.
+
+```sh
+moon run cmd/moontensorcheck -- examples/matmul/reference.json examples/matmul/actual.json --atol 0.001 --rtol 0
+```
+
+The report shows `mismatches=1/6`. The zero-based index `[1,2]` points to the second row and third column, where the reference is 1 and the actual value is 1.004.
+
+#### 2. Find the first FP16 layer outside tolerance
+
+An inference engineer processes the same 2 × 2 grayscale image in FP32 and FP16, saving the outputs of normalization, a 1 × 1 convolution, and average pooling in execution order.
+
+```sh
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0
+```
+
+`normalize` passes. The first failure is `conv`, where one of four elements exceeds tolerance. The maximum absolute error is about 0.005209 at `[0,0]`. The later `pool` layer also fails, so start by inspecting the convolution and its inputs.
+
+#### 3. Catch regressions in CI
+
+A maintainer saves a fixed sample’s outputs as `reference.json` and compares each new build against that baseline. The quick start uses `pass.json`, which lists the same tensors in a different order. Switch to the failing sample to verify that CI catches regressions.
+
+```sh
+moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/fail.json --json
+```
+
+The report lists a shape change in `features`, out-of-tolerance values in `scores`, a missing `label`, and an unexpected `debug` output. In your own [CI workflow](.github/workflows/ci.yml), replace the second path with the new output file and propagate the CLI exit code.
+
+### Input format
+
+Each UTF-8 JSON file contains a nonempty `tensors` array. List reference tensors in execution order. The actual file may use any order.
+
+```json
+{
+  "tensors": [
+    {"name": "scores", "dtype": "float32", "shape": [1, 3], "data": [0.1, 0.2, 0.7]},
+    {"name": "loss", "dtype": "float64", "shape": [], "data": [0.03]}
+  ]
+}
+```
+
+- `name` must be unique and nonblank. Names are case-sensitive. The parser rejects duplicate JSON keys and duplicate tensor names.
+- `shape` is an array of nonnegative integers. Flatten the data in row-major order. Its length must equal the product of the dimensions. A scalar `[]` has one value. A shape with any dimension of size zero has no values. Shapes must match dimension by dimension.
+- `dtype` records the original precision and accepts `float16`, `bfloat16`, `float32`, or `float64`. Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
+- `data` contains finite JSON numbers. Encode special values as the strings `"NaN"`, `"Inf"`, or `"-Inf"`. The parser also accepts `"+Inf"`, `"Infinity"`, and `"-Infinity"`.
+
+### Comparison rules and reports
+
+`--atol` and `--rtol` both default to `1e-5` and must be finite and nonnegative. As in Polygraphy’s elementwise mode, a value passes if either error is at or below its tolerance.
+
+```text
+abs_diff = |actual - reference|
+rel_diff = abs_diff / (reference == 0 ? 2.220446049250313e-16 : |reference|)
+pass     = abs_diff <= atol OR rel_diff <= rtol
+```
+
+NaN always fails. Infinities fail by default. With `--equal-inf`, infinities of the same sign have zero error. Empty tensors of the same shape pass with a mismatch ratio of 0.
+
+The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Only pairs with matching shapes have `stats`.
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `pass`, `mismatch`, `missing`, `unexpected`, or `shape_mismatch` |
+| `count` / `mismatches` / `mismatch_ratio` | Total elements, failing elements, and the fraction that failed |
+| `max_abs_diff` / `max_abs_index` / `max_rel_diff` | Maximum absolute error, its first location, and maximum relative error across all elements. Maxima ignore NaN and are omitted when no values qualify. |
+| `nan_pairs` / `inf_pairs` | Separate counts of element pairs with NaN or infinity on either side |
+| `samples` | Indices, values, and errors for the first 10 mismatches. Statistics cover every element. |
+
+The report encodes nonfinite values as strings. Version 0.1 loads both files into memory. For large models, export and compare layers in batches.
+
+### Use the MoonBit library
+
+To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
+
+Add `"Miiikuuu/moon_tensor_check@0.1.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+
+```moonbit
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+}
+```
+
+The following function takes two JSON strings. It returns `false` for a failed comparison and raises `InputError` for invalid input.
+
+```moonbit
+pub fn check(baseline : String, candidate : String) -> Bool raise @mtc.InputError {
+  let result = @mtc.compare(
+    @mtc.parse(baseline),
+    @mtc.parse(candidate),
+    atol=0.001,
+    rtol=0.0,
+  )
+  result.passed
+}
+```
+
+### Development and testing
+
+```sh
+moon fmt --check
+moon check --deny-warn
+moon test
+moon test --release
+moon test . --target wasm-gc
+moon test . --target js
+moon build --release
+```
+
+To regenerate the example data and run the [Polygraphy comparison tests](tests/test_cli.py) on Linux, use Python 3.14. These Python dependencies are only needed for development and verification.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r tests/requirements.txt
+.venv/bin/python examples/generate.py
+git diff --exit-code -- examples
+.venv/bin/python tests/test_cli.py
+```
+
+The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareFunc` with the actual values first and the reference second. They check the overall verdict and available maximum errors, then compare each element separately to verify mismatch counts and indices. Independent tests cover strict name matching, exit codes, and input validation.
+
+### Attribution and license
+
+MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/main/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. See also the [project overview in Chinese](项目简介.md).
+
+---
+
+## 简体中文
+
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
 v0.1 只读取 JSON。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
 
-## 快速开始
+### 快速开始
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和本机 C 编译器。当前已验证 `moonc v1.0.0-rc3`，CLI 使用 native 后端。
 
@@ -25,11 +185,11 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | `1` | 比较完成，存在数值、名称或形状差异 |
 | `2` | 参数、文件或数据格式无效，错误写入标准错误 |
 
-## 三个可复现的场景
+### 三个可复现的场景
 
 以下三个命令都刻意展示失败，预期退出码为 `1`。输入文件已随仓库提供，可通过 [generate.py](examples/generate.py) 查看计算过程。
 
-### 1. 定位矩阵乘法的单点错误
+#### 1. 定位矩阵乘法的单点错误
 
 算子开发者用同一对矩阵计算两份 2 × 3 的乘积。示例在待测结果的最后一个元素注入了 0.004 的偏差。
 
@@ -39,7 +199,7 @@ moon run cmd/moontensorcheck -- examples/matmul/reference.json examples/matmul/a
 
 报告显示 `mismatches=1/6`。从零开始的坐标 `[1,2]` 对应第 2 行第 3 列，参考值为 1，实测值为 1.004。
 
-### 2. 找到 FP16 首个超差层
+#### 2. 找到 FP16 首个超差层
 
 推理工程师用同一张 2 × 2 灰度图分别运行 FP32 和 FP16 计算，依次导出归一化、1 × 1 卷积和平均池化结果。
 
@@ -49,7 +209,7 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 `normalize` 通过，`conv` 首先超差，4 个元素中有 1 个超差，最大绝对误差约为 0.005209，位置为 `[0,0]`。`pool` 也超差，因此应先检查卷积层及其输入。
 
-### 3. 在 CI 中拦截回归
+#### 3. 在 CI 中拦截回归
 
 维护者将固定样本的输出保存为 `reference.json`，每次构建后用新输出进行比较。快速开始中的 `pass.json` 调整了张量顺序，依然通过。将待测文件换为失败样例即可检查 CI 的拦截行为。
 
@@ -59,7 +219,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 报告依次列出 `features` 形状变化、`scores` 数值超差、`label` 缺失以及新增的 `debug`。在自己的 CI 中将第二个路径替换为实际输出，并保留命令退出码。参见 [CI 配置](.github/workflows/ci.yml)。
 
-## 输入约定
+### 输入约定
 
 每个 UTF-8 JSON 文件包含一个非空的 `tensors` 数组。基准文件应按执行顺序排列，待测文件的顺序可以不同。
 
@@ -73,11 +233,11 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 ```
 
 - `name` 非空、唯一，区分大小写。重复 JSON 键和重复张量名都会被拒绝。
-- `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，含零维度的形状对应空数组。形状必须逐维相同。
-- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64`。它记录来源精度。导出时应保存实际计算值，校验时统一用 Double 计算，允许跨精度比较。
+- `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，任一维长度为 0 时，数据数组为空。形状必须逐维相同。
+- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64`。它记录来源精度。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
 - `data` 使用有限 JSON 数字。特殊值写作字符串 `"NaN"`、`"Inf"`、`"-Inf"`，也接受 `"+Inf"`、`"Infinity"`、`"-Infinity"`。
 
-## 判定规则与报告
+### 判定规则与报告
 
 `--atol` 和 `--rtol` 默认均为 `1e-5`，必须是有限非负数。与 Polygraphy 的逐元素模式一致，任一误差达标即通过，边界取等号。
 
@@ -101,7 +261,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 报告中的非有限浮点数编码为字符串。v0.1 将两份输入读入内存，建议大模型按层导出、分批校验。
 
-## 从 MoonBit 调用
+### 从 MoonBit 调用
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
@@ -127,7 +287,7 @@ pub fn check(baseline : String, candidate : String) -> Bool raise @mtc.InputErro
 }
 ```
 
-## 开发与验证
+### 开发与验证
 
 ```sh
 moon fmt --check
@@ -151,6 +311,8 @@ git diff --exit-code -- examples
 
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。
 
-## 来源与许可
+### 来源与许可
 
 MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/main/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。另见[项目简介](项目简介.md)。
+
+[Back to English](#english) · [返回中文开头](#简体中文)
