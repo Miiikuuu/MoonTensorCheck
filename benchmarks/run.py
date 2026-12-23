@@ -44,6 +44,17 @@ def write_inputs(directory, size, fmt):
         import numpy as np
         from reference import inputs
 
+        if fmt == "polygraphy":
+            from polygraphy.comparator import RunResults
+            from polygraphy.logger import G_LOGGER
+
+            runs = RunResults()
+            for row in inputs(size):
+                runs.add([{"x": row["x"]}], runner_name=row.runner_name)
+            path = directory / "run.json"
+            with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+                runs.save(str(path))
+            return [path]
         suffix = "npy" if fmt == "npy" else "npz"
         paths = [directory / f"{name}.{suffix}" for name in ("reference", "actual")]
         for path, tensors in zip(paths, inputs(size), strict=True):
@@ -128,7 +139,7 @@ def display(row, previous):
 
     ratio = f"{poly / mtc:.2f}" if mtc else "-"
     print(
-        f"{size:>9} {case:<14} {mtc:>9.3f} {poly:>9.3f} {ratio:>8} "
+        f"{size:>9} {case:<20} {mtc:>9.3f} {poly:>9.3f} {ratio:>8} "
         f"{peak(a):>9} {peak(b):>9} {change:>10}",
         flush=True,
     )
@@ -161,7 +172,10 @@ def main():
     parser.add_argument("--repeats", type=positive, default=7)
     parser.add_argument("--skip-json", action="store_true")
     parser.add_argument(
-        "--formats", nargs="+", choices=("json", "npy", "npz", "compressed"), default=["json"]
+        "--formats",
+        nargs="+",
+        choices=("json", "npy", "npz", "compressed", "polygraphy"),
+        default=["json"],
     )
     parser.add_argument("--files-only", action="store_true")
     parser.add_argument("--output", type=Path, help="Write samples and environment as JSON")
@@ -184,7 +198,7 @@ def main():
     )
     rows = []
     print(
-        "    pairs case              MTC ms   Poly ms Poly/MTC   MTC MiB  Poly MiB      vs old"
+        "    pairs case                    MTC ms   Poly ms Poly/MTC   MTC MiB  Poly MiB      vs old"
     )
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)

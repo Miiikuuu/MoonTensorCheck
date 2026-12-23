@@ -73,6 +73,10 @@ Run `--files-only --formats npy npz compressed --sizes 1000000 --repeats 7` on t
 | Stored NPZ | 18.501 | 78.270 | 49.2 | 95.8 |
 | DEFLATE NPZ | 112.455 | 136.083 | 39.0 | 96.1 |
 
+### Saved Polygraphy results
+
+Use `--files-only --formats polygraphy --sizes 1000000 --repeats 7` to write one NumPy-backed RunResults file with two runners and a single shared sample. Both workers read the same file from a warm filesystem cache and compare the two arrays. On logical CPU 6 the native byte path took 27.465 ms and 46.5 MiB peak RSS. The standard MoonBit JSON and Base64 path originally took 177.883 ms and 128.0 MiB. The Polygraphy reader and comparator took 124.788 ms and 90.6 MiB in the final run.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -94,3 +98,5 @@ Run `--files-only --formats npy npz compressed --sizes 1000000 --repeats 7` on t
 [多轮比较](#multiple-iterations)复用两组百万元素输入，三轮的中间一轮完全相同，最终根据平均 L2 判定。九次运行的中位数分别为 1.693 和 165.481 毫秒，包含各自的多轮调度和诊断工作。若只关心 L2 计算，请看单向量指标表。
 
 [NumPy 文件](#numpy-files)测试包含两份百万元素文件的读取、解码和逐元素比较。七次运行的中位数分别为 10.547 毫秒（NPY）、18.501 毫秒（未压缩 NPZ）和 112.455 毫秒（压缩 NPZ）。Python 端使用 NumPy 加载再交给 Polygraphy。压缩文件的耗时受数据分布和解压实现影响。
+
+[Polygraphy 保存结果](#saved-polygraphy-results)使用同一份真实的 RunResults 文件，包含两个运行器各一组百万元素输出。读取和比较的中位耗时从 177.883 降至 27.465 毫秒，峰值内存从 128.0 降至 46.5 MiB。同轮 Polygraphy 为 124.788 毫秒和 90.6 MiB。

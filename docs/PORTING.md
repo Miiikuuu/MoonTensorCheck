@@ -30,7 +30,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [`_per_output_options`][per-output] and [`value_or_from_dict`][bounds] | [`options.mbt`](../comparator/options.mbt), [`comparator.mbt`](../comparator/comparator.mbt) | Absolute and relative tolerances, modes and quantiles use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
 | [Scalar metric functions][scalar] | [`metric.mbt`](../comparator/metric.mbt) | L2, cosine similarity, PSNR and SNR with per-output thresholds. |
 | [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One set or a complete run matrix. Run validation supports early termination. Counts and bounded samples extend the upstream boolean verdict. |
-| [`json/serde.py`][serde] | [`json/serde.mbt`](../json/serde.mbt) | MoonTensorCheck uses its own [document format](../README.md#input-format). Polygraphy run files require conversion. |
+| [`json/serde.py`][serde] | [`json/serde.mbt`](../json/serde.mbt) | MoonTensorCheck uses its own [document format](../README.md#input-format). The [Polygraphy adapter](../json/polygraphy.mbt) also reads and writes NumPy-backed run and input files. |
 
 ## Compatibility and deliberate differences
 
@@ -128,6 +128,23 @@ A default run compares each adjacent pair in each iteration. An explicit pair pl
 
 `--check-average` averages each scalar score across iterations, with equal weight per appearance of an output. For max, mean, median and quantile modes, the absolute and relative reductions are averaged independently. Either mean can pass its bound. This differs from concatenating tensor data or counting the fraction of matching samples. The flag requires consistent thresholds and comparable outputs, and rejects elementwise checks, index comparisons, shape or name mismatches and early termination. The [run tests](../tests/test_runs.py) use the pinned `Comparator.compare_accuracy`, `AccuracyResult.stats`, `average_results` and `Comparator.validate` as oracles.
 
+## Data commands
+
+`parse_runs` accepts native run documents and [Polygraphy RunResults][struct] backed by NumPy arrays. `polygraphy_json` produces a file readable by `RunResults.load`. The adapter handles IterationResult, LazyArray and ndarray records with Base64 NPY payloads. It validates runner names and preserves missing runtimes as JSON null in Polygraphy files. It does not deserialize Python objects, torch archives, or legacy Latin-1 payloads. Converting to Polygraphy applies the declared storage dtype. Original JSON may contain more precision.
+
+Use the [data API](../data.mbt) for a single tensor set, a native `{"inputs": [...]}` document, a Polygraphy sequence of input dictionaries, or multiple runners. `data convert` writes native JSON by default. Add `--polygraphy` for the upstream encoding. Select a runner and iteration by zero-based index to write an NPZ or a single-tensor NPY. All commands create new output files.
+
+| Command | Purpose | Policy |
+| --- | --- | --- |
+| `data concat A B -o samples.json` | Append iterations | Plain inputs and results stay separate. Run matrices must agree on runner order and names. |
+| `data join A B -o runs.json` | Compare runners from different files | Preserve runner names or use paths as labels for plain inputs. Require aligned iteration counts. |
+| `data merge A B -o inputs.json` | Combine tensors within each iteration | Each runner contributes one input stream. Lengths must match. Duplicate names fail unless `--overwrite` explicitly selects the last value. |
+| `inspect data FILE --all --histogram` | Summarize shape, type, range, mean and invalid values | By default show the first iteration of each runner. Finite values contribute to the ten bins. `--num-items N` previews N values. |
+
+The [pinned merge implementation][merge] repeats a single mutable dictionary when allocating rows. With two streams containing distinct samples 1, 2 and 3, version 0.53.6 writes the final sample three times. MoonTensorCheck keeps each sample independent. [Interoperability tests](../tests/test_data.py) compare each row to a separate upstream merge and run the complete upstream concat command. They also round-trip names, values, order, precision and timings through the real Polygraphy reader.
+
+For large saved outputs, `parse_runs_bytes` and `parse_data_bytes` pass unescaped array payloads directly to the [byte decoder](../json/payload.mbt). The [scanner](../json/packed.mbt) preserves the structural JSON and rejects ambiguous keys. Array counts, order, binary headers and shapes are checked. Unusual encodings return to the ordinary reader. [Boundary tests](../json/packed_wbtest.mbt) exercise padding, Unicode, corrupt data, repeated keys and fallback behavior.
+
 ## Single-set validation matrix
 
 Polygraphy 0.53.6 implements `check_inf` with `isfinite`. The table shows the verdict for a tensor containing only the indicated value. Finite values always pass.
@@ -168,3 +185,4 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [scalar]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1272-L1593
 [topk]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/postprocess.py#L36-L74
 [indices]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1162-L1271
+[merge]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/data/subtool/merge.py#L61

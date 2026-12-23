@@ -4,6 +4,8 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
+  #|       moontensorcheck data convert|concat|join|merge FILE... -o OUTPUT [--polygraphy]
+  #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs RUNS.json [--validate | comparison options]
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)

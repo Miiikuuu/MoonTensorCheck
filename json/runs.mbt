@@ -17,18 +17,34 @@ priv struct RawRunner {
 #derive(FromJson)
 priv struct RawIteration {
   outputs : Document
-  runtime : Double?
+  runtime : Json?
 }
 
 ///|
-/// Read a materialized MoonTensorCheck run document. Nested outputs use
+/// Read a MoonTensorCheck or Polygraphy NumPy run document. Nested outputs use
 /// exactly the same schema and validation rules as individual inputs.
 pub fn parse_runs(
   text : String,
 ) -> @comparator.RunResults raise @comparator.InputError {
-  let doc : RunDocument = @core_json.from_json(
-    @core_json.parse(text, reject_duplicate_keys=true),
-  ) catch {
+  if text.length() >= 4096 &&
+    text[:256].contains("\"lst\"") &&
+    packed_runs(text) is Some(runs) {
+    return runs
+  }
+  let value = @core_json.parse(text, reject_duplicate_keys=true) catch {
+    e => raise @comparator.InvalidInput("invalid run document: \{e}")
+  }
+  decode_runs(value)
+}
+
+///|
+fn decode_runs(
+  value : Json,
+) -> @comparator.RunResults raise @comparator.InputError {
+  if value is Object(fields) && fields.contains("polygraphy_class") {
+    return decode_poly_runs(value)
+  }
+  let doc : RunDocument = @core_json.from_json(value) catch {
     e => raise @comparator.InvalidInput("invalid run document: \{e}")
   }
   let runners = doc.runners.mapi((i, r) => {
@@ -38,7 +54,10 @@ pub fn parse_runs(
         @comparator.InvalidInput(msg) =>
           raise @comparator.InvalidInput("runner \{i}, iteration \{j}: \{msg}")
       }
-      @comparator.IterationResult::{ outputs, runtime: sample.runtime, }
+      @comparator.IterationResult::{
+        outputs,
+        runtime: runtime_seconds(sample.runtime),
+      }
     })
     @comparator.RunnerResults::{ name: r.name, iterations, }
   })

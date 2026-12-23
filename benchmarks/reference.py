@@ -57,7 +57,10 @@ def load(path, name):
     return IterationResult({x["name"]: array}, runner_name=name)
 
 
-def compare_files(compare, ref_path, actual_path):
+def compare_files(compare, ref_path, actual_path=None):
+    if actual_path is None:
+        runs = RunResults.load(str(ref_path))
+        return compare(runs[1][1][0], runs[0][1][0])
     reference = load(ref_path, "reference")
     actual = load(actual_path, "actual")
     return compare(actual, reference)

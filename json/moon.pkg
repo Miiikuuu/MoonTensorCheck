@@ -1,4 +1,9 @@
 import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "Miiikuuu/moon_tensor_check/data",
+  "Miiikuuu/moon_tensor_check/numpy",
+  "moonbitlang/core/encoding/base64",
   "Miiikuuu/moon_tensor_check/comparator",
   "moonbitlang/core/double",
   "moonbitlang/core/json" @core_json,

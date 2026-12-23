@@ -90,3 +90,19 @@ pub fn compare_accuracy(
     e => raise input_error(e)
   }
 }
+
+///|
+/// Write a NumPy-backed Polygraphy RunResults document with timings.
+pub fn polygraphy_json(runs : RunResults) -> String raise InputError {
+  @tensor_json.polygraphy_json(runs) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Parse a UTF-8 run file, decoding large embedded NumPy arrays from bytes.
+pub fn parse_runs_bytes(input : BytesView) -> RunResults raise InputError {
+  @tensor_json.parse_runs_bytes(input) catch {
+    e => raise input_error(e)
+  }
+}

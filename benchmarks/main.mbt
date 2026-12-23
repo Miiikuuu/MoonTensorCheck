@@ -145,8 +145,8 @@ fn run_accuracy(
 
 ///|
 async fn run(args : ArrayView[String]) -> Unit {
-  guard args.length() == 3 || args.length() == 5 else {
-    fail("expected SIZE REPEATS MODE [REFERENCE ACTUAL]")
+  guard args.length() >= 3 && args.length() <= 5 else {
+    fail("expected SIZE REPEATS MODE [RUN | REFERENCE ACTUAL]")
   }
   let n = @string.parse_int(args[0])
   let repeats = @string.parse_int(args[1])
@@ -172,6 +172,13 @@ async fn run(args : ArrayView[String]) -> Unit {
   for i in 0..<=repeats {
     let t = @bench.monotonic_clock_start()
     let report = match inputs {
+      None if args.length() == 4 => {
+        let runs = @mtc.parse_runs_bytes(@fs.read_binary(args[3]))
+        @mtc.compare(
+          runs.runners[0].iterations[0].outputs,
+          runs.runners[1].iterations[0].outputs,
+        )
+      }
       None => compare_files(args[3], args[4])
       Some((a, b)) =>
         match mode {

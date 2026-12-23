@@ -1,0 +1,65 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/data"
+
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn concat(ArrayView[Dataset]) -> Dataset raise @comparator.InputError
+
+pub fn inspect_data(Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> DataSummary raise @comparator.InputError
+
+pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults raise @comparator.InputError
+
+pub fn merge(ArrayView[Dataset], overwrite? : Bool) -> Dataset raise @comparator.InputError
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct DataSummary {
+  kind : String
+  runner_count : Int32
+  iteration_count : Int32
+  samples : Array[IterationSummary]
+}
+
+pub(all) enum Dataset {
+  Outputs(@comparator.Tensors)
+  Inputs(ReadOnlyArray[@comparator.Tensors])
+  Runs(@comparator.RunResults)
+}
+pub fn Dataset::as_runs(Self, String) -> @comparator.RunResults raise @comparator.InputError
+pub fn Dataset::samples(Self, runner? : Int32) -> ReadOnlyArray[@comparator.Tensors] raise @comparator.InputError
+
+#derive(@json.ToJson)
+pub struct IterationSummary {
+  iteration : Int32
+  runner_index : Int32?
+  runner : String?
+  runtime : Double?
+  tensors : Array[TensorSummary]
+}
+
+#derive(@json.ToJson)
+pub struct TensorSummary {
+  name : String
+  shape : ReadOnlyArray[Int32]
+  dtype : String
+  count : Int32
+  finite : Int32
+  nan_count : Int32
+  positive_inf : Int32
+  negative_inf : Int32
+  minimum : Double?
+  maximum : Double?
+  mean : Double?
+  histogram : Array[Int32]?
+  values : Array[Double]?
+}
+
+// Type aliases
+
+// Traits

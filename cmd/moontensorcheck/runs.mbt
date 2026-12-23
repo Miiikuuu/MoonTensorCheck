@@ -10,7 +10,7 @@ priv struct RunOptions {
 
 ///|
 async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
-  let runs = @mtc.parse_runs(@fs.read_text(options.reference)) catch {
+  let runs = @mtc.parse_runs_bytes(@fs.read_binary(options.reference)) catch {
     @mtc.InvalidInput(msg) =>
       raise @mtc.InvalidInput("\{options.reference}: \{msg}")
     e => raise @mtc.InvalidInput("\{options.reference}: \{e}")

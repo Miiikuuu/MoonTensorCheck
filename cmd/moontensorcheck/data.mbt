@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+let data_usage =
+  #|Usage: moontensorcheck data COMMAND FILE... -o OUTPUT [options]
+  #|  convert   Read or write MoonTensorCheck and Polygraphy data
+  #|  concat    Append samples in file order
+  #|  join      Combine aligned runners for accuracy comparison
+  #|  merge     Merge named tensors at each sample position
+  #|  --polygraphy    Write NumPy-backed Polygraphy JSON
+  #|  --runner I      Select an output runner for conversion (zero-based)
+  #|  --iteration I   Extract a single sample during conversion
+  #|  --overwrite     Allow later tensors to replace earlier names during merge
+  #|Output paths must be new. --overwrite only affects duplicate tensor names.
+
+///|
+async fn load_data(path : String) -> @mtc.Dataset {
+  let lower = path.to_lower()
+  if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
+    return Outputs(load(path))
+  }
+  @mtc.parse_data_bytes(@fs.read_binary(path)) catch {
+    @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
+    e => raise @mtc.InvalidInput("\{path}: \{e}")
+  }
+}
+
+///|
+async fn save_data(
+  path : String,
+  data : @mtc.Dataset,
+  polygraphy : Bool,
+) -> Unit {
+  if path.to_lower().has_suffix(".json") {
+    let text = @mtc.data_json(data, polygraphy~)
+    @fs.write_text(path, text + "\n", create_mode=CreateNew)
+    return
+  }
+  guard !polygraphy else {
+    raise @mtc.InvalidInput("--polygraphy needs a .json output")
+  }
+  let rows = @mtc.samples(data)
+  guard rows.length() == 1 else {
+    raise @mtc.InvalidInput("select one iteration for .npy or .npz output")
+  }
+  save(path, rows[0])
+}
+
+///|
+fn select_data(
+  dataset : @mtc.Dataset,
+  runner : Int32?,
+  iteration : Int32?,
+) -> @mtc.Dataset raise @mtc.InputError {
+  if runner is None && iteration is None {
+    return dataset
+  }
+  let rows = @mtc.samples(dataset, runner?)
+  if iteration is Some(i) {
+    guard i >= 0 && i < rows.length() else {
+      raise @mtc.InvalidInput("iteration index out of range")
+    }
+    return Outputs(rows[i])
+  }
+  Inputs(rows)
+}
+
+///|
+async fn data_command(args : ArrayView[String]) -> Int32 {
+  if args.is_empty() || args.contains("-h") || args.contains("--help") {
+    println(data_usage)
+    return 0
+  }
+  let command = args[0]
+  guard command is ("convert" | "concat" | "merge" | "join") else {
+    raise @mtc.InvalidInput(data_usage)
+  }
+  let paths = []
+  let mut target = None
+  let mut polygraphy = false
+  let mut overwrite = false
+  let mut runner = None
+  let mut iteration = None
+  for i = 1; i < args.length(); i = i + 1 {
+    match args[i] {
+      "--polygraphy" => polygraphy = true
+      "--overwrite" => overwrite = true
+      "-o" | "--output" => {
+        guard target is None && i + 1 < args.length() else {
+          raise @mtc.InvalidInput("expected one output path")
+        }
+        target = Some(args[i + 1])
+        continue i + 2
+      }
+      "--runner" => {
+        runner = Some(integer_option(args, i, runner))
+        continue i + 2
+      }
+      "--iteration" => {
+        iteration = Some(integer_option(args, i, iteration))
+        continue i + 2
+      }
+      x if x.has_prefix("-") =>
+        raise @mtc.InvalidInput("unknown data option: \{x}")
+      path => paths.push(path)
+    }
+  }
+  guard !paths.is_empty() && target is Some(path) else {
+    raise @mtc.InvalidInput(data_usage)
+  }
+  guard !overwrite || command == "merge" else {
+    raise @mtc.InvalidInput("--overwrite requires merge")
+  }
+  if command == "convert" {
+    guard paths.length() == 1 else {
+      raise @mtc.InvalidInput("data convert expects one file")
+    }
+  } else if runner is Some(_) || iteration is Some(_) {
+    raise @mtc.InvalidInput(
+      "runner and iteration selection require data convert",
+    )
+  }
+  let datasets = []
+  for source in paths {
+    datasets.push(load_data(source))
+  }
+  let result : @mtc.Dataset = match command {
+    "convert" => select_data(datasets[0], runner, iteration)
+    "concat" => @mtc.concat_data(datasets)
+    "merge" => @mtc.merge_data(datasets, overwrite~)
+    _ => {
+      let parts = datasets.mapi((i, d) => @mtc.as_runs(d, paths[i]))
+      Runs(@mtc.join_runs(parts))
+    }
+  }
+  save_data(path, result, polygraphy)
+  0
+}

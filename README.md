@@ -149,6 +149,19 @@ moon run cmd/moontensorcheck -- --validate logits.npy --json
 
 A standalone NPY uses the name `array`. Use `convert --name` to name it or to select an output from a tensor set. NPZ preserves member names and uses DEFLATE unless you pass `--store`. See [supported dtypes and limits](docs/PORTING.md#numpy-arrays).
 
+### Exchange results with Polygraphy
+
+Use a NumPy-backed Polygraphy `RunResults` file directly with `--runs`. To try the workflow without a model, write the bundled example in that format, inspect it, compare adjacent runners and extract one sample.
+
+```sh
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --polygraphy -o saved.json
+moon run cmd/moontensorcheck -- inspect data saved.json --all --histogram --num-items 3 --json
+moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.99 --json
+moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
+```
+
+Use `data concat` to append iterations, `data join` to put runners side by side and `data merge` to combine named tensors within each iteration. See the [data commands](docs/PORTING.md#data-commands) for input formats and collision handling.
+
 ### Validate one file
 
 ```sh
@@ -454,6 +467,19 @@ moon run cmd/moontensorcheck -- --validate logits.npy --json
 ```
 
 单个 NPY 的默认名称是 `array`。用 `convert --name` 为它命名，或从多张量输入中选择一个输出。NPZ 保留成员名称，默认使用 DEFLATE 压缩，指定 `--store` 可以不压缩。详见[支持的数据类型与限制](docs/PORTING.md#numpy-arrays)。
+
+### 与 Polygraphy 交换结果
+
+用 `--runs` 直接检查 Polygraphy 保存的 NumPy 版 `RunResults`。下面的示例先生成一份同格式文件，查看每轮数据和分布，比较相邻运行器，再导出运行器 1 的第 1 轮结果。整个流程无需加载模型。
+
+```sh
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --polygraphy -o saved.json
+moon run cmd/moontensorcheck -- inspect data saved.json --all --histogram --num-items 3 --json
+moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.99 --json
+moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
+```
+
+`data concat` 追加轮次，`data join` 并列运行器，`data merge` 合并每轮的具名张量。输入格式和重名处理参见[数据命令](docs/PORTING.md#data-commands)。
 
 ### 单文件校验
 

@@ -2,6 +2,12 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["inspect", .. tail] {
+    return inspect_command(tail)
+  }
+  if args is ["data", .. tail] {
+    return data_command(tail)
+  }
   if args is ["convert", .. tail] {
     return convert(tail)
   }

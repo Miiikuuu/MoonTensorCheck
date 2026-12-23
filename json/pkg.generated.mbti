@@ -3,12 +3,23 @@ package "Miiikuuu/moon_tensor_check/json"
 
 import {
   "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/data",
 }
 
 // Values
+pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise @comparator.InputError
+
 pub fn parse(String) -> @comparator.Tensors raise @comparator.InputError
 
+pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
+
+pub fn parse_data_bytes(BytesView) -> @data.Dataset raise @comparator.InputError
+
 pub fn parse_runs(String) -> @comparator.RunResults raise @comparator.InputError
+
+pub fn parse_runs_bytes(BytesView) -> @comparator.RunResults raise @comparator.InputError
+
+pub fn polygraphy_json(@comparator.RunResults) -> String raise @comparator.InputError
 
 // Errors
 

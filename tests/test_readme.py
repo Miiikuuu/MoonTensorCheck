@@ -54,6 +54,10 @@ class ReadmeExamples(unittest.TestCase):
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
             "loss",
             "scores",
         ]
@@ -65,12 +69,22 @@ class ReadmeExamples(unittest.TestCase):
                 args = shlex.split(command)
                 args = [ROOT / x if x.startswith("examples/") else x for x in args]
                 args = [
-                    Path(temp.name, x) if x in ("scores.npz", "logits.npy") else x for x in args
+                    Path(temp.name, x)
+                    if x in ("scores.npz", "logits.npy", "saved.json", "sample.npz")
+                    else x
+                    for x in args
                 ]
                 result = invoke(*args)
                 self.assertEqual(result.returncode, int(failure is not None), result.stderr)
                 self.assertEqual(result.stderr, "")
-                if args[0] == "convert":
+                if args[0] == "data":
+                    self.assertTrue(Path(args[args.index("-o") + 1]).is_file())
+                elif args[0] == "inspect":
+                    report = json.loads(result.stdout, parse_constant=self.fail)
+                    self.assertEqual(report["kind"], "runs")
+                    self.assertEqual(report["iteration_count"], 3)
+                    self.assertEqual(len(report["samples"]), 9)
+                elif args[0] == "convert":
                     self.assertTrue(Path(args[2]).is_file())
                 elif "--json" in args:
                     report = json.loads(result.stdout, parse_constant=self.fail)
