@@ -12,6 +12,24 @@ priv struct RunnerMeasurement {
 }
 
 ///|
+fn torch_benchmark(
+  mode : String,
+  model : String,
+  n : Int32,
+) -> @pyt.Options raise @mtc.InputError {
+  @pyt.options(
+    Python(model, "load_model"),
+    inputs=@mtc.metadata([@mtc.spec("x", "float32", [Fixed(1), Fixed(n)])]),
+    device=if mode == "pyt" { "cpu" } else { "cuda" },
+  )
+}
+
+///|
+fn tf_benchmark(model : String) -> @tf.Options raise @mtc.InputError {
+  @tf.options(Frozen(model), inputs=["x=x:0"], outputs=["y=y:0", "sum=sum:0"])
+}
+
+///|
 async fn measure_runner(
   mode : String,
   model : String,
@@ -26,6 +44,10 @@ async fn measure_runner(
   ])
   let runner = if reference {
     @pluginref.runner(@onnx.parse(@fs.read_binary(model)))
+  } else if mode == "tf" {
+    @tf.runner(tf_benchmark(model))
+  } else if mode is ("pyt" | "pyt-cuda") {
+    @pyt.runner(torch_benchmark(mode, model, n))
   } else if mode == "trt" {
     @trt.runner(File(model))
   } else {
@@ -66,7 +88,15 @@ async fn measure_runner(
     return
   }
   let packed = @mtc.PackedTensor::from_tensor(feed.get("x").unwrap())
-  let raw = if mode == "trt" {
+  let raw = if mode is ("tf" | "pyt" | "pyt-cuda") {
+    let session = if mode == "tf" {
+      @tf.open_packed(tf_benchmark(model))
+    } else {
+      @pyt.open_packed(torch_benchmark(mode, model, n))
+    }
+    defer session.close()
+    measure_packed(n, repeats, () => session.infer([packed]))
+  } else if mode == "trt" {
     let session = @trt.open_packed(File(model))
     defer session.close()
     measure_packed(n, repeats, () => session.infer([packed]))

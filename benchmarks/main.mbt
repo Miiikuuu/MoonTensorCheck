@@ -184,7 +184,7 @@ async fn run(args : ArrayView[String]) -> Unit {
   if mode is ("extract" | "prune") && args.length() == 5 && n > 0 && repeats > 0 {
     return run_graph(args[3], args[4], mode, repeats)
   }
-  if mode is ("onnxrt" | "trt" | "pluginref") &&
+  if mode is ("onnxrt" | "trt" | "pluginref" | "tf" | "pyt" | "pyt-cuda") &&
     args.length() == 4 &&
     n > 0 &&
     repeats > 0 {

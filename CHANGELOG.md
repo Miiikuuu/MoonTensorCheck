@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Add optional [PyTorch and TensorFlow runners](docs/FRAMEWORKS.md) with input contracts, port bindings, recorded outputs and streaming. Compare three runtimes in one native CLI command.
+- Export frozen TensorFlow graphs and TensorBoard data, capture per-call timelines and test SavedModel, Keras and checkpoint loading. Support PyTorch factories, exported programs and legacy TorchScript.
+- Keep a worker alive per active session with deadlines, binary tensor transfers, packed buffers and optional anonymous shared memory on Linux. Include CPU integration checks, a CUDA differential test and [runner measurements](benchmarks/README.md#framework-runners).
+
 ## 0.9.0
 
 - [Register CPU plugin references](docs/PLUGINREF.md) and compare three built-in operators against ONNX Runtime and Polygraphy. Include portable and vectorized normalization kernels.

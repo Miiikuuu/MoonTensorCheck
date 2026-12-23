@@ -1,0 +1,34 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/internal/worker"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/comparator",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn[T : @json.ToJson] optional(T?) -> @json.Json
+
+pub fn runner(String, String, @json.Json, interpreter? : String, timeout_ms? : Int32) -> @base.Runner raise @moon_tensor_check.InputError
+
+pub fn start(String, @json.Json, interpreter? : String, timeout_ms? : Int32) -> Session raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+type PackedSession
+pub fn PackedSession::close(Self) -> Unit
+pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
+pub fn PackedSession::info(Self) -> @json.Json
+
+type Session
+pub fn Session::close(Self) -> Unit
+pub fn Session::infer(Self, @comparator.Tensors) -> @comparator.IterationResult raise @moon_tensor_check.InputError
+pub fn Session::info(Self) -> @json.Json
+pub fn Session::packed(Self) -> PackedSession
+
+// Type aliases
+
+// Traits

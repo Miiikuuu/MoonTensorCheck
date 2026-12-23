@@ -17,9 +17,10 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.7, calibration and debugging | [INT8 calibration and cache exchange](CALIBRATION.md#english), [build and precision debugging](ENGINE_DEBUG.md#english) | Compare four algorithm caches with Polygraphy, inspect actual INT8 formats and repeat final precision checks on the GPU |
 | v0.8, templates and sharding | [Editable graph and builder scripts](TEMPLATES.md#english), [context and tensor parallel graphs](SHARD.md#english) | SDK and Polygraphy loader tests, bidirectional hints, bit-preserving weights and simulated CPU collectives |
 | v0.9, plugin workflows | [CPU references](PLUGINREF.md#english), [subgraph rules, Python hooks, replacement and autotuning](PLUGINS.md#english) | Cross-tool YAML, CPU and GPU trials, negative cases, [normalization benchmark](../benchmarks/README.md) |
+| v0.10, framework runners | [PyTorch and TensorFlow](FRAMEWORKS.md#english) with persistent Python workers, named bindings, timelines and packed tensors | [Framework tests](../tests/frameworks) with real TensorFlow sessions, PyTorch CPU and CUDA, three-way ONNX comparisons and [timings](../benchmarks/README.md#framework-runners) |
 | Accelerator tools | Planned TensorRT RTX, Python TensorRT plugin registration and multi-GPU verification | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
-The scope also includes PyTorch, TensorFlow and perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
+The scope also includes perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
 
 ## 简体中文
 
@@ -36,6 +37,7 @@ The scope also includes PyTorch, TensorFlow and perceptual metrics. Backend-spec
 | v0.7 校准与调试 | [INT8 校准及缓存交换](CALIBRATION.md#简体中文)、[重复构建与精度搜索](ENGINE_DEBUG.md#简体中文)。用 Polygraphy 对照四种算法的缓存，检查实际 INT8 精度并在 GPU 上重新构建与复验。 |
 | v0.8 模板和切分 | [改图与构建脚本](TEMPLATES.md#简体中文)、[上下文并行和张量并行](SHARD.md#简体中文)。验证脚本兼容性、分片配置互读、低位权重和 CPU 模拟通信后的结果。 |
 | v0.9 插件 | [CPU 参考实现](PLUGINREF.md#简体中文)、[子图规则、脚本、替换与调优](PLUGINS.md#简体中文)。验证 YAML 互读、CPU 和 GPU 搜索、异常路径与归一化性能。 |
+| v0.10 框架运行器 | [PyTorch 与 TensorFlow](FRAMEWORKS.md#简体中文) 支持常驻解释器、端口映射、时间线与原始字节输入。用 TensorFlow CPU 会话、PyTorch CPU 和 CUDA、ONNX Runtime 做逐元素对照并记录性能。 |
 | 加速器 | 计划覆盖 TensorRT RTX、TensorRT Python 插件注册和实际多卡验证。依赖设备的项目单独记录实测与未测范围。 |
 
-PyTorch、TensorFlow 和感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。
+感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

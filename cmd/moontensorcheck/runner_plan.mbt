@@ -5,6 +5,8 @@ priv enum RunnerKind {
   Ort
   Trt
   PluginRef
+  Pyt
+  Tf
 }
 
 ///|
@@ -13,6 +15,8 @@ fn RunnerKind::prefix(self : RunnerKind) -> String {
     Ort => "onnxrt"
     Trt => "trt"
     PluginRef => "pluginref"
+    Pyt => "pyt"
+    Tf => "tf"
   }
 }
 

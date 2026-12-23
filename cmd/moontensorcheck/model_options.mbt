@@ -11,6 +11,18 @@ let model_usage =
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model
   #|  --pluginref                     Run CPU reference operators alone or alongside other backends
+  #|  --pyt FILE                      Trusted .py factory, .pt2 export or TorchScript file
+  #|  --pyt-loader NAME               Default load_model() in the trusted .py file
+  #|  --pyt-input-metadata FILE       JSON signature, required for serialized models
+  #|  --pyt-outputs NAME...           Output names, required for serialized models
+  #|  --pyt-device cpu|cuda|cuda:N    PyTorch device, default cpu
+  #|  --tf PATH                       Trusted GraphDef, Keras, SavedModel or checkpoint
+  #|  --tf-format frozen|keras|saved-model|checkpoint   --tf-signature NAME --ckpt NAME
+  #|  --tf-inputs [NAME=]PORT...      Input bindings, e.g. x=x:0
+  #|  --tf-outputs [NAME=]PORT...     Choose output bindings or '*' for all layers
+  #|  --tf-device cpu|cuda|cuda:N     --tf-threads N --gpu-memory-fraction V --allow-growth
+  #|  --xla --freeze-graph --save-pb FILE --save-tensorboard DIR --save-timeline DIR
+  #|  --worker-timeout-ms N           Per activation and inference, default 120000
   #|  --input-shapes NAME:[D,...]...  Set concrete input shapes
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
@@ -99,6 +111,11 @@ fn BackendOptions::options(
 
 ///|
 async fn inspect_model(args : ArrayView[String]) -> Int32 {
+  if (args.contains("--pyt") || args.contains("--tf")) &&
+    !args.contains("--help") &&
+    !args.contains("-h") {
+    return inspect_framework(args)
+  }
   if args.contains("--graph") ||
     args.contains("--external-data-dir") ||
     args.contains("--load-external-data") ||
@@ -212,6 +229,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let args = raw[:]
   let paths = []
   let mut pluginref = false
+  let frameworks = FrameworkArgs::new()
   let mut marked = None
   let mut half = false
   let mut omitted = None
@@ -229,6 +247,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let generation = Generation::new()
   let comparison = ["--runs"]
   for i = 0; i < args.length(); i = i + 1 {
+    let next = frameworks.consume(args, i)
+    if next != i {
+      continue next
+    }
     let next = backend.consume(args, i)
     if next != i {
       continue next
@@ -302,6 +324,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     onnxrt=args.contains("--onnxrt"),
     pluginref~,
   )
+  guard !pluginref || !paths.is_empty() else {
+    raise @mtc.InvalidInput("--pluginref requires an ONNX model")
+  }
+  frameworks.append(selected)
   let models = selected.map(s => s.path)
   guard !models.is_empty() &&
     (names.is_empty() || names.length() == models.length()) else {
@@ -363,10 +389,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     omitted is Some(_) ||
     by_type is Some(_) ||
     files.directory is Some(_) {
-    guard models.any(path => !engine_path(path)) else {
+    guard paths.any(path => !engine_path(path)) else {
       raise @mtc.InvalidInput("ONNX graph options require an ONNX model")
     }
-    for path in models {
+    for path in paths {
       if engine_path(path) || prepared.contains(path) {
         continue
       }
@@ -389,7 +415,11 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     let kind = selected[i].kind
     let prefix = kind.prefix()
     let name = if names.is_empty() { "\{prefix}-\{i}" } else { names[i] }
-    if kind is PluginRef {
+    if kind is Pyt {
+      runners.push(@pyt.runner(frameworks.torch(path), name~))
+    } else if kind is Tf {
+      runners.push(@tf.runner(frameworks.tensorflow(path), name~))
+    } else if kind is PluginRef {
       let model = match prepared.get(path) {
         Some(bytes) => @onnx.parse(bytes)
         None => load_graph(path, directory?=files.directory)

@@ -130,6 +130,26 @@ The table shows median `Runner.infer` time in microseconds across [five runs](pl
 | 65,536 | 178.155 | 248.309 |
 | 1,000,000 | 3,138.744 | 2,923.065 |
 
+### Framework runners
+
+Use the [framework setup](../docs/FRAMEWORKS.md#english) and run `taskset -c 6 python benchmarks/frameworks.py --backend tf --repeats 51`. Repeat with `pyt` and with `pyt-cuda` in a CUDA-enabled environment. The [raw results](frameworks.csv) come from three process medians, five warm-ups each, an i7-13700H, one CPU thread, an RTX 4060 Laptop GPU and Python 3.12.16. The model computes ReLU and a row sum on a 1 × N FP32 input. The driver checks 17 values and the total, excluding startup and verification from the timer. Each row below shows median wall time in microseconds.
+
+| Backend | N | Runner | PackedSession | Reference |
+| --- | ---: | ---: | ---: | ---: |
+| TensorFlow CPU | 256 | 159.445 | 159.736 | 824.271 |
+| TensorFlow CPU | 65,536 | 241.364 | 219.167 | 373.014 |
+| TensorFlow CPU | 1,000,000 | 2009.111 | 1440.218 | 686.987 |
+| PyTorch CPU | 256 | 64.019 | 62.682 | 6.206 |
+| PyTorch CPU | 65,536 | 150.617 | 129.920 | 16.590 |
+| PyTorch CPU | 1,000,000 | 3100.520 | 2442.693 | 300.448 |
+| PyTorch CUDA | 256 | 152.949 | 143.928 | 46.222 |
+| PyTorch CUDA | 65,536 | 296.794 | 280.144 | 157.005 |
+| PyTorch CUDA | 1,000,000 | 2418.460 | 2006.130 | 1315.591 |
+
+The TensorFlow reference uses Polygraphy 0.53.6 `TfRunner` with a TensorFlow 2.22.1 compatibility session. For PyTorch 2.16.0, the CPU reference is direct eager execution because `PytRunner` requires CUDA. The CUDA reference uses the original `PytRunner`. Its kernel calls NumPy `astype` while its input validator expects Polygraphy dtypes. The driver requests NumPy dtypes, checks the feed separately before timing and calls `infer(check_inputs=False)` for that runner. The nested CUDA session timers differ in synchronization. Compare host-to-host wall times.
+
+The separate worker adds communication and buffer costs, especially for small PyTorch models and large host tensors. The packed interface avoids conversion to comparison values. Linux uses a shared mapping for eligible frames. Run with `MTC_WORKER_SHM=0` to measure the socket fallback.
+
 ### ONNX graph edits
 
 Use the [model environment](../docs/BACKENDS.md#english) and run `moon build --release` first. The [benchmark](graph.py) measures parsing an in-memory ONNX model, editing it and serializing the result. It excludes I/O, imports and fixture generation. Each run checks the edited graph with ONNX and compares every initializer value, the node types and input/output metadata with Polygraphy.
@@ -195,6 +215,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 在[后端测试环境](../tests/backends/requirements.txt)中运行 `taskset -c 6 python benchmarks/runner.py --backend pluginref --repeats 51`。输入为 `[1, 1, N]` 的 FP32 张量，依次做实例归一化与均值方差归一化。双方各预热 5 次，每组计时 51 次。校验采样点和均值的时间另计。[集成测试](../tests/backends/test_pluginref.py)另外逐元素验证不同轴与非整块尾部。
 
 在同一 i7-13700H 的逻辑 CPU 6 上，取[五组结果](pluginref.csv)的中位数。256 个元素时两边耗时分别为 3.103 和 87.839 微秒，65,536 个元素为 178.155 和 248.309 微秒，100 万个元素为 3.139 和 2.923 毫秒。原生 FP32 路径对规则布局启用向量化，其他布局及平台保留 MoonBit 实现。大张量的双精度内部存储仍有读写开销。
+
+### 框架运行器
+
+按[框架说明](../docs/FRAMEWORKS.md#简体中文)准备环境，执行 `taskset -c 6 python benchmarks/frameworks.py --backend tf --repeats 51`，再换为 `pyt` 和 CUDA 环境的 `pyt-cuda`。[表格](#framework-runners)和[原始记录](frameworks.csv)使用 i7-13700H、单线程、RTX 4060 笔记本 GPU，预热 5 次，取 3 组中位数。每次输入 1 × N 的 FP32 张量，做 ReLU 和行求和。以完整调用的微秒数比较，启动和验证时间另计。
+
+TensorFlow 2.22.1 用兼容会话接入 Polygraphy 0.53.6。PyTorch 2.16.0 的 CPU 对照直接运行模型，CUDA 对照调用原版 `PytRunner`。后者的计算路径使用 NumPy 类型，校验器要求 Polygraphy 类型，因此在计时前验证输入并关闭其重复校验。CUDA 内部计时的同步范围不同。独立进程仍有通信和缓冲区开销，原始字节接口省去转换。设置 `MTC_WORKER_SHM=0` 可单独测量套接字路径。
 
 ### ONNX 计算图编辑
 

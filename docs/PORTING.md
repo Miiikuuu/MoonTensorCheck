@@ -25,6 +25,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
 | [Plugin matching][plugin-base], [replacement][plugin-replace], [tuning][plugin-tune] and [search][plugin-search] | [Rules and search](../tools/plugin), [CLI](../cmd/moontensorcheck/plugin.mbt) and [guide](PLUGINS.md) | Closed subgraphs, YAML exchange, optional hooks, per-occurrence greedy and exhaustive search, validated CPU and TensorRT trials |
+| [PyTorch][pyt-runner], [TF runner][tf-runner], [loaders][tf-loader] and [graph helpers][tf-util] | [PyTorch](../backend/pyt), [TensorFlow](../backend/tf) and [worker](../internal/worker) | Explicit trusted sources, persistent CPU or CUDA runners, TF2 compatibility sessions, graph freezing, port aliases, packed I/O and traces |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -296,5 +297,9 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [plugin-replace]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/plugin/subtool/replace.py
 [plugin-tune]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/plugin/subtool/autotune.py
 [plugin-search]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/plugin/subtool/autotuner/optimization_strategy.py
+[pyt-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pyt/runner.py
+[tf-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/runner.py
+[tf-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/loader.py
+[tf-util]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/util.py
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

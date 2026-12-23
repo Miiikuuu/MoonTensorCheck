@@ -10,6 +10,8 @@ let inspect_usage =
   #|       moontensorcheck inspect capability MODEL.onnx [--json]
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect model --pyt TRUSTED_MODEL.py [--json]
+  #|       moontensorcheck inspect model --tf TRUSTED_MODEL.pb [--json]
   #|  Inspect the first iteration of each runner. --all includes every sample.
   #|  --histogram shows ten bins over finite values. --show-values previews
   #|  the first 16 elements by default. --num-items -1 prints every value.

@@ -1,0 +1,35 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/tf"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/internal/worker",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn inspect(Options) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn open_packed(Options) -> @worker.PackedSession raise @moon_tensor_check.InputError
+
+pub fn options(Model, inputs? : Array[String], outputs? : Array[String], device? : String, threads? : Int32, gpu_memory_fraction? : Double, allow_growth? : Bool, use_xla? : Bool, optimize? : Bool, timeline_dir? : String, save_pb? : String, tensorboard_dir? : String, timeout_ms? : Int32) -> Options raise @moon_tensor_check.InputError
+
+pub fn runner(Options, name? : String) -> @base.Runner raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+pub(all) enum Model {
+  Frozen(String)
+  Keras(String)
+  Checkpoint(String, String?)
+  SavedModel(String, String)
+}
+
+type Options
+
+// Type aliases
+pub using @worker {type PackedSession}
+
+// Traits

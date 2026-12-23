@@ -1,0 +1,82 @@
+backend,trial,runner,elements,wall_us,session_us
+pyt,1,MoonTensorCheck,256,64.019,5.349
+pyt,1,PackedSession,256,61.889,5.456
+pyt,1,PyTorch eager,256,6.230,2.653
+pyt,1,MoonTensorCheck,65536,150.617,19.042
+pyt,1,PackedSession,65536,127.937,18.416
+pyt,1,PyTorch eager,65536,17.842,13.321
+pyt,1,MoonTensorCheck,1000000,2716.896,453.935
+pyt,1,PackedSession,1000000,2579.452,1241.848
+pyt,1,PyTorch eager,1000000,299.927,292.889
+tf,1,MoonTensorCheck,256,157.423,93.570
+tf,1,PackedSession,256,161.826,95.534
+tf,1,Polygraphy,256,830.907,122.309
+tf,1,MoonTensorCheck,65536,240.436,117.961
+tf,1,PackedSession,65536,219.167,117.530
+tf,1,Polygraphy,65536,374.725,149.488
+tf,1,MoonTensorCheck,1000000,1952.669,645.951
+tf,1,PackedSession,1000000,1406.459,561.129
+tf,1,Polygraphy,1000000,937.924,673.056
+pyt-cuda,1,MoonTensorCheck,256,152.949,25.864
+pyt-cuda,1,PackedSession,256,150.283,26.533
+pyt-cuda,1,Polygraphy,256,46.558,10.490
+pyt-cuda,1,MoonTensorCheck,65536,296.794,28.957
+pyt-cuda,1,PackedSession,65536,285.881,29.185
+pyt-cuda,1,Polygraphy,65536,169.070,13.113
+pyt-cuda,1,MoonTensorCheck,1000000,2418.460,58.503
+pyt-cuda,1,PackedSession,1000000,2260.529,61.584
+pyt-cuda,1,Polygraphy,1000000,1315.591,19.789
+pyt,2,MoonTensorCheck,256,62.776,5.350
+pyt,2,PackedSession,256,62.682,5.362
+pyt,2,PyTorch eager,256,6.206,2.669
+pyt,2,MoonTensorCheck,65536,149.470,19.187
+pyt,2,PackedSession,65536,129.920,18.599
+pyt,2,PyTorch eager,65536,16.476,12.359
+pyt,2,MoonTensorCheck,1000000,3100.520,437.276
+pyt,2,PackedSession,1000000,2380.864,446.518
+pyt,2,PyTorch eager,1000000,300.448,293.251
+tf,2,MoonTensorCheck,256,161.526,94.008
+tf,2,PackedSession,256,155.622,92.260
+tf,2,Polygraphy,256,824.271,120.878
+tf,2,MoonTensorCheck,65536,241.364,120.210
+tf,2,PackedSession,65536,222.524,118.984
+tf,2,Polygraphy,65536,353.831,131.607
+tf,2,MoonTensorCheck,1000000,2009.111,665.121
+tf,2,PackedSession,1000000,1440.218,574.090
+tf,2,Polygraphy,1000000,646.656,421.047
+pyt,3,MoonTensorCheck,256,64.478,5.771
+pyt,3,PackedSession,256,64.135,5.446
+pyt,3,PyTorch eager,256,6.139,2.625
+pyt,3,MoonTensorCheck,65536,150.739,18.897
+pyt,3,PackedSession,65536,134.873,19.774
+pyt,3,PyTorch eager,65536,16.590,12.544
+pyt,3,MoonTensorCheck,1000000,3130.293,447.364
+pyt,3,PackedSession,1000000,2442.693,506.562
+pyt,3,PyTorch eager,1000000,308.090,300.568
+tf,3,MoonTensorCheck,256,159.445,94.449
+tf,3,PackedSession,256,159.736,94.630
+tf,3,Polygraphy,256,815.909,119.448
+tf,3,MoonTensorCheck,65536,241.379,117.856
+tf,3,PackedSession,65536,217.695,118.386
+tf,3,Polygraphy,65536,373.014,146.627
+tf,3,MoonTensorCheck,1000000,2241.334,727.331
+tf,3,PackedSession,1000000,1488.813,596.604
+tf,3,Polygraphy,1000000,686.987,446.558
+pyt-cuda,2,MoonTensorCheck,256,258.989,43.863
+pyt-cuda,2,PackedSession,256,141.520,24.138
+pyt-cuda,2,Polygraphy,256,45.696,10.252
+pyt-cuda,2,MoonTensorCheck,65536,298.408,28.915
+pyt-cuda,2,PackedSession,65536,280.144,29.644
+pyt-cuda,2,Polygraphy,65536,147.470,12.875
+pyt-cuda,2,MoonTensorCheck,1000000,2436.871,61.596
+pyt-cuda,2,PackedSession,1000000,2006.130,52.827
+pyt-cuda,2,Polygraphy,1000000,1251.780,19.312
+pyt-cuda,3,MoonTensorCheck,256,146.140,25.203
+pyt-cuda,3,PackedSession,256,143.928,24.753
+pyt-cuda,3,Polygraphy,256,46.222,10.490
+pyt-cuda,3,MoonTensorCheck,65536,294.164,29.611
+pyt-cuda,3,PackedSession,65536,276.986,29.786
+pyt-cuda,3,Polygraphy,65536,157.005,14.067
+pyt-cuda,3,MoonTensorCheck,1000000,2357.861,57.920
+pyt-cuda,3,PackedSession,1000000,1939.324,49.126
+pyt-cuda,3,Polygraphy,1000000,1339.626,22.411

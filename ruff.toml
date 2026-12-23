@@ -2,6 +2,12 @@ target-version = "py314"
 line-length = 96
 extend-exclude = [".local", "_build", ".mooncakes"]
 
+[per-file-target-version]
+"internal/worker/*.py" = "py312"
+"backend/**/*.py" = "py312"
+"examples/frameworks/*.py" = "py312"
+"tests/frameworks/*.py" = "py312"
+
 [lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 

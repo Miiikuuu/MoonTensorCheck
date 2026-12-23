@@ -4,6 +4,8 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
+  #|       moontensorcheck run [MODEL.onnx] --pyt TRUSTED_MODEL.py [--pyt-device cpu|cuda]
+  #|       moontensorcheck run [MODEL.onnx] --tf TRUSTED_MODEL.pb [--tf-outputs NAME=PORT...]
   #|       moontensorcheck plugin list|match|replace|autotune MODEL.onnx [--plugin-dir DIR] [--config FILE]
   #|       moontensorcheck debug repeat|reduce|build|precision ... --check PROGRAM [ARGS...]
   #|       moontensorcheck template shard-hints MODEL.onnx -o HINTS.json

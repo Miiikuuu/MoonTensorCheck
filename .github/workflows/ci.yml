@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Run unit tests and build native CLI
         run: |
-          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c backend/pluginref/normalize.c
+          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c backend/pluginref/normalize.c internal/worker/*.c
           bash tests/native/check.sh
           moon test --deny-warn
           moon test --release --deny-warn
@@ -56,8 +56,8 @@ jobs:
       - name: Check Python examples and tests
         run: |
           python -m pip install -r tests/requirements.txt
-          ruff check benchmarks examples tests
-          ruff format --check benchmarks examples tests
+          ruff check benchmarks examples tests backend internal
+          ruff format --check benchmarks examples tests backend internal
       - name: Reproduce fixtures and compare with Polygraphy
         run: |
           python examples/generate.py
@@ -96,3 +96,32 @@ jobs:
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2
+
+  frameworks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tests/frameworks/requirements.txt
+      - name: Install CPU framework wheels
+        run: |
+          python -m pip install -r tests/frameworks/requirements.txt
+          python tests/backends/find_runtime.py >> "$GITHUB_ENV"
+      - name: Test optional framework workers and compare with Polygraphy
+        env:
+          PYTHONPATH: tests
+          OMP_NUM_THREADS: "1"
+          TF_NUM_INTEROP_THREADS: "1"
+          TF_NUM_INTRAOP_THREADS: "1"
+        run: |
+          moon build --release --deny-warn
+          python -m unittest discover -s tests/frameworks -v
+          python benchmarks/frameworks.py --backend tf --sizes 32769 --repeats 2
+          python benchmarks/frameworks.py --backend pyt --sizes 32769 --repeats 2

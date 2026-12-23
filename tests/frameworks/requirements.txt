@@ -1,0 +1,9 @@
+# Optional CPU integrations on Linux with CPython 3.12.
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy==2.5.5
+onnx==1.24.0
+onnxruntime==1.32.0
+polygraphy==0.53.6
+ml-dtypes==0.7.0
+torch==2.16.0+cpu
+tensorflow-cpu==2.22.1

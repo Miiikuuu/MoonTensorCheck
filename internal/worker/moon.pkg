@@ -1,0 +1,21 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/int",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "native-stub": [ "transport.c", "tensors.c" ],
+  "pre-build": [
+    {
+      "input": "worker.py",
+      "output": "worker.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name worker_code",
+    },
+  ],
+)

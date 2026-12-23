@@ -1,0 +1,23 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/internal/worker",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "pre-build": [
+    {
+      "input": "adapter.py",
+      "output": "adapter.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name adapter_code",
+    },
+  ],
+)
+
+import {
+  "moonbitlang/core/test",
+} for "test"
