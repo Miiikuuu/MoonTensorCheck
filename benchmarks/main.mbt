@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+// Use exact binary fractions so the Python and MoonBit inputs agree bit for
+// bit. Reduce i before multiplying to avoid overflow on large tensors.
+fn values(n : Int32, candidate : Bool) -> @mtc.Tensors raise @mtc.InputError {
+  let data = ReadOnlyArray::makei(n, i => {
+    let x = 1.0 + (i % 65521 * 1877 % 65521).to_double() / 65536.0
+    if candidate {
+      x + (i % 65519 * 887 % 65519 - 32759).to_double() / 4294967296.0
+    } else {
+      x
+    }
+  })
+  @mtc.from_tensors([{ name: "x", dtype: "float64", shape: [n], data, }])
+}
+
+///|
+// Separate function so that each iteration releases both parsed documents.
+async fn compare_files(reference : String, actual : String) -> @mtc.Report {
+  let a = @mtc.parse(@fs.read_text(reference))
+  let b = @mtc.parse(@fs.read_text(actual))
+  @mtc.compare(a, b)
+}
+
+///|
+#derive(ToJson)
+priv struct Measurement {
+  samples_ms : Array[Double]
+  passed : Bool
+  abs_diff : Double
+  rel_diff : Double
+}
+
+///|
+async fn run(args : ArrayView[String]) -> Unit {
+  guard args.length() == 3 || args.length() == 5 else {
+    fail("expected SIZE REPEATS MODE [REFERENCE ACTUAL]")
+  }
+  let n = @string.parse_int(args[0])
+  let repeats = @string.parse_int(args[1])
+  let mode = args[2]
+  guard n > 0 && repeats > 0 && (args.length() == 3 || mode == "elemwise") else {
+    fail("expected positive sizes and repeats, JSON benchmarks use elemwise")
+  }
+  let inputs = if args.length() == 3 {
+    Some((values(n, false), values(n, true)))
+  } else {
+    None
+  }
+  let samples_ms = []
+  for i in 0..<=repeats {
+    let t = @bench.monotonic_clock_start()
+    let report = match inputs {
+      None => compare_files(args[3], args[4])
+      Some((a, b)) =>
+        match mode {
+          "elemwise" => @mtc.compare(a, b)
+          "strict" => @mtc.compare(a, b, atol=0, rtol=0)
+          _ => @mtc.compare_stat(a, b, check_error_stat=mode)
+        }
+    }
+    let elapsed = @bench.monotonic_clock_end(t)
+    let stats = report.checks[0].stats.unwrap()
+    guard stats.count == n && report.passed == (mode != "strict") else {
+      fail("unexpected benchmark verdict or input length")
+    }
+    if i > 0 {
+      samples_ms.push(elapsed / 1000.0)
+    }
+    if i == repeats {
+      let (abs_diff, rel_diff) = match stats.decision {
+        Some(d) => (d.abs_diff, d.rel_diff)
+        None => (stats.max_abs_diff.unwrap(), stats.max_rel_diff.unwrap())
+      }
+      let summary : Measurement = {
+        samples_ms,
+        passed: report.passed,
+        abs_diff,
+        rel_diff,
+      }
+      println(@json.to_json(summary).stringify())
+    }
+  }
+}
+
+///|
+async fn main {
+  run(@env.args()[1:]) catch {
+    err => {
+      println("Benchmark failed: \{err}")
+      @env.exit(2)
+    }
+  }
+}

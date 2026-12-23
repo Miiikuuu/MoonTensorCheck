@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Run a single pinned Polygraphy benchmark in an isolated process."""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import polygraphy
+from polygraphy.comparator import IterationResult, SimpleCompareFunc
+from polygraphy.logger import G_LOGGER
+
+
+def inputs(size):
+    # Same exact binary fractions as main.mbt, outside the timed region.
+    # Chunk generation so that temporary arrays do not dominate peak RSS.
+    a, b = np.empty(size, dtype=np.float64), np.empty(size, dtype=np.float64)
+    for start in range(0, size, 16384):
+        stop = min(start + 16384, size)
+        i = np.arange(start, stop, dtype=np.int64)
+        a[start:stop] = 1.0 + (i * 1877 % 65521) / 65536
+        b[start:stop] = a[start:stop] + (i * 887 % 65519 - 32759) / 4294967296
+    return IterationResult({"x": a}, runner_name="reference"), IterationResult(
+        {"x": b}, runner_name="actual"
+    )
+
+
+def load(path, name):
+    # Adapter for the MoonTensorCheck schema used by this benchmark.
+    with Path(path).open(encoding="utf8") as f:
+        (x,) = json.load(f)["tensors"]
+    array = np.asarray(x["data"], dtype=np.float64).reshape(x["shape"])
+    return IterationResult({x["name"]: array}, runner_name=name)
+
+
+def compare_files(compare, ref_path, actual_path):
+    reference = load(ref_path, "reference")
+    actual = load(actual_path, "actual")
+    return compare(actual, reference)
+
+
+def run(size, repeats, mode, *paths):
+    stat = "elemwise" if mode == "strict" else mode
+    bound = 0.0 if mode == "strict" else 1e-5
+    compare = SimpleCompareFunc(
+        check_error_stat=stat, atol=bound, rtol=bound, error_quantile=0.99
+    )
+    if not paths:
+        ref, actual = inputs(size)
+    samples = []
+    with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+        for i in range(repeats + 1):
+            start = time.perf_counter_ns()
+            verdicts = compare_files(compare, *paths) if paths else compare(actual, ref)
+            elapsed = time.perf_counter_ns() - start
+            result = verdicts["x"]
+            if bool(result) != (mode != "strict"):
+                raise ValueError("Unexpected Polygraphy benchmark verdict")
+            if i:
+                samples.append(elapsed / 1e6)
+    metric = "max" if stat == "elemwise" else stat
+    return {
+        "samples_ms": samples,
+        "passed": bool(result),
+        "abs_diff": float(getattr(result, f"{metric}_absdiff")),
+        "rel_diff": float(getattr(result, f"{metric}_reldiff")),
+        "numpy": np.__version__,
+        "polygraphy": polygraphy.__version__,
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(run(int(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:]), allow_nan=False))

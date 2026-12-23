@@ -47,11 +47,12 @@ Use an isolated environment for the optional reference and style checks.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
-.venv/bin/ruff check tests examples
-.venv/bin/ruff format --check tests examples
+.venv/bin/ruff check benchmarks tests examples
+.venv/bin/ruff format --check benchmarks tests examples
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
 .venv/bin/python tests/test_polygraphy.py
+.venv/bin/python benchmarks/run.py --sizes 4096 --repeats 2
 ```
 
 Open a focused pull request describing the observed problem, the change, verification and any compatibility impact. If you could only run part of the suite, list the checks you ran. The [CI workflow](.github/workflows/ci.yml) runs the full suite on Linux.

@@ -54,10 +54,12 @@ jobs:
       - name: Check Python examples and tests
         run: |
           python -m pip install -r tests/requirements.txt
-          ruff check examples tests
-          ruff format --check examples tests
+          ruff check benchmarks examples tests
+          ruff format --check benchmarks examples tests
       - name: Reproduce fixtures and compare with Polygraphy
         run: |
           python examples/generate.py
           git diff --exit-code -- examples
           python tests/test_polygraphy.py
+      - name: Smoke test benchmark parity without timing thresholds
+        run: python benchmarks/run.py --sizes 4096 --repeats 2
