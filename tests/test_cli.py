@@ -76,6 +76,56 @@ class TensorCLI(unittest.TestCase):
             self.assertEqual(infinite["samples"][0]["abs_diff"], "NaN")
             self.report(path, path, "--equal-inf", code=0)
 
+    def test_validation_and_override_contract(self):
+        source = EXAMPLES / "validation/outputs.json"
+        report = self.report("--validate", source, code=1)
+        self.assertEqual(report["first_failure"], "loss")
+        self.assertEqual(report["checks"][0]["inf_count"], 1)
+        self.assertEqual(report["checks"][1]["samples"], [{"index": [], "value": "NaN"}])
+        self.assertIn(
+            'FAIL first_failure="scores"', invoke("--validate", source, "--check-inf").stdout
+        )
+        base = EXAMPLES / "layers"
+        ref, actual = base / "fp32.json", base / "fp16.json"
+        plain = self.report(ref, actual, code=1)
+        self.assertTrue(all("atol" not in c and "rtol" not in c for c in plain["checks"]))
+        result = invoke(
+            ref,
+            actual,
+            "--atol",
+            "0.001",
+            "--rtol",
+            "0",
+            "--atol-for",
+            "conv",
+            "0.006",
+            "--rtol-for",
+            "pool",
+            "0.0002",
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("atol=0.006 rtol=0", result.stdout)
+
+    def test_validation_and_override_errors(self):
+        path = EXAMPLES / "matmul/reference.json"
+        for args in [
+            ["--validate"],
+            ["--validate", path, path],
+            ["--validate", path, "--equal-inf"],
+            ["--validate", path, "--atol", "0"],
+            [path, path, "--check-inf"],
+            [path, path, "--no-check-nan"],
+            [path, path, "--atol-for", "product"],
+            [path, path, "--atol-for", "Product", "1"],
+            [path, path, "--rtol-for", "product", "-1"],
+            [path, path, "--atol-for", "product", "0", "--atol-for", "product", "1"],
+        ]:
+            with self.subTest(args=args):
+                result = invoke(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("error:", result.stderr)
+
     def test_invalid_cli_and_input(self):
         path = EXAMPLES / "matmul/reference.json"
         for args in [

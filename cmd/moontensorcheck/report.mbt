@@ -15,6 +15,9 @@ fn show_report(report : @mtc.Report) -> Unit {
     println(
       "\{c.status} \{name}  \{describe(c.reference)} -> \{describe(c.actual)}",
     )
+    if c.atol is Some(a) && c.rtol is Some(r) {
+      println("  atol=\{a} rtol=\{r}")
+    }
     if c.stats is Some(s) {
       let max_error = s.max_abs_diff.map(x => x.to_string()).unwrap_or("n/a")
       let index = s.max_abs_index
@@ -32,7 +35,28 @@ fn show_report(report : @mtc.Report) -> Unit {
       }
     }
   }
-  if report.first_failure is Some(name) {
+  show_result(report.first_failure)
+}
+
+///|
+fn show_validation(report : @mtc.ValidationReport) -> Unit {
+  for check in report.checks {
+    let name = @json.to_json(check.name).stringify()
+    println(
+      "\{name} invalid=\{check.invalid}/\{check.count} NaN=\{check.nan_count} Inf=\{check.inf_count}",
+    )
+    for sample in check.samples {
+      println(
+        "  \{@json.to_json(sample.index).stringify()} value=\{sample.value}",
+      )
+    }
+  }
+  show_result(report.first_failure)
+}
+
+///|
+fn show_result(first_failure : String?) -> Unit {
+  if first_failure is Some(name) {
     println("FAIL first_failure=\{@json.to_json(name).stringify()}")
   } else {
     println("PASS")

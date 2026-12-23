@@ -4,5 +4,6 @@ import {
 }
 
 import {
+  "moonbitlang/core/double",
   "moonbitlang/core/test",
 } for "test"

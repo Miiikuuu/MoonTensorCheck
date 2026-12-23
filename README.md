@@ -15,11 +15,11 @@ JSON is the only file format in v0.1. MoonBit callers can also pass tensors dire
 
 ### Quick start
 
+Run the commands from the root of this `ecosystem/polygraphy` checkout. The new commands require this branch.
+
 Install the [MoonBit toolchain](https://www.moonbitlang.com/download) and a C compiler. The CLI uses the native backend and has been tested with `moonc v1.0.0-rc3`.
 
 ```sh
-git clone https://github.com/Miiikuuu/MoonTensorCheck.git
-cd MoonTensorCheck
 moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/pass.json
 ```
 
@@ -64,6 +64,27 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 ```
 
 The report lists a shape change in `features`, out-of-tolerance values in `scores`, a missing `label`, and an unexpected `debug` output. In your own [CI workflow](.github/workflows/ci.yml), replace the second path with the new output file and propagate the CLI exit code.
+
+### Per-output tolerances
+
+Reuse the FP16 example with separate bounds for two outputs. This command exits with `0`. The global bounds still apply to `normalize`.
+
+```sh
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+```
+
+Repeat `--atol-for NAME N` or `--rtol-for NAME N` for different reference names. Each bound falls back independently. Names are exact and case-sensitive. Duplicate settings for the same bound and name, unknown names and negative or nonfinite tolerances are input errors (exit `2`). Only explicitly configured checks add the effective `atol` and `rtol` to the report.
+
+### Validate one file
+
+```sh
+moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json
+moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json --check-inf --json
+```
+
+Both examples exit with `1`. The default NaN check first fails on `loss`. With `--check-inf`, all elements must be finite, so the earlier `scores` fails on positive infinity. As in Polygraphy 0.53.6 this also rejects NaN even with `--no-check-nan`. Using `--no-check-nan` alone gives a counts-only report and exits with `0` for valid input.
+
+Each check reports `nan_count` and `inf_count` regardless of enabled checks, the number of rejected elements (`invalid`), and up to ten failing coordinates and values. Validation takes one file and no comparison flags.
 
 ### Input format
 
@@ -148,6 +169,20 @@ pub fn compare_in_memory() -> @mtc.Report raise @mtc.InputError {
 }
 ```
 
+To require finite values before comparing the layer outputs, combine both APIs. The original `compare` signature remains unchanged.
+
+```moonbit
+pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool raise @mtc.InputError {
+  let validation = @mtc.validate(actual, check_inf=true)
+  if !validation.passed { return false }
+  @mtc.compare_named(
+    reference, actual, atol=0.001, rtol=0.0,
+    atol_by_name={"conv": 0.006},
+    rtol_by_name={"pool": 0.0002},
+  ).passed
+}
+```
+
 ### Development and testing
 
 The JavaScript tests require Node.js. The CLI checks use only the Python standard library.
@@ -191,11 +226,11 @@ v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内�
 
 ### 快速开始
 
+在当前 `ecosystem/polygraphy` 分支的仓库根目录运行以下命令。新功能需要此分支的源码。
+
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和本机 C 编译器。当前已验证 `moonc v1.0.0-rc3`，CLI 使用 native 后端。
 
 ```sh
-git clone https://github.com/Miiikuuu/MoonTensorCheck.git
-cd MoonTensorCheck
 moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/pass.json
 ```
 
@@ -240,6 +275,27 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 ```
 
 报告依次列出 `features` 形状变化、`scores` 数值超差、`label` 缺失以及新增的 `debug`。在自己的 CI 中将第二个路径替换为实际输出，并保留命令退出码。参见 [CI 配置](.github/workflows/ci.yml)。
+
+### 按张量设置容差
+
+沿用 FP16 示例，给两个输出分别设置容差。此命令退出码为 `0`，`normalize` 仍使用全局阈值。
+
+```sh
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+```
+
+可重复使用 `--atol-for NAME N` 和 `--rtol-for NAME N` 指定不同基准张量，未指定的界限分别回退到全局值。名称精确匹配、区分大小写。未知名称、重复设置同一张量的同一界限、负数或非有限容差均返回 `2`。仅显式配置的检查项会在报告中附上实际生效的 `atol` 和 `rtol`。
+
+### 单文件校验
+
+```sh
+moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json
+moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json --check-inf --json
+```
+
+两条命令都返回 `1`。默认只检查 NaN，首个失败项是 `loss`。开启 `--check-inf` 后要求所有元素均为有限值，首个失败项变为含正无穷的 `scores`。与 Polygraphy 0.53.6 一致，此时即使指定 `--no-check-nan`，NaN 也会失败。单独使用 `--no-check-nan` 时只做统计，输入格式有效即返回 `0`。
+
+每个张量都会统计 `nan_count` 和 `inf_count`，并给出启用规则拒绝的元素数 `invalid` 及前十个失败坐标和值。单文件模式不接受比较参数。
 
 ### 输入约定
 
@@ -321,6 +377,20 @@ pub fn compare_in_memory() -> @mtc.Report raise @mtc.InputError {
   }
   let candidate = { ..baseline, data: [1.0, 2.5] }
   @mtc.compare(@mtc.from_tensors([baseline]), @mtc.from_tensors([candidate]))
+}
+```
+
+比较各层输出前，可以先校验所有值是否有限。原有 `compare` 签名保持不变。
+
+```moonbit
+pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool raise @mtc.InputError {
+  let validation = @mtc.validate(actual, check_inf=true)
+  if !validation.passed { return false }
+  @mtc.compare_named(
+    reference, actual, atol=0.001, rtol=0.0,
+    atol_by_name={"conv": 0.006},
+    rtol_by_name={"pool": 0.0002},
+  ).passed
 }
 ```
 

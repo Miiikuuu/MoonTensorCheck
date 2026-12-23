@@ -15,10 +15,25 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return 0
   }
   let reference = load(options.reference)
-  let actual = load(options.actual)
-  let report = @mtc.compare(
+  guard options.actual is Some(path) else {
+    let report = @mtc.validate(
+      reference,
+      check_nan=options.check_nan,
+      check_inf=options.check_inf,
+    )
+    if options.json {
+      println(@json.to_json(report).stringify())
+    } else {
+      show_validation(report)
+    }
+    return if report.passed { 0 } else { 1 }
+  }
+  let actual = load(path)
+  let report = @mtc.compare_named(
     reference,
     actual,
+    atol_by_name=options.atol_by_name,
+    rtol_by_name=options.rtol_by_name,
     atol?=options.atol,
     rtol?=options.rtol,
     equal_inf=options.equal_inf,

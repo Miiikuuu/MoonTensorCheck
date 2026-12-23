@@ -8,7 +8,11 @@ import {
 // Values
 pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
 
+pub fn compare_named(Tensors, Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
+
+pub fn validate(Tensors, check_nan? : Bool, check_inf? : Bool) -> ValidationReport
 
 // Errors
 pub(all) suberror InputError {
@@ -23,6 +27,14 @@ pub struct Check {
   reference : TensorInfo?
   actual : TensorInfo?
   stats : Stats?
+  atol : Double?
+  rtol : Double?
+}
+
+#derive(@json.ToJson)
+pub struct InvalidValue {
+  index : Array[Int32]
+  value : Double
 }
 
 #derive(@json.ToJson)
@@ -71,6 +83,25 @@ pub struct TensorInfo {
 }
 
 type Tensors
+
+#derive(@json.ToJson)
+pub struct ValidationCheck {
+  name : String
+  count : Int32
+  nan_count : Int32
+  inf_count : Int32
+  invalid : Int32
+  samples : Array[InvalidValue]
+}
+
+#derive(@json.ToJson)
+pub struct ValidationReport {
+  passed : Bool
+  first_failure : String?
+  check_nan : Bool
+  check_inf : Bool
+  checks : Array[ValidationCheck]
+}
 
 // Type aliases
 

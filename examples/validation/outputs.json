@@ -1,0 +1,6 @@
+{
+  "tensors": [
+    {"name": "scores", "dtype": "float32", "shape": [2], "data": [0.25, "Inf"]},
+    {"name": "loss", "dtype": "float32", "shape": [], "data": ["NaN"]}
+  ]
+}

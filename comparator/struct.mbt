@@ -44,6 +44,9 @@ pub struct Check {
   reference : TensorInfo?
   actual : TensorInfo?
   stats : Stats?
+  // Effective values for explicitly configured outputs only.
+  atol : Double?
+  rtol : Double?
 }
 
 ///|

@@ -8,9 +8,19 @@ from pathlib import Path
 import numpy as np
 
 
+def encode_values(x):
+    values = x.ravel().tolist()
+    if np.isfinite(x).all():
+        return values
+    return [
+        v if np.isfinite(v) else "NaN" if np.isnan(v) else "Inf" if v > 0 else "-Inf"
+        for v in values
+    ]
+
+
 def write(path, **outputs):
     tensors = [
-        dict(name=name, dtype=str(x.dtype), shape=list(x.shape), data=x.ravel().tolist())
+        dict(name=name, dtype=str(x.dtype), shape=list(x.shape), data=encode_values(x))
         for name, x in outputs.items()
     ]
     dest = Path(__file__).parent / path
@@ -47,4 +57,11 @@ write(
     scores=scores + np.float32(0.25),
     features=features.ravel(),
     debug=label,
+)
+
+# A nonfinite output before a NaN distinguishes the two validation modes.
+write(
+    "validation/outputs.json",
+    scores=np.array([0.25, np.inf], dtype=np.float32),
+    loss=np.array(np.nan, dtype=np.float32),
 )

@@ -10,6 +10,10 @@ pub using @comparator {
   type Stats,
   type Check,
   type Report,
+  type ValidationReport,
+  type ValidationCheck,
+  type InvalidValue,
+  validate,
 }
 
 ///|
@@ -54,6 +58,31 @@ pub fn compare(
   equal_inf? : Bool,
 ) -> Report raise InputError {
   @comparator.compare(reference, actual, atol?, rtol?, equal_inf?) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Compare with per-output overrides. Keys must exactly match reference
+/// names. Unspecified bounds use the corresponding global tolerance.
+pub fn compare_named(
+  reference : Tensors,
+  actual : Tensors,
+  atol_by_name? : Map[String, Double],
+  rtol_by_name? : Map[String, Double],
+  atol? : Double,
+  rtol? : Double,
+  equal_inf? : Bool,
+) -> Report raise InputError {
+  @comparator.compare_named(
+    reference,
+    actual,
+    atol_by_name?,
+    rtol_by_name?,
+    atol?,
+    rtol?,
+    equal_inf?,
+  ) catch {
     e => raise input_error(e)
   }
 }

@@ -3,17 +3,26 @@
 ///|
 let usage =
   #|Usage: moontensorcheck REFERENCE.json ACTUAL.json [options]
+  #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
+  #|  --check-inf   Require finite values, including rejection of NaN
+  #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
+  #|  --atol-for NAME N   Override absolute tolerance for one reference output
+  #|  --rtol-for NAME N   Override relative tolerance for one reference output
   #|  --atol N      Absolute tolerance (default 1e-5)
   #|  --rtol N      Relative tolerance (default 1e-5)
   #|  --equal-inf   Accept infinities with the same sign
   #|  --json        Write the full report as JSON
   #|  -h, --help    Show this message
-  #|Exit codes: 0 pass, 1 comparison failed, 2 invalid arguments or input.
+  #|Exit codes: 0 pass, 1 comparison or validation failed, 2 invalid arguments or input.
 
 ///|
 priv struct Options {
   reference : String
-  actual : String
+  actual : String?
+  check_nan : Bool
+  check_inf : Bool
+  atol_by_name : Map[String, Double]
+  rtol_by_name : Map[String, Double]
   atol : Double?
   rtol : Double?
   equal_inf : Bool
@@ -24,6 +33,11 @@ priv struct Options {
 /// Parse user arguments without the executable name. None requests help.
 fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
+  let mut validate = false
+  let mut check_inf = false
+  let mut check_nan = true
+  let atol_by_name = Map([])
+  let rtol_by_name = Map([])
   let mut atol = None
   let mut rtol = None
   let mut equal_inf = false
@@ -32,23 +46,33 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
+      "--validate" => validate = true
+      "--check-inf" => check_inf = true
+      "--no-check-nan" => check_nan = false
       "--atol" | "--rtol" => {
-        guard i + 1 < args.length() else {
-          raise @mtc.InvalidInput("\{arg} needs a number")
-        }
-        let value = @string.parse_double(args[i + 1]) catch {
-          _ =>
-            raise @mtc.InvalidInput("invalid number for \{arg}: \{args[i + 1]}")
-        }
-        guard value.is_finite() && value >= 0 else {
-          raise @mtc.InvalidInput("\{arg} must be finite and non-negative")
-        }
+        let value = parse_bound(args, i + 1, arg)
         if arg == "--atol" {
           atol = Some(value)
         } else {
           rtol = Some(value)
         }
         continue i + 2
+      }
+      "--atol-for" | "--rtol-for" => {
+        guard i + 2 < args.length() else {
+          raise @mtc.InvalidInput("\{arg} needs NAME N")
+        }
+        let name = args[i + 1]
+        let bounds = if arg == "--atol-for" {
+          atol_by_name
+        } else {
+          rtol_by_name
+        }
+        guard !bounds.contains(name) else {
+          raise @mtc.InvalidInput("duplicate \{arg} for \{name}")
+        }
+        bounds[name] = parse_bound(args, i + 2, arg)
+        continue i + 3
       }
       "--equal-inf" => equal_inf = true
       "--json" => json = true
@@ -57,6 +81,51 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
       _ => paths.push(arg)
     }
   }
-  guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
-  Some({ reference: paths[0], actual: paths[1], atol, rtol, equal_inf, json, })
+  if validate {
+    guard paths.length() == 1 &&
+      atol is None &&
+      rtol is None &&
+      !equal_inf &&
+      atol_by_name.is_empty() &&
+      rtol_by_name.is_empty() else {
+      raise @mtc.InvalidInput(
+        "--validate expects one file and no comparison options",
+      )
+    }
+  } else {
+    guard !check_inf && check_nan else {
+      raise @mtc.InvalidInput("validation flags require --validate")
+    }
+    guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
+  }
+  Some({
+    reference: paths[0],
+    actual: paths.get(1),
+    check_nan,
+    check_inf,
+    atol_by_name,
+    rtol_by_name,
+    atol,
+    rtol,
+    equal_inf,
+    json,
+  })
+}
+
+///|
+fn parse_bound(
+  args : ArrayView[String],
+  index : Int32,
+  arg : String,
+) -> Double raise @mtc.InputError {
+  guard index < args.length() else {
+    raise @mtc.InvalidInput("\{arg} needs a number")
+  }
+  let value = @string.parse_double(args[index]) catch {
+    _ => raise @mtc.InvalidInput("invalid number for \{arg}: \{args[index]}")
+  }
+  guard value.is_finite() && value >= 0 else {
+    raise @mtc.InvalidInput("\{arg} must be finite and non-negative")
+  }
+  value
 }

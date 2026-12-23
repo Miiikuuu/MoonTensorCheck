@@ -10,7 +10,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
-from polygraphy.comparator import IterationResult, SimpleCompareFunc
+from polygraphy.comparator import Comparator, IterationResult, RunResults, SimpleCompareFunc
 from polygraphy.logger import G_LOGGER
 
 from cli_support import EXAMPLES, invoke
@@ -106,6 +106,72 @@ class PolygraphyParity(unittest.TestCase):
         ]:
             if not math.isnan(value):
                 self.assertTrue(math.isclose(float(stats[key]), value, rel_tol=1e-12))
+
+    def test_named_tolerances(self):
+        directory = EXAMPLES / "layers"
+        ref, actual = directory / "fp32.json", directory / "fp16.json"
+        for abs_map, rel_map in [
+            ({"": 0.001, "conv": 0.006}, {"": 0.0, "pool": 0.0002}),
+            ({"": 0.1, "normalize": 0.0}, {"": 0.1, "normalize": 0.0}),
+            ({"": 0.0}, {"": 0.0, "conv": 0.001, "normalize": 0.001}),
+        ]:
+            args = [ref, actual, "--json"]
+            for option, bounds in [("--atol", abs_map), ("--rtol", rel_map)]:
+                for name, bound in bounds.items():
+                    args.extend([option + "-for", name] if name else [option])
+                    args.append(str(bound))
+            with self.subTest(options=args), G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+                compare = SimpleCompareFunc(
+                    atol=abs_map, rtol=rel_map, check_error_stat="elemwise"
+                )
+                verdicts = compare(
+                    IterationResult(read_tensors(actual)), IterationResult(read_tensors(ref))
+                )
+                result = invoke(*args)
+                report = json.loads(result.stdout)
+                self.assertEqual(result.returncode, 0 if all(verdicts.values()) else 1)
+                for check in report["checks"]:
+                    name = check["name"]
+                    self.assertEqual(check["status"] == "pass", bool(verdicts[name]))
+                    for key, bounds in [("atol", abs_map), ("rtol", rel_map)]:
+                        self.assertEqual(
+                            check.get(key, report[key]), bounds.get(name, bounds[""])
+                        )
+
+    def test_validate_materialized_outputs(self):
+        source = EXAMPLES / "validation/outputs.json"
+        tensors = read_tensors(source)
+        with tempfile.TemporaryDirectory() as folder, G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+            path = Path(folder) / "outputs.json"
+            for selection in [list(tensors), ["scores"], ["loss"]]:
+                doc = json.loads(source.read_text(encoding="utf8"))
+                doc["tensors"] = [t for t in doc["tensors"] if t["name"] in selection]
+                path.write_text(json.dumps(doc), encoding="utf8")
+                results = RunResults()
+                results.add(
+                    [{name: tensors[name] for name in selection}], runner_name="candidate"
+                )
+                for nan in (True, False):
+                    for inf in (True, False):
+                        args = ["--validate", path, "--json"]
+                        if not nan:
+                            args.append("--no-check-nan")
+                        if inf:
+                            args.append("--check-inf")
+                        with (
+                            self.subTest(names=selection, nan=nan, inf=inf),
+                            np.errstate(invalid="ignore"),
+                        ):
+                            expected = Comparator.validate(
+                                results, check_nan=nan, check_inf=inf
+                            )
+                            result = invoke(*args)
+                            self.assertEqual(
+                                result.returncode, 0 if expected else 1, result.stderr
+                            )
+                            self.assertEqual(
+                                json.loads(result.stdout)["passed"], bool(expected)
+                            )
 
     def test_empty_tensor(self):
         with warnings.catch_warnings():

@@ -43,6 +43,11 @@ class ReadmeExamples(unittest.TestCase):
                 + literal
                 + """
   assert_true(check(input, input))
+  let layers = @mtc.from_tensors([
+    {name: "conv", shape: [], dtype: "float32", data: [1.0]},
+    {name: "pool", shape: [], dtype: "float32", data: [2.0]},
+  ])
+  assert_true(check_layers(layers, layers))
   let report = compare_in_memory()
   assert_true(report.first_failure == Some("scores"))
   let sample = report.checks[0].stats.unwrap().samples[0]

@@ -12,7 +12,7 @@ test "options can precede or follow the filenames" {
     "--json", "--atol", "1e-3", "ref.json", "--equal-inf", "test.json", "--rtol",
     "0",
   ]).unwrap()
-  assert_true(args.reference == "ref.json" && args.actual == "test.json")
+  assert_true(args.reference == "ref.json" && args.actual == Some("test.json"))
   assert_true(args.json && args.equal_inf)
   assert_true(args.atol == Some(0.001) && args.rtol == Some(0.0))
 }

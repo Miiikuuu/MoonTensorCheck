@@ -13,10 +13,55 @@ pub fn compare(
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
 ) -> Report raise InputError {
-  let tolerance = Tolerance::new(atol~, rtol~, equal_inf~)
+  compare_named(reference, actual, atol~, rtol~, equal_inf~)
+}
+
+///|
+fn check_overrides(
+  reference : Tensors,
+  overrides : Map[String, Double],
+  field : String,
+) -> Unit raise InputError {
+  for name, value in overrides {
+    guard reference.entries.contains(name) else {
+      raise InvalidInput("\{field}: unknown reference tensor \{name}")
+    }
+    guard value.is_finite() && value >= 0 else {
+      raise InvalidInput("\{field} for \{name} must be finite and non-negative")
+    }
+  }
+}
+
+///|
+/// Apply exact-name overrides independently, falling back to each global
+/// tolerance. Reject unknown names to catch misspelled configuration.
+pub fn compare_named(
+  reference : Tensors,
+  actual : Tensors,
+  atol_by_name~ : Map[String, Double] = Map([]),
+  rtol_by_name~ : Map[String, Double] = Map([]),
+  atol~ : Double = 1.0e-5,
+  rtol~ : Double = 1.0e-5,
+  equal_inf~ : Bool = false,
+) -> Report raise InputError {
+  let global = Tolerance::new(atol~, rtol~, equal_inf~)
+  check_overrides(reference, atol_by_name, "atol")
+  check_overrides(reference, rtol_by_name, "rtol")
   let checks : Array[Check] = Array(capacity=reference.entries.length())
   for name, expected in reference.entries {
-    checks.push(check_output(expected, actual.entries.get(name), tolerance))
+    let named = atol_by_name.contains(name) || rtol_by_name.contains(name)
+    let tolerance = if named {
+      Tolerance::new(
+        atol=atol_by_name.get(name).unwrap_or(atol),
+        rtol=rtol_by_name.get(name).unwrap_or(rtol),
+        equal_inf~,
+      )
+    } else {
+      global
+    }
+    checks.push(
+      check_output(expected, actual.entries.get(name), tolerance, named~),
+    )
   }
   for name, t in actual.entries {
     if !reference.entries.contains(name) {
@@ -26,6 +71,8 @@ pub fn compare(
         reference: None,
         actual: Some(t.info()),
         stats: None,
+        atol: None,
+        rtol: None,
       })
     }
   }
@@ -52,6 +99,7 @@ fn check_output(
   expected : Tensor,
   observed : Tensor?,
   tolerance : Tolerance,
+  named~ : Bool,
 ) -> Check {
   let (status, stats) = match observed {
     None => ("missing", None)
@@ -68,5 +116,15 @@ fn check_output(
     reference: Some(expected.info()),
     actual: observed.map(t => t.info()),
     stats,
+    atol: if named {
+      Some(tolerance.atol)
+    } else {
+      None
+    },
+    rtol: if named {
+      Some(tolerance.rtol)
+    } else {
+      None
+    },
   }
 }
