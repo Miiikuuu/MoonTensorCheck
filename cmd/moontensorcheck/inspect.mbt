@@ -3,12 +3,16 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
+  #|       moontensorcheck inspect model MODEL.onnx [--json] [--save-input-metadata FILE]
   #|  Inspect the first iteration of each runner. --all includes every sample.
   #|  --histogram shows ten bins over finite values. --show-values previews
   #|  the first 16 elements by default. --num-items -1 prints every value.
 
 ///|
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
+  if args is ["model", .. tail] {
+    return inspect_model(tail)
+  }
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(inspect_usage)
     return 0

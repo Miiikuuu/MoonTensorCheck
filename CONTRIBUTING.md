@@ -13,6 +13,8 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Public API and error handling | `lib.mbt` | `moon test .` |
 | Name matching, shapes, tolerance rules and statistics | `comparator/` | `moon test comparator` |
 | Document decoding and special values | `json/` | `moon test json` |
+| Input contracts, packed storage and data loading | `common/`, `data/`, `storage.mbt` | `moon test .` |
+| Runner lifecycle and optional model execution | `backend/base/`, `backend/onnxrt/` | [Backend tests](docs/BACKENDS.md#english) |
 | Arguments, files, output and exit codes | `cmd/moontensorcheck/` | `moon test cmd/moontensorcheck` |
 | End-to-end behavior and reference comparisons | `tests/` | [Full checks](#full-checks) |
 | Performance and memory usage | `benchmarks/` | [Benchmark guide](benchmarks/README.md#english) |
@@ -20,6 +22,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 ### Code conventions
 
 - Keep filesystem and process operations in the CLI. Put format-specific decoding in the reader and shared input validation in `comparator/tensor.mbt`.
+- Keep runtime dependencies optional. Keep native handles behind the relevant backend and update [third-party provenance](vendor/onnxruntime) if SDK headers change.
 - Follow `moon fmt` and the repository’s [EditorConfig](.editorconfig). Use descriptive names and document public APIs, units, ordering and error conditions. Keep internal helpers private.
 - Cover public behavior in `*_test.mbt`. Use `*_wbtest.mbt` for private implementation details. Include a regression test for each bug fix.
 - Regenerate public interfaces with `moon info` and review the `.mbti` diff. Keep both README languages and their code blocks in sync.
@@ -63,6 +66,7 @@ Open a focused pull request describing the observed problem, the change, verific
 
 建议先运行 [三个示例](README.md#三个可复现的场景)，再查阅 [Polygraphy 移植映射](docs/PORTING.md)。报告问题时，请提供最小的模拟输入、执行命令、预期结果、实际输出及 `moon version --all`。公开提交前请移除私有模型输出和凭据。
 
+- 模型运行库按需加载，原生资源由对应后端负责释放。修改第三方头文件时更新[来源记录](vendor/onnxruntime)，并运行[后端测试](docs/BACKENDS.md#简体中文)。
 - 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，文件和进程操作放在 `cmd/moontensorcheck/`。
 - 使用 `moon fmt` 格式化，公开接口应说明参数含义、顺序及错误条件。使用 `moon info` 生成并检查 `.mbti`，同步更新中英文 README 和示例。
 - 优先在 `*_test.mbt` 中验证公共行为，需要访问私有实现时使用 `*_wbtest.mbt`。修复问题时补回归测试。修改数值规则时加入手算用例和适用的上游对照，说明有意保留的差异，并保留上游许可声明。

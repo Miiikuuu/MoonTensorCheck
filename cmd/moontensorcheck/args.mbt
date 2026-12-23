@@ -3,6 +3,8 @@
 ///|
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
+  #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
+  #|       moontensorcheck inspect model MODEL.onnx [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck data generate|metadata|check|adapt ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]

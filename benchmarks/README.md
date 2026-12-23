@@ -94,6 +94,18 @@ A single JSON file is decoded in full. Directory processing retains file paths a
 
 In four interleaved runs of 13 measured iterations per implementation on CPU 6, the medians were 7.901 ms for the first implementation, 5.667 ms after optimizing the generator and 6.504 ms for Polygraphy. The optimized sampler separates the two state update regions and draws two words together for doubles within one block. Input values and consumption order are unchanged. Peak RSS in the benchmark workers was 10.9 MiB and 54.2 MiB respectively for the optimized and upstream implementations.
 
+### ONNX Runtime CPU inference
+
+Follow [backend setup](../docs/BACKENDS.md#english), build in release mode and run `taskset -c 6 python benchmarks/runner.py --repeats 101` on a Linux host with core 6 available. The table shows the median of three process medians in microseconds. This run used ONNX Runtime 1.32.0 with one intra-op thread, Polygraphy 0.53.6, five warm-ups and an FP32 Relu, Add and row sum model. Each call includes validation, execution and materializing outputs. The script also reports the narrower session time and checks selected values and the sum. It excludes model loading and feed preparation.
+
+| Elements | MoonBit Runner | MoonBit PackedSession | Polygraphy OnnxrtRunner |
+| ---: | ---: | ---: | ---: |
+| 256 | 3.947 | 3.672 | 78.747 |
+| 65,536 | 67.758 | 27.500 | 109.612 |
+| 1,000,000 | 1,478.164 | 640.694 | 614.604 |
+
+The general runner converts between comparison doubles and FP32 each time. PackedSession starts with typed bytes and preserves the output dtype. For a million elements the pre-optimization byte writer path took 4,614 µs in a 51-repeat sample. Native float conversion removed two intermediate buffers. Large typed arrays remain faster in Polygraphy on this workload. Small, lightweight graphs primarily expose call overhead. These timings depend on the graph, provider, host and memory traffic.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -121,3 +133,10 @@ In four interleaved runs of 13 measured iterations per implementation on CPU 6, 
 [按轮读取](#iteration-directories)对两个运行器的输出计算平均 L2，每轮各 10 万个 float64 数值。在 Linux 上运行 `python benchmarks/streaming.py --count 64`，三次独立进程的峰值内存中位数为 233.7 MiB（整文件）和 8.1 MiB（分轮目录）。两种方式的完整报告一致。分轮读取仍需保存文件路径和各轮诊断。
 
 [输入生成](#synthetic-input-generation)用种子 1 生成 100 万个 float64 值。固定在 CPU 6，三种实现交替运行，每种取 4 组、每组 13 次。MoonTensorCheck 的中位耗时从 7.901 降至 5.667 毫秒，Polygraphy 为 6.504 毫秒。基准核对 17 个采样点，另用完整数组验证 12 种类型和多组种子。
+
+
+### ONNX Runtime 推理
+
+按[运行库说明](../docs/BACKENDS.md#简体中文)准备环境，在 Linux 上执行 `taskset -c 6 python benchmarks/runner.py --repeats 101`。上表按 3 次独立进程的中位数记录微秒耗时。CPU 单线程执行 Relu、Add 和行求和，先预热 5 次。计入输入校验、运行和输出生成，排除加载模型和准备输入的时间。
+
+普通接口每次在 Double 和 FP32 之间转换。PackedSession 接收已经准备好的原始字节，保留输出类型。100 万元素时两者分别为 1.48 和 0.64 毫秒，Polygraphy 为 0.61 毫秒。小模型更容易体现调用开销的差异。这组数据仅代表此模型和测试环境。

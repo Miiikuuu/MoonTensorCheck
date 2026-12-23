@@ -1,0 +1,41 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/base"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/common",
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub fn activate_all(ArrayView[Runner]) -> RunnerGroup raise @moon_tensor_check.InputError
+
+pub fn run(ArrayView[Runner], @moon_tensor_check.DataLoaderCache, warm_up? : Int32) -> @comparator.RunResults raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+type Runner
+pub fn Runner::activate(Self) -> Unit raise @moon_tensor_check.InputError
+pub fn Runner::deactivate(Self) -> Unit
+pub fn Runner::infer(Self, @comparator.Tensors) -> @comparator.IterationResult raise @moon_tensor_check.InputError
+pub fn Runner::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
+pub fn Runner::is_active(Self) -> Bool
+pub fn Runner::last_inference_time(Self) -> Double?
+pub fn Runner::name(Self) -> String
+pub fn Runner::new(String, () -> Session raise @moon_tensor_check.InputError) -> Self raise @moon_tensor_check.InputError
+pub fn[T] Runner::with_session(Self, (Self) -> T raise @moon_tensor_check.InputError) -> T raise @moon_tensor_check.InputError
+
+type RunnerGroup
+pub fn RunnerGroup::close(Self) -> Unit
+pub fn RunnerGroup::step(Self, @comparator.Tensors) -> @comparator.RunResults raise @moon_tensor_check.InputError
+
+pub(all) struct Session {
+  inputs : @common.TensorMetadata
+  infer : (@comparator.Tensors) -> @comparator.IterationResult raise @moon_tensor_check.InputError
+  close : () -> Unit
+}
+
+// Type aliases
+
+// Traits

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Add lazy runner activation, cleanup, timing, warm-up and streamed runner groups. Support native ONNX Runtime with CPU, CUDA or TensorRT execution providers.
+- Inspect model inputs and outputs, generate or replay feeds, save results, compare multiple models or providers and reuse saved accuracy reports. See the [model walkthrough](docs/BACKENDS.md).
+- Expose packed tensor storage and a packed session for direct buffer exchange. Add an [ONNX Runtime benchmark](benchmarks/runner.py), CPU parity checks and opt-in hardware tests.
+
 ## 0.2.0
 
 - Add numeric NPY and NPZ import, export and conversion. Support checked integer and boolean dtypes, endian conversion, Fortran arrays and compressed archives.

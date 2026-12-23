@@ -181,6 +181,9 @@ async fn run(args : ArrayView[String]) -> Unit {
   let n = @string.parse_int(args[0])
   let repeats = @string.parse_int(args[1])
   let mode = args[2]
+  if mode == "onnxrt" && args.length() == 4 && n > 0 && repeats > 0 {
+    return run_onnxrt(args[3], n, repeats)
+  }
   guard n > 0 && repeats > 0 && (args.length() == 3 || mode == "elemwise") else {
     fail("expected positive sizes and repeats, file benchmarks use elemwise")
   }

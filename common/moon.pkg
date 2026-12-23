@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/buffer",
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/datatype",
   "moonbitlang/core/json",

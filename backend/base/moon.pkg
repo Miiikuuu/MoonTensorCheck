@@ -1,0 +1,8 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/bench",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

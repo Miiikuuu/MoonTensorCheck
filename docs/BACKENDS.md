@@ -1,0 +1,131 @@
+# Model execution
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+### Set up ONNX Runtime
+
+The native executable dynamically loads ONNX Runtime C API 23 when a model session opens. To use an existing installation, set `MTC_ONNXRUNTIME_LIBRARY` to its absolute shared library path. The CLI and the [in-memory example](../examples/onnxrt/main.mbt) need no Python interpreter. The example evaluates `Relu([-1, 2, 3, -4])` and prints `[0, 2, 3, 0]` in a 2×2 tensor.
+
+The following Linux setup uses Python 3.14 for a pinned CPU runtime, a model generator and the Polygraphy oracle. Run it from the repository root. An explicit path also avoids picking up an older or conflicting system library.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r tests/backends/requirements.txt
+export "$(python tests/backends/find_runtime.py)"
+moon build --release --deny-warn
+moon run examples/onnxrt
+moon run examples/onnxrt -- --packed
+```
+
+### Create a baseline and replay it
+
+Generate two small ONNX files in a **new** directory. Both take `x` of shape `[batch, 2]` and return a rectified matrix `y` and the sum of each row. Inspection saves a contract usable by `data generate`. Run seven batches of three rows, with two unrecorded warm-ups. Replay exactly the saved inputs and compare the new outputs to the saved baseline. All seven comparisons should pass.
+
+```sh
+python examples/onnxrt/generate.py target/mtc-demo
+moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
+```
+
+### Reproduce a real change
+
+The changed graph adds 0.125 to every element after Relu. The first command below **exits 1** and reports `y` as the first failure. Rechecking the saved L2 scores with a limit of 1 passes without opening a model. The final command validates every saved result for nonfinite values.
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx target/mtc-demo/changed.onnx --threads 1 --name baseline --name changed --load-inputs target/mtc-demo/feeds.json --stream --save-outputs target/mtc-demo/runs --metric l2 --threshold 0.01 --save-accuracy-results target/mtc-demo/accuracy.json --json
+moon run cmd/moontensorcheck -- check accuracy target/mtc-demo/accuracy.json --threshold 1 --json
+moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-inf --json
+```
+
+Cached runs open one model at a time. `--stream` keeps the active sessions open, reads one file at a time and writes each iteration to a separate JSON file in an empty directory. A single multi-sample file still needs to fit in memory. Use `--fail-fast` with streamed directories to skip later files after a failure. Streaming excludes warm-up. A single unchecked runner emits one JSON document per line in streaming JSON mode.
+
+### Use an accelerator
+
+Use a GPU build of ONNX Runtime with its matching driver and provider libraries. Select one provider for all models, one per model, or several for a single model. `--device` sets the accelerator index. A missing or unloadable provider is an error. With `--no-cpu-fallback` a GPU session must handle the whole graph. The hardware test compares five iterations against CPU at zero tolerance in both execution modes and replays the results.
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cuda --no-cpu-fallback --name host --name gpu --iterations 5 --threads 1 --json
+PYTHONPATH=tests python tests/backends/accelerator.py cuda
+```
+
+Use `--provider tensorrt` for the TensorRT execution provider inside ONNX Runtime. Run `PYTHONPATH=tests python tests/backends/accelerator.py tensorrt` with a compatible installation. A serialized TensorRT engine requires a separate backend.
+
+### Library and limits
+
+- Import [backend/base](../backend/base/pkg.generated.mbti) for a custom `Runner`. Its activation callback returns input metadata, an inference function and a cleanup function. `with_session` owns only sessions it opens. `run` reuses a cache and `activate_all` creates a streaming group.
+- [backend/onnxrt](../backend/onnxrt/pkg.generated.mbti) accepts `File(path)` or `Memory(bytes)`. Use a file for external weights. `runner` returns ordinary tensors. `open_packed` accepts validated little-endian `PackedTensor` buffers and returns independently owned bytes. Call `close` when finished. Timing in seconds covers the runtime call, excluding conversions.
+- The runner accepts models with at least one input and one output, both dense numeric or boolean tensors. Strings, sequences, sparse values and complex numbers are unsupported. Raw storage can preserve all integer bits. Comparison values must fit the [exact numeric range](../README.md#input-format). Input names and types are strict. Use [data adapt](WORKFLOWS.md#generate-and-reuse-inputs) for explicit conversions.
+- See [test coverage](../tests/backends/test_onnxrt.py), [performance methodology](../benchmarks/README.md) and the [source map](PORTING.md). CPU verification uses the same environment as the setup above.
+
+```sh
+PYTHONPATH=tests python -m unittest discover -s tests/backends -v
+python benchmarks/runner.py --repeats 101
+```
+
+## 简体中文
+
+### 准备 ONNX Runtime
+
+原生程序在创建模型会话时动态加载 ONNX Runtime C API 23。已有安装时，可将 `MTC_ONNXRUNTIME_LIBRARY` 指向动态库的绝对路径。CLI 和[内存模型示例](../examples/onnxrt/main.mbt)都可以脱离 Python 运行。示例将 `[-1, 2, 3, -4]` 输入 Relu，得到 2×2 张量 `[0, 2, 3, 0]`。
+
+下面的 Linux 命令用 Python 3.14 安装指定版本的 CPU 运行库、模型生成器和 Polygraphy 对照工具。在仓库根目录执行。显式指定库路径也能避免系统中旧版库或重复注册算子的问题。
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r tests/backends/requirements.txt
+export "$(python tests/backends/find_runtime.py)"
+moon build --release --deny-warn
+moon run examples/onnxrt
+moon run examples/onnxrt -- --packed
+```
+
+### 生成并回放基准
+
+在**新目录**中生成两个小型 ONNX 模型。输入 `x` 形状为 `[batch, 2]`，输出分别是经过 Relu 的矩阵 `y` 和每行的和。检查命令保存的输入说明也可供 `data generate` 使用。先预热两次，再执行 7 轮，每轮 3 行。用保存的同一批输入重新运行，预期 7 轮都和基准相同。
+
+```sh
+python examples/onnxrt/generate.py target/mtc-demo
+moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
+```
+
+### 复现一次真实的模型变更
+
+第二个模型在 Relu 后给每个元素加 0.125。下列第一条命令**预期退出码为 1**，首个失败输出是 `y`。第二条命令只加载已保存的 L2 得分，放宽阈值后通过。最后一条检查所有已保存的输出中是否存在 NaN 或 Inf。
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx target/mtc-demo/changed.onnx --threads 1 --name baseline --name changed --load-inputs target/mtc-demo/feeds.json --stream --save-outputs target/mtc-demo/runs --metric l2 --threshold 0.01 --save-accuracy-results target/mtc-demo/accuracy.json --json
+moon run cmd/moontensorcheck -- check accuracy target/mtc-demo/accuracy.json --threshold 1 --json
+moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-inf --json
+```
+
+缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。若一个文件包含多轮数据，仍需为整个文件预留内存。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
+
+### 使用加速器
+
+使用带 GPU 支持的 ONNX Runtime，准备对应的驱动和执行库。可以给所有模型指定一个后端、按模型顺序逐个指定，或用多个后端运行同一个模型。`--device` 指定 GPU 编号。后端缺失或加载失败会报错。`--no-cpu-fallback` 要求 GPU 会话完整执行计算图。硬件测试在缓存和流式模式下各跑 5 轮，与 CPU 逐值对照并回放结果。
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cuda --no-cpu-fallback --name host --name gpu --iterations 5 --threads 1 --json
+PYTHONPATH=tests python tests/backends/accelerator.py cuda
+```
+
+`--provider tensorrt` 使用 ONNX Runtime 内置的 TensorRT 执行后端。安装匹配的依赖后运行 `PYTHONPATH=tests python tests/backends/accelerator.py tensorrt`。独立的 TensorRT 序列化引擎需要单独的后端。
+
+### 库接口和边界
+
+- 使用 [backend/base](../backend/base/pkg.generated.mbti) 自定义 `Runner`。激活函数提供输入说明、推理函数和释放函数。`with_session` 只关闭它自己打开的会话。`run` 复用缓存，`activate_all` 批量激活流式会话。
+- [backend/onnxrt](../backend/onnxrt/pkg.generated.mbti) 支持 `File(path)` 和 `Memory(bytes)`。带外部权重的模型使用文件路径。`runner` 返回普通张量，`open_packed` 直接接收经过校验的小端 `PackedTensor` 缓冲区，输出字节独立保存。使用结束后调用 `close`。耗时以秒表示，只统计运行库执行时间。
+- 模型需至少有一个输入和一个输出，仅支持稠密数值和布尔张量。暂不支持字符串、序列、稀疏值和复数。原始字节能保留全部整数位，进入数值比较时需符合[精确范围](../README.md#input-format)。名称和类型须严格匹配，可通过 [data adapt](WORKFLOWS.md#生成并复用输入) 显式转换。
+- 参阅[集成测试](../tests/backends/test_onnxrt.py)、[基准方法](../benchmarks/README.md)和[源码映射](PORTING.md)。以下 CPU 验证使用开头配置的环境。
+
+```sh
+PYTHONPATH=tests python -m unittest discover -s tests/backends -v
+python benchmarks/runner.py --repeats 101
+```

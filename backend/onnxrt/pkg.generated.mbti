@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/onnxrt"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/common",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn inspect(Model, settings? : Options) -> ModelInfo raise @moon_tensor_check.InputError
+
+pub fn open_packed(Model, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
+
+pub fn options(provider? : String, device? : Int32, threads? : Int32, optimization? : String, library? : String, allow_cpu_fallback? : Bool) -> Options raise @moon_tensor_check.InputError
+
+pub fn runner(Model, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+pub(all) enum Model {
+  File(String)
+  Memory(Bytes)
+}
+
+#derive(@json.ToJson)
+pub struct ModelInfo {
+  inputs : ReadOnlyArray[@common.TensorSpec]
+  outputs : ReadOnlyArray[@common.TensorSpec]
+}
+
+type Options
+
+type PackedSession
+pub fn PackedSession::close(Self) -> Unit
+pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
+pub fn PackedSession::info(Self) -> ModelInfo
+
+// Type aliases
+
+// Traits

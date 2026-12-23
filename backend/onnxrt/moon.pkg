@@ -1,0 +1,17 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "native-stub": [ "ort.c" ],
+)
+
+import {
+  "moonbitlang/core/test",
+} for "test"

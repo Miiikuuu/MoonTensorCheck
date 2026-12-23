@@ -86,19 +86,7 @@ async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
       fail_fast=mode.fail_fast,
     )
     let report = read_runs(mode.sources, stream)
-    if options.json {
-      println(@json.to_json(report).stringify())
-    } else {
-      for sample in report.checks {
-        let name = @json.to_json(sample.runner).stringify()
-        println(
-          "runner \{sample.runner_index} \{name} iteration=\{sample.iteration}",
-        )
-        show_validation_checks(sample.report)
-      }
-      show_result(report.first_failure)
-    }
-    return if report.passed { 0 } else { 1 }
+    return finish_validation(options, report)
   }
   let report = if mode.recheck {
     let saved = @mtc.parse_accuracy(@fs.read_text(options.reference)) catch {
@@ -120,19 +108,53 @@ async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
       check_average?=mode.check_average,
     )
   } else {
-    let comparisons = if mode.pairs.is_empty() {
-      None
-    } else {
-      Some(mode.pairs)
-    }
-    let stream = @mtc.accuracy_stream(
-      compare_func=(a, b) => options.compare_outputs(a, b),
-      comparisons?,
-      fail_fast=mode.fail_fast,
-      check_average?=mode.check_average,
-    )
+    let stream = new_accuracy_stream(options, mode)
     read_runs(mode.sources, stream)
   }
+  finish_accuracy(options, mode, report)
+}
+
+///|
+fn finish_validation(options : Options, report : @mtc.RunValidation) -> Int32 {
+  if options.json {
+    println(@json.to_json(report).stringify())
+  } else {
+    for sample in report.checks {
+      let name = @json.to_json(sample.runner).stringify()
+      println(
+        "runner \{sample.runner_index} \{name} iteration=\{sample.iteration}",
+      )
+      show_validation_checks(sample.report)
+    }
+    show_result(report.first_failure)
+  }
+  if report.passed {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn new_accuracy_stream(
+  options : Options,
+  mode : RunOptions,
+) -> @mtc.RunStream[@mtc.AccuracyResult] raise @mtc.InputError {
+  let comparisons = if mode.pairs.is_empty() { None } else { Some(mode.pairs) }
+  @mtc.accuracy_stream(
+    compare_func=(a, b) => options.compare_outputs(a, b),
+    comparisons?,
+    fail_fast=mode.fail_fast,
+    check_average?=mode.check_average,
+  )
+}
+
+///|
+async fn finish_accuracy(
+  options : Options,
+  mode : RunOptions,
+  report : @mtc.AccuracyResult,
+) -> Int32 {
   if mode.save_accuracy is Some(path) {
     @fs.write_text(
       path,

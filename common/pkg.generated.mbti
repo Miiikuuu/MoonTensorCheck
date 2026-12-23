@@ -3,6 +3,8 @@ package "Miiikuuu/moon_tensor_check/common"
 
 import {
   "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/datatype",
+  "moonbitlang/core/buffer",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -12,7 +14,13 @@ pub fn from_feed_dict(@comparator.Tensors) -> TensorMetadata
 
 pub fn metadata(ArrayView[TensorSpec]) -> TensorMetadata raise @comparator.InputError
 
+pub fn pack(@comparator.Tensor) -> Bytes raise @comparator.InputError
+
 pub fn spec(String, String, ArrayView[Dimension], min_shape? : ReadOnlyArray[Int32], max_shape? : ReadOnlyArray[Int32], docstring? : String) -> TensorSpec
+
+pub fn unpack(BytesView, name~ : String, dtype~ : @datatype.DataType, shape~ : ReadOnlyArray[Int32], column_major? : Bool, big_endian? : Bool) -> @comparator.Tensor raise @comparator.InputError
+
+pub fn write_payload(@buffer.Buffer, @comparator.Tensor) -> Unit raise @comparator.InputError
 
 // Errors
 

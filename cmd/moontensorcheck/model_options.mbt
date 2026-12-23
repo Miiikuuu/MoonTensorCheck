@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+let model_usage =
+  #|Usage: moontensorcheck inspect model MODEL.onnx [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
+  #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
+  #|  Repeat --provider for one model or supply one per model, in order.
+  #|  --no-cpu-fallback              Require GPU providers to handle all nodes
+  #|  --device N --threads N          GPU device and CPU intra-op thread count
+  #|  --optimization LEVEL           disabled, basic, extended or all
+  #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
+  #|  --load-outputs FILE_OR_DIR     Add saved results after the active runners
+  #|  --warm-up N                    Unrecorded calls using the first input
+  #|  --save-inputs FILE --save-outputs FILE   Create new JSON documents
+  #|  --polygraphy                    Write NumPy-backed inputs and outputs
+  #|  --stream                        Keep all models active and save to directories
+  #|Generation accepts the options of data generate. One runner returns outputs.
+  #|Multiple runners accept --runs comparison options. Use --validate to check values.
+
+///|
+priv struct BackendOptions {
+  providers : Array[String]
+  mut no_cpu_fallback : Bool
+  mut device : Int32?
+  mut threads : Int32?
+  mut optimization : String?
+}
+
+///|
+fn BackendOptions::new() -> BackendOptions {
+  {
+    providers: [],
+    no_cpu_fallback: false,
+    device: None,
+    threads: None,
+    optimization: None,
+  }
+}
+
+///|
+fn BackendOptions::consume(
+  self : BackendOptions,
+  args : ArrayView[String],
+  i : Int32,
+) -> Int32 raise @mtc.InputError {
+  match args[i] {
+    "--onnxrt" => return i + 1
+    "--provider" if i + 1 < args.length() => self.providers.push(args[i + 1])
+    "--no-cpu-fallback" => {
+      self.no_cpu_fallback = true
+      return i + 1
+    }
+    "--device" => self.device = Some(integer_option(args, i, self.device))
+    "--threads" => self.threads = Some(integer_option(args, i, self.threads))
+    "--optimization" if self.optimization is None && i + 1 < args.length() =>
+      self.optimization = Some(args[i + 1])
+    _ => return i
+  }
+  i + 2
+}
+
+///|
+fn BackendOptions::options(
+  self : BackendOptions,
+  index~ : Int32 = 0,
+) -> @onnxrt.Options raise @mtc.InputError {
+  let provider = match self.providers {
+    [] => "cpu"
+    [single] => single
+    values => values[index]
+  }
+  let device = if self.providers.length() > 1 &&
+    provider.to_lower() is ("cpu" | "cpuexecutionprovider") {
+    0
+  } else {
+    self.device.unwrap_or(0)
+  }
+  @onnxrt.options(
+    provider~,
+    allow_cpu_fallback=!self.no_cpu_fallback,
+    device~,
+    threads?=self.threads,
+    optimization?=self.optimization,
+  )
+}
+
+///|
+async fn inspect_model(args : ArrayView[String]) -> Int32 {
+  if args.is_empty() || args.contains("--help") || args.contains("-h") {
+    println(model_usage)
+    return 0
+  }
+  let backend = BackendOptions::new()
+  let mut path = None
+  let mut metadata = None
+  let mut json = false
+  for i = 0; i < args.length(); i = i + 1 {
+    let next = backend.consume(args, i)
+    if next != i {
+      continue next
+    }
+    match args[i] {
+      "--json" => json = true
+      "--save-input-metadata" if i + 1 < args.length() && metadata is None => {
+        metadata = Some(args[i + 1])
+        continue i + 2
+      }
+      x if x.has_prefix("-") || path is Some(_) =>
+        raise @mtc.InvalidInput(model_usage)
+      x => path = Some(x)
+    }
+  }
+  guard path is Some(file) else { raise @mtc.InvalidInput(model_usage) }
+  guard backend.providers.length() <= 1 else {
+    raise @mtc.InvalidInput("inspect accepts a single --provider")
+  }
+  let model = @onnxrt.inspect(File(file), settings=backend.options())
+  if metadata is Some(target) {
+    let inputs = @mtc.metadata(model.inputs[:])
+    @fs.write_text(
+      target,
+      @json.to_json(inputs).stringify(indent=2) + "\n",
+      create_mode=CreateNew,
+    )
+  }
+  if json {
+    println(@json.to_json(model).stringify())
+  } else {
+    for (label, ports) in [("input", model.inputs), ("output", model.outputs)] {
+      for item in ports {
+        let name = @json.to_json(item.name).stringify()
+        println(
+          "\{label} \{name} \{item.dtype}\{@json.to_json(item.shape).stringify()}",
+        )
+      }
+    }
+  }
+  0
+}
+
+///|
+priv struct InferenceOptions {
+  runners : Array[@base.Runner]
+  generation : Generation
+  load_inputs : Array[String]
+  load_outputs : Array[String]
+  save_inputs : String?
+  save_outputs : String?
+  polygraphy : Bool
+  streaming : Bool
+  warm_up : Int32
+  compare : Options
+  mode : RunOptions
+}
+
+///|
+fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
+  match arg {
+    "--json"
+    | "--validate"
+    | "--check-inf"
+    | "--no-check-nan"
+    | "--equal-inf"
+    | "--fail-fast"
+    | "--check-average"
+    | "--indices" => 0
+    "--metric"
+    | "--threshold"
+    | "--top-k"
+    | "--axis"
+    | "--index-tolerance"
+    | "--atol"
+    | "--rtol"
+    | "--check-error-stat"
+    | "--error-quantile"
+    | "--save-accuracy-results" => 1
+    "--pair"
+    | "--threshold-for"
+    | "--atol-for"
+    | "--rtol-for"
+    | "--check-error-stat-for"
+    | "--error-quantile-for"
+    | "--index-tolerance-for" => 2
+    _ => raise @mtc.InvalidInput("unknown or incomplete run option: \{arg}")
+  }
+}
+
+///|
+fn parse_inference(
+  args : ArrayView[String],
+) -> InferenceOptions raise @mtc.InputError {
+  let models = []
+  let names = []
+  let load_inputs = []
+  let load_outputs = []
+  let mut save_inputs = None
+  let mut save_outputs = None
+  let mut polygraphy = false
+  let mut streaming = false
+  let mut warm = None
+  let backend = BackendOptions::new()
+  let generation = Generation::new()
+  let comparison = ["--runs"]
+  for i = 0; i < args.length(); i = i + 1 {
+    let next = backend.consume(args, i)
+    if next != i {
+      continue next
+    }
+    let next = generation.consume(args, i)
+    if next != i {
+      continue next
+    }
+    match args[i] {
+      "--polygraphy" => polygraphy = true
+      "--stream" => streaming = true
+      "--warm-up" => {
+        warm = Some(integer_option(args, i, warm))
+        continue i + 2
+      }
+      "--name"
+      | "--load-inputs"
+      | "--load-outputs"
+      | "--save-inputs"
+      | "--save-outputs" if i + 1 < args.length() => {
+        let value = args[i + 1]
+        guard !value.has_prefix("-") && !value.is_blank() else {
+          raise @mtc.InvalidInput("invalid value for \{args[i]}")
+        }
+        match args[i] {
+          "--name" => names.push(value)
+          "--load-inputs" => load_inputs.push(value)
+          "--load-outputs" => load_outputs.push(value)
+          "--save-inputs" if save_inputs is None => save_inputs = Some(value)
+          "--save-outputs" if save_outputs is None => save_outputs = Some(value)
+          _ => raise @mtc.InvalidInput("duplicate \{args[i]}")
+        }
+        continue i + 2
+      }
+      arg if arg.has_prefix("-") => {
+        let count = comparison_arity(arg)
+        guard i + count < args.length() else {
+          raise @mtc.InvalidInput("missing arguments for \{arg}")
+        }
+        for j in 0..<=count {
+          comparison.push(args[i + j])
+        }
+        continue i + count + 1
+      }
+      path => models.push(path)
+    }
+  }
+  if backend.providers.length() > 1 && models.length() == 1 {
+    for _ in 1..<backend.providers.length() {
+      models.push(models[0])
+    }
+  }
+  guard backend.providers.length() <= 1 ||
+    backend.providers.length() == models.length() else {
+    raise @mtc.InvalidInput(
+      "provide one --provider for all models, one per model, or several for one model",
+    )
+  }
+  guard !models.is_empty() &&
+    (names.is_empty() || names.length() == models.length()) else {
+    raise @mtc.InvalidInput(
+      "provide one model path per runner and optionally one --name per path",
+    )
+  }
+  guard load_inputs.is_empty() || generation.is_empty() else {
+    raise @mtc.InvalidInput(
+      "--load-inputs cannot be combined with input generation",
+    )
+  }
+  let warm_up = warm.unwrap_or(0)
+  guard warm_up >= 0 && !(streaming && warm_up > 0) else {
+    raise @mtc.InvalidInput(
+      "warm-up must be non-negative and is unavailable while streaming",
+    )
+  }
+  guard !polygraphy || save_inputs is Some(_) || save_outputs is Some(_) else {
+    raise @mtc.InvalidInput(
+      "--polygraphy requires --save-inputs or --save-outputs",
+    )
+  }
+  let explicit = comparison.any(arg => arg != "--runs" && arg != "--json")
+  comparison.push(models[0])
+  guard parse_args(comparison) is Some(compare) && compare.runs is Some(mode) else {
+    raise @mtc.InvalidInput(model_usage)
+  }
+  guard !(models.length() == 1 &&
+    load_outputs.is_empty() &&
+    explicit &&
+    !mode.validate) else {
+    raise @mtc.InvalidInput(
+      "accuracy comparison requires two runners or --load-outputs",
+    )
+  }
+  let destinations = Map([])
+  for option in [save_inputs, save_outputs, mode.save_accuracy] {
+    if option is Some(path) {
+      guard !destinations.contains(path) else {
+        raise @mtc.InvalidInput("duplicate output destination: \{path}")
+      }
+      destinations[path] = true
+    }
+  }
+  let runners = models.mapi((i, path) => {
+    let name = if names.is_empty() { "onnxrt-\{i}" } else { names[i] }
+    @onnxrt.runner(File(path), name~, settings=backend.options(index=i))
+  })
+  {
+    runners,
+    generation,
+    load_inputs,
+    load_outputs,
+    save_inputs,
+    save_outputs,
+    polygraphy,
+    streaming,
+    warm_up,
+    compare,
+    mode,
+  }
+}

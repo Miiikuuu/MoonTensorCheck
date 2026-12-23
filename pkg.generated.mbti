@@ -17,6 +17,8 @@ pub fn as_runs(@data.Dataset, String) -> @comparator.RunResults raise InputError
 
 pub fn check_inputs(@common.TensorMetadata, @comparator.Tensors) -> Unit raise InputError
 
+pub fn check_packed_inputs(@common.TensorMetadata, ArrayView[PackedTensor]) -> Array[PackedTensor] raise InputError
+
 pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> @comparator.Tensors raise InputError
 
 pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
@@ -91,6 +93,10 @@ pub fn saved_accuracy(@comparator.AccuracyResult) -> @comparator.SavedAccuracy r
 
 pub fn spec(String, String, ArrayView[@common.Dimension], min_shape? : ReadOnlyArray[Int32], max_shape? : ReadOnlyArray[Int32], docstring? : String) -> @common.TensorSpec
 
+pub fn tensor_bytes(@comparator.Tensor) -> Bytes raise InputError
+
+pub fn tensor_from_bytes(BytesView, name~ : String, shape~ : ReadOnlyArray[Int32], dtype~ : @datatype.DataType, big_endian? : Bool, column_major? : Bool) -> @comparator.Tensor raise InputError
+
 pub fn top_k(@comparator.Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32], axis_by_name? : Map[String, Int32]) -> @comparator.Tensors raise InputError
 
 pub fn validate(@comparator.Tensors, check_nan? : Bool, check_inf? : Bool) -> @comparator.ValidationReport
@@ -115,6 +121,16 @@ pub fn DataLoaderCache::adapt(Self, @common.TensorMetadata, mapping? : Map[Strin
 pub fn DataLoaderCache::inputs(Self) -> @data.Dataset
 pub fn DataLoaderCache::length(Self) -> Int32
 pub fn DataLoaderCache::sample(Self, Int32, metadata? : @common.TensorMetadata) -> @comparator.Tensors raise InputError
+
+pub struct PackedTensor {
+  name : String
+  dtype : @datatype.DataType
+  shape : ReadOnlyArray[Int32]
+  data : Bytes
+}
+pub fn PackedTensor::from_tensor(@comparator.Tensor) -> Self raise InputError
+pub fn PackedTensor::new(Bytes, name~ : String, dtype~ : @datatype.DataType, shape~ : ReadOnlyArray[Int32]) -> Self raise InputError
+pub fn PackedTensor::unpack(Self) -> @comparator.Tensor raise InputError
 
 type RunStream[T]
 pub fn[T] RunStream::finish(Self[T]) -> T raise InputError

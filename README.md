@@ -9,7 +9,9 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-The v0.2 interchange baseline reads JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
+Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
+
+Run ONNX models with the optional [native ONNX Runtime backend](docs/BACKENDS.md#english). Inspect symbolic shapes, replay identical inputs on CPU and GPU and compare the outputs with saved runs.
 
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
@@ -220,7 +222,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.2.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.3.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -320,7 +322,7 @@ With the test dependencies installed, run the same data through both libraries. 
 
 ### Attribution and license
 
-MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](comparator/compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. See also the [project overview in Chinese](项目简介.md).
+MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](comparator/compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. The two [ONNX Runtime headers](vendor/onnxruntime) retain their [MIT license](vendor/onnxruntime/LICENSE). See also the [project overview in Chinese](项目简介.md).
 
 ---
 
@@ -328,7 +330,9 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-v0.2 数据交换版本支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
+支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
+
+通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。
 
 [使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 
@@ -539,7 +543,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.2.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.3.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
@@ -639,6 +643,6 @@ git diff --exit-code -- examples
 
 ### 来源与许可
 
-MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](comparator/compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。另见[项目简介](项目简介.md)。
+MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](comparator/compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。随附的两个 [ONNX Runtime 头文件](vendor/onnxruntime)保留其 [MIT 许可证](vendor/onnxruntime/LICENSE)。另见[项目简介](项目简介.md)。
 
 [Back to English](#english) · [返回中文开头](#简体中文)

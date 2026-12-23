@@ -1,6 +1,6 @@
 # Polygraphy porting guide
 
-MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
+MoonTensorCheck runs models and compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries
 
@@ -11,6 +11,7 @@ cmd/moontensorcheck → root library → comparator → datatype
                             └→ numpy → comparator
 ```
 
+- The CLI also calls [backend/onnxrt](../backend/onnxrt) → [backend/base](../backend/base) → root. The root has no dependency on a runtime. Native handles follow [MoonBit FFI ownership](https://docs.moonbitlang.com/en/latest/language/ffi.html). The C adapter pins borrowed inputs until the runtime finishes, copies output values into owned arrays and releases resources on both normal and error paths.
 - The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `compare_metric`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
 - The [JSON reader](../json/serde.mbt) decodes documents and special float strings. Both the reader and in-memory callers use [the same validator](../comparator/tensor.mbt) to build an ordered set of tensors.
 - The [comparator](../comparator) operates on immutable shapes and samples. It has no dependency on the JSON reader, filesystem or CLI. The report types derive `ToJson` for consumers.
@@ -23,6 +24,8 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [`BaseRunner`][base-runner] and [`Comparator.run`][orchestrator] | [`backend/base`](../backend/base) | Lazy activation, strict input metadata, warm-up, timings, ordered cached runs and streamed groups |
+| [`SessionFromOnnx`][ort-loader] and [`OnnxrtRunner`][ort-runner] | [`backend/onnxrt`](../backend/onnxrt), [`run`](../cmd/moontensorcheck/infer.mbt) | Native C API, file or memory models, execution providers, packed data and numeric results. [Behavior and limits](BACKENDS.md#english) |
 | [`comparator/struct.py`][struct] | [`tensor.mbt`](../comparator/tensor.mbt), [`struct.mbt`](../comparator/struct.mbt) | One named set per iteration. The report records status, metadata, statistics and samples. |
 | [`RunResults` and `AccuracyResult`][struct] | [`runs.mbt`](../comparator/runs.mbt), [`accuracy.mbt`](../comparator/accuracy.mbt), [`average.mbt`](../comparator/average.mbt) | Runner pairs, ordered iterations, per-sample results and averaged scores. |
 | [`Comparator.compare_accuracy`][orchestrator] and [`run_comparison`][run] | [`comparator.mbt`](../comparator/comparator.mbt) | Match names, check dimensions, dispatch comparisons and preserve reference order. |
@@ -212,3 +215,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [topk]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/postprocess.py#L36-L74
 [indices]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1162-L1271
 [merge]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/data/subtool/merge.py#L61
+[base-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/base/runner.py
+[ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
+[ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py

@@ -65,3 +65,30 @@ jobs:
         run: |
           python benchmarks/run.py --sizes 4096 --repeats 2 --formats json npy npz compressed polygraphy
           python benchmarks/streaming.py --size 4096 --count 3 --repeats 1
+
+  onnxruntime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            tests/requirements.txt
+            tests/backends/requirements.txt
+      - name: Install model test dependencies
+        run: |
+          python -m pip install -r tests/backends/requirements.txt
+          python tests/backends/find_runtime.py >> "$GITHUB_ENV"
+      - name: Compare native ONNX Runtime with Polygraphy
+        env:
+          PYTHONPATH: tests
+        run: |
+          moon build --release --deny-warn
+          python -m unittest discover -s tests/backends -v
+          python benchmarks/runner.py --sizes 4096 --repeats 2

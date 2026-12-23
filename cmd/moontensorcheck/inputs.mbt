@@ -60,6 +60,114 @@ fn parse_values(value : String) -> ReadOnlyArray[Double] raise @mtc.InputError {
 }
 
 ///|
+priv struct Generation {
+  mut iterations : Int32?
+  mut seed : UInt32?
+  mut val_range : (Double, Double)?
+  dimensions : Map[String, Int32]
+  shapes : Map[String, ReadOnlyArray[Int32]]
+  ranges : Map[String, (Double, Double)]
+  constants : Map[String, ReadOnlyArray[Double]]
+}
+
+///|
+fn Generation::new() -> Generation {
+  {
+    iterations: None,
+    seed: None,
+    val_range: None,
+    dimensions: Map([]),
+    shapes: Map([]),
+    ranges: Map([]),
+    constants: Map([]),
+  }
+}
+
+///|
+fn Generation::is_empty(self : Generation) -> Bool {
+  self.iterations is None &&
+  self.seed is None &&
+  self.val_range is None &&
+  self.dimensions.is_empty() &&
+  self.shapes.is_empty() &&
+  self.ranges.is_empty() &&
+  self.constants.is_empty()
+}
+
+///|
+fn Generation::consume(
+  self : Generation,
+  args : ArrayView[String],
+  i : Int32,
+) -> Int32 raise @mtc.InputError {
+  match args[i] {
+    "--iterations" => {
+      self.iterations = Some(integer_option(args, i, self.iterations))
+      return i + 2
+    }
+    "--seed" if self.seed is None && i + 1 < args.length() => {
+      let n = @string.parse_uint(args[i + 1]) catch {
+        _ =>
+          raise @mtc.InvalidInput("seed must be a nonnegative 32-bit integer")
+      }
+      self.seed = Some(n)
+      return i + 2
+    }
+    "--range" if self.val_range is None && i + 2 < args.length() => {
+      self.val_range = Some(
+        (finite_value(args[i + 1]), finite_value(args[i + 2])),
+      )
+      return i + 3
+    }
+    "--range-for" if i + 3 < args.length() => {
+      let name = args[i + 1]
+      guard !self.ranges.contains(name) else {
+        raise @mtc.InvalidInput("duplicate range for \{name}")
+      }
+      self.ranges[name] = (finite_value(args[i + 2]), finite_value(args[i + 3]))
+      return i + 4
+    }
+    "--dim" | "--shape" | "--values" if i + 2 < args.length() => {
+      let name = args[i + 1]
+      let value = args[i + 2]
+      match args[i] {
+        "--dim" =>
+          self.dimensions[name] = integer_option(
+            args,
+            i,
+            self.dimensions.get(name),
+            offset=2,
+          )
+        "--shape" if !self.shapes.contains(name) =>
+          self.shapes[name] = parse_dims(value)
+        "--values" if !self.constants.contains(name) =>
+          self.constants[name] = parse_values(value)
+        _ => raise @mtc.InvalidInput("duplicate option \{args[i]} for \{name}")
+      }
+      return i + 3
+    }
+    _ => i
+  }
+}
+
+///|
+fn Generation::loader(
+  self : Generation,
+  metadata : @mtc.TensorMetadata,
+) -> @mtc.DataLoader raise @mtc.InputError {
+  @mtc.data_loader(
+    metadata,
+    seed?=self.seed,
+    iterations?=self.iterations,
+    val_range?=self.val_range,
+    ranges=self.ranges,
+    dimensions=self.dimensions,
+    shapes=self.shapes,
+    constants=self.constants,
+  )
+}
+
+///|
 async fn generate_inputs(args : ArrayView[String]) -> Int32 {
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(generate_usage)
@@ -67,63 +175,17 @@ async fn generate_inputs(args : ArrayView[String]) -> Int32 {
   }
   let mut path = None
   let mut destination = None
-  let mut iterations = None
-  let mut seed = None
-  let mut val_range = None
   let mut polygraphy = false
   let mut stream = false
-  let dimensions = Map([])
-  let shapes = Map([])
-  let ranges = Map([])
-  let constants = Map([])
+  let generation = Generation::new()
   for i = 0; i < args.length(); i = i + 1 {
+    let next = generation.consume(args, i)
+    if next != i {
+      continue next
+    }
     match args[i] {
       "--polygraphy" => polygraphy = true
       "--stream" => stream = true
-      "--iterations" => {
-        iterations = Some(integer_option(args, i, iterations))
-        continue i + 2
-      }
-      "--seed" if seed is None && i + 1 < args.length() => {
-        let n = @string.parse_uint(args[i + 1]) catch {
-          _ =>
-            raise @mtc.InvalidInput("seed must be a nonnegative 32-bit integer")
-        }
-        seed = Some(n)
-        continue i + 2
-      }
-      "--range" if val_range is None && i + 2 < args.length() => {
-        val_range = Some((finite_value(args[i + 1]), finite_value(args[i + 2])))
-        continue i + 3
-      }
-      "--range-for" if i + 3 < args.length() => {
-        let name = args[i + 1]
-        guard !ranges.contains(name) else {
-          raise @mtc.InvalidInput("duplicate range for \{name}")
-        }
-        ranges[name] = (finite_value(args[i + 2]), finite_value(args[i + 3]))
-        continue i + 4
-      }
-      "--dim" | "--shape" | "--values" if i + 2 < args.length() => {
-        let name = args[i + 1]
-        let value = args[i + 2]
-        match args[i] {
-          "--dim" =>
-            dimensions[name] = integer_option(
-              args,
-              i,
-              dimensions.get(name),
-              offset=2,
-            )
-          "--shape" if !shapes.contains(name) =>
-            shapes[name] = parse_dims(value)
-          "--values" if !constants.contains(name) =>
-            constants[name] = parse_values(value)
-          _ =>
-            raise @mtc.InvalidInput("duplicate option \{args[i]} for \{name}")
-        }
-        continue i + 3
-      }
       "-o" | "--output" if destination is None && i + 1 < args.length() => {
         destination = Some(args[i + 1])
         continue i + 2
@@ -136,16 +198,7 @@ async fn generate_inputs(args : ArrayView[String]) -> Int32 {
   guard path is Some(file) && destination is Some(output) else {
     raise @mtc.InvalidInput(generate_usage)
   }
-  let loader = @mtc.data_loader(
-    read_metadata(file),
-    seed?,
-    iterations?,
-    val_range?,
-    ranges~,
-    dimensions~,
-    shapes~,
-    constants~,
-  )
+  let loader = generation.loader(read_metadata(file))
   if stream {
     prepare_directory(output)
     for i in 0..<loader.length() {

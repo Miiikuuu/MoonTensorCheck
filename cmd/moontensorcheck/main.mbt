@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["run", .. tail] {
+    return run_models(tail)
+  }
   if args is ["inspect", .. tail] {
     return inspect_command(tail)
   }

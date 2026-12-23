@@ -1,0 +1,341 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Use real CPU sessions and Polygraphy's runner as independent oracles."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import onnxruntime as ort
+from onnx import TensorProto, checker, helper, save_model
+from polygraphy.backend.onnxrt import OnnxrtRunner
+from polygraphy.common import TensorMetadata
+from polygraphy.comparator import Comparator, DataLoader
+from polygraphy.json import load_json, save_json
+from polygraphy.logger import G_LOGGER
+
+from cli_support import EXAMPLES, invoke
+
+
+def session(model):
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    return ort.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
+
+
+def identities(path, specs):
+    port = helper.make_tensor_value_info
+    graph = helper.make_graph(
+        [helper.make_node("Identity", [name], [name + "_out"]) for name, _, _ in specs],
+        "identities",
+        [port(name, kind, shape) for name, kind, shape in specs],
+        [port(name + "_out", kind, shape) for name, kind, shape in specs],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+    checker.check_model(model)
+    save_model(model, path)
+
+
+def compare_rows(test, actual, expected):
+    for row, reference in zip(actual, expected, strict=True):
+        test.assertEqual(list(row.keys()), list(reference.keys()))
+        for name in row.keys():
+            np.testing.assert_array_equal(row[name], reference[name], strict=True)
+
+
+class OnnxRuntime(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        models = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(models.cleanup)
+        out = Path(models.name) / "tiny models"
+        subprocess.run([sys.executable, EXAMPLES / "onnxrt/generate.py", out], check=True)
+        cls.model = out / "baseline.onnx"
+        cls.changed = out / "changed.onnx"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.enterContext(G_LOGGER.verbosity(G_LOGGER.CRITICAL))
+        self.work = Path(temp.name)
+        self.inputs = self.work / "inputs.json"
+        self.outputs = self.work / "outputs.json"
+
+    def call(self, *args, status=0):
+        result = invoke(*args, "--threads", "1")
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        if status == 2:
+            self.assertIn("error:", result.stderr)
+            return result.stderr
+        self.assertEqual(result.stderr, "")
+        return result.stdout
+
+    def test_metadata_preserves_symbolic_order_and_generation_contract(self):
+        path = self.work / "meta.json"
+        info = json.loads(
+            self.call("inspect", "model", self.model, "--json", "--save-input-metadata", path)
+        )
+        self.assertEqual(json.loads(path.read_text()), {"inputs": info["inputs"]})
+        sess = session(self.model)
+        for label, ports in [("inputs", sess.get_inputs()), ("outputs", sess.get_outputs())]:
+            self.assertEqual(
+                info[label],
+                [dict(name=port.name, dtype="float32", shape=port.shape) for port in ports],
+            )
+        res = invoke("data", "generate", path, "--dim", "batch", "5", "--output", self.inputs)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(self.call("run", self.model, "--load-inputs", self.inputs, "--json"))
+        self.assertEqual(
+            data["runners"][0]["iterations"][0]["outputs"]["tensors"][0]["shape"], [5, 2]
+        )
+
+    def test_generated_data_and_every_output_match_polygraphy(self):
+        upstream_path = self.work / "oracle.json"
+        runner = OnnxrtRunner(session(self.model), name="cpu")
+        metadata = TensorMetadata().add("x", np.float32, (3, 2))
+        data = DataLoader(seed=42, iterations=7, input_metadata=metadata, val_range=(-3, 2))
+        ref = Comparator.run([runner], data, warm_up=2, save_inputs_path=str(upstream_path))
+        for streaming in [False, True]:
+            with self.subTest(streaming=streaming):
+                inputs = self.work / f"inputs-{streaming}.json"
+                outputs = self.work / f"outputs-{streaming}.json"
+                self.call(
+                    "run",
+                    self.model,
+                    "--onnxrt",
+                    "--name",
+                    "cpu",
+                    "--iterations",
+                    "7",
+                    "--seed",
+                    "42",
+                    "--range",
+                    "-3",
+                    "2",
+                    "--dim",
+                    "batch",
+                    "3",
+                    "--save-inputs",
+                    inputs,
+                    "--save-outputs",
+                    outputs,
+                    "--polygraphy",
+                    *(["--stream"] if streaming else ["--warm-up", "2"]),
+                )
+                if streaming:
+                    actual_inputs = [load_json(str(f)) for f in sorted(inputs.iterdir())]
+                    actual_outputs = [
+                        load_json(str(f))["cpu"][0] for f in sorted(outputs.iterdir())
+                    ]
+                else:
+                    actual_inputs = load_json(str(inputs))
+                    actual_outputs = load_json(str(outputs))["cpu"]
+                compare_rows(self, actual_inputs, load_json(str(upstream_path)))
+                compare_rows(self, actual_outputs, ref["cpu"])
+                self.assertTrue(all(r.runtime >= 0 for r in actual_outputs))
+                self.assertTrue(
+                    json.loads(
+                        self.call(
+                            "run",
+                            self.model,
+                            "--name",
+                            "new",
+                            "--load-inputs",
+                            inputs,
+                            "--load-outputs",
+                            outputs,
+                            "--json",
+                            *(["--stream"] if not streaming else []),
+                        )
+                    )["passed"]
+                )
+
+    def test_compare_and_recheck_an_actual_regression(self):
+        report = self.work / "accuracy.json"
+        args = [
+            "run",
+            self.model,
+            self.changed,
+            "--name",
+            "baseline",
+            "--name",
+            "changed",
+            "--iterations",
+            "3",
+            "--metric",
+            "l2",
+            "--threshold",
+            "0.01",
+            "--json",
+        ]
+        online = json.loads(
+            self.call(
+                *args,
+                "--save-outputs",
+                self.outputs,
+                "--save-accuracy-results",
+                report,
+                status=1,
+            )
+        )
+        self.assertEqual(online["first_failure"], "y")
+        self.assertEqual(online["pairs"][0]["mismatched"], 3)
+        self.assertEqual(json.loads(self.call(*args, "--stream", status=1)), online)
+        offline = invoke(
+            "--runs", self.outputs, "--metric", "l2", "--threshold", "0.01", "--json"
+        )
+        self.assertEqual(offline.returncode, 1, offline.stderr)
+        self.assertEqual(json.loads(offline.stdout), online)
+        self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
+
+    def test_reordered_inputs_scalar_empty_and_numeric_types(self):
+        model = self.work / "标量.onnx"
+        types = [
+            "uint8",
+            "int8",
+            "int16",
+            "uint16",
+            "int32",
+            "uint32",
+            "int64",
+            "uint64",
+            "float16",
+            "float32",
+            "float64",
+            "bool",
+        ]
+        data = {t: np.array([0, 1, 1], dtype=t) for t in types}
+        data["标量"] = np.array(-99.75, dtype=np.float32)
+        data["empty"] = np.empty((0, 8), dtype=np.float64)
+        specs = [
+            (key, helper.np_dtype_to_tensor_dtype(a.dtype), a.shape) for key, a in data.items()
+        ]
+        identities(model, specs)
+        save_json([dict(reversed(data.items()))], str(self.inputs))
+        self.call(
+            "run",
+            model,
+            "--load-inputs",
+            self.inputs,
+            "--save-outputs",
+            self.outputs,
+            "--polygraphy",
+        )
+        row = load_json(str(self.outputs))["onnxrt-0"][0]
+        compare_rows(self, [row], [{k + "_out": v for k, v in data.items()}])
+
+    def test_validation_checks_runtime_values(self):
+        save_json([{"x": np.array([[np.nan, np.inf]], dtype=np.float32)}], str(self.inputs))
+        args = ["run", self.model, "--load-inputs", self.inputs, "--validate", "--json"]
+        report = json.loads(self.call(*args, "--check-inf", status=1))
+        check = report["checks"][0]["report"]["checks"][0]
+        self.assertEqual((check["inf_count"], check["nan_count"]), (1, 1))
+        self.assertTrue(json.loads(self.call(*args, "--no-check-nan"))["passed"])
+
+    def test_fail_fast_never_opens_a_late_broken_sample(self):
+        feeds = self.work / "feeds"
+        feeds.mkdir()
+        save_json({"x": np.array([[1, 2]], dtype=np.float32)}, str(feeds / "1.json"))
+        (feeds / "2.json").write_text("broken")
+        args = ["run", self.model, self.changed, "--stream", "--load-inputs", feeds, "--json"]
+        online = json.loads(
+            self.call(*args, "--fail-fast", "--save-outputs", self.outputs, status=1)
+        )
+        self.assertTrue(online["stopped_early"])
+        self.assertEqual(len(list(self.outputs.iterdir())), 1)
+        self.call(*args, status=2)
+
+    def test_incompatible_runs_and_invalid_requests(self):
+        self.call("run", self.model, "--iterations", "2", "--save-outputs", self.outputs)
+        for opts in [
+            ("--stream", "--warm-up", "2"),
+            ("--load-inputs", self.inputs, "--seed", "3"),
+            ("--load-outputs", self.outputs),
+            ("--load-outputs", self.outputs, "--stream"),
+            ("--device", "1"),
+            ("--optimization", "bad"),
+            ("--threads", "-1"),
+            ("--provider", "missing"),
+            ("--atol", "0.5"),
+            ("--shape", "x", "4,3"),
+            ("--name", "one", "--name", "two"),
+            ("--save-inputs", self.inputs, "--save-outputs", self.inputs),
+        ]:
+            with self.subTest(options=opts):
+                self.call("run", self.model, *opts, status=2)
+        save_json([{"x": np.zeros((2, 2), dtype=np.float64)}], str(self.inputs))
+        self.assertIn(
+            "expected float32, got float64",
+            self.call("run", self.model, "--load-inputs", self.inputs, status=2),
+        )
+
+    def test_no_overwrite_and_no_silent_provider_or_library_fallback(self):
+        self.outputs.write_text("keep")
+        self.call("run", self.model, "--save-outputs", self.outputs, status=2)
+        self.assertEqual(self.outputs.read_text(), "keep")
+        self.call("run", self.model, "--save-outputs", self.work, "--stream", status=2)
+        self.call("run", self.outputs, status=2)
+        text_model = self.work / "string.onnx"
+        identities(text_model, [("input", TensorProto.STRING, [3])])
+        self.assertIn("unsupported", self.call("run", text_model, status=2))
+        if "CUDAExecutionProvider" not in ort.get_available_providers():
+            self.assertIn(
+                "CUDAExecutionProvider",
+                self.call("run", self.model, "--provider", "cuda", status=2),
+            )
+        with patch.dict(os.environ, MTC_ONNXRUNTIME_LIBRARY=str(self.work / "missing")):
+            self.call("run", self.model, status=2)
+            self.assertEqual(
+                invoke("inspect", "data", EXAMPLES / "regression/pass.json").returncode, 0
+            )
+
+    def test_repeat_one_model_across_providers(self):
+        result = json.loads(
+            self.call(
+                "run",
+                self.model,
+                "--provider",
+                "cpu",
+                "--provider",
+                "CPUExecutionProvider",
+                "--name",
+                "ref",
+                "--name",
+                "test",
+                "--json",
+            )
+        )
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["pairs"][0]["reference"], "ref")
+        self.call(
+            "run",
+            self.model,
+            self.model,
+            "--provider",
+            "cpu",
+            "--provider",
+            "cpu",
+            "--provider",
+            "cpu",
+            status=2,
+        )
+        self.call(
+            "inspect", "model", self.model, "--provider", "cpu", "--provider", "cpu", status=2
+        )
+
+    def test_memory_example_preserves_the_first_output_across_calls(self):
+        from cli_support import ROOT
+
+        example = ROOT / "_build/native/release/build/examples/onnxrt/onnxrt.exe"
+        for args in [[], ["--packed"]]:
+            value = json.loads(subprocess.check_output([example, *args], text=True))
+            self.assertEqual(
+                value["tensors"],
+                [{"name": "y", "shape": [2, 2], "dtype": "float32", "data": [0, 2, 3, 0]}],
+            )

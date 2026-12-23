@@ -10,7 +10,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | --- | --- | --- |
 | v0.1, comparison | Ordered named tensors, JSON, strict shape checks, validation, five error modes, four scalar metrics, Top-K, index comparisons, aligned iterations and average verdicts | [Examples](../examples), [CLI and Polygraphy tests](../tests), [timing and memory](../benchmarks/README.md) |
 | v0.2, interchange | [Numeric NPY and NPZ](PORTING.md#numpy-arrays) plus [Polygraphy JSON and data commands](PORTING.md#data-commands) implemented. Streamed iteration directories and [saved accuracy checks](WORKFLOWS.md#change-thresholds-without-loading-tensors) implemented. [Input metadata and replay](WORKFLOWS.md#generate-and-reuse-inputs) implemented | Round trips with NumPy and Polygraphy, malformed files, cross-target tests and large inputs |
-| Runners | Planned backend loader and runner lifecycle, ONNX Runtime and optional model backends | Execute the same small models and compare each output and iteration with the upstream runner |
+| v0.3, runners | [Lazy sessions, buffered and streamed runs, ONNX Runtime](BACKENDS.md#english), symbolic inspection, packed tensors, CPU and GPU provider selection | [CPU oracle checks](../tests/backends/test_onnxrt.py), [opt-in hardware tests](../tests/backends/accelerator.py) and [runner timing](../benchmarks/runner.py) |
 | Model tools | Planned model inspection, validation, conversion, extraction, insertion, simplification, reduction, debugging and weight utilities | Check transformed graphs, compare outputs where semantics should be preserved and reproduce known failures |
 | Accelerator tools | Planned CUDA, TensorRT and TensorRT RTX integration, profiles, calibration, tactic inspection, precision debugging, plugins and multi-device workflows | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
@@ -24,7 +24,7 @@ The scope also includes PyTorch, TensorFlow, reference plugin execution and perc
 | --- | --- |
 | v0.1 比较 | JSON、严格名称与形状检查、五种误差模式、四项指标、Top-K、索引比较和多轮汇总。用手算样例、Polygraphy 对照和性能基准验证。 |
 | v0.2 数据交换 | 已支持 NPY、NPZ、类型校验、Polygraphy 保存结果、检查、拼接、合并、按轮读写和[保存报告后重新设阈值](WORKFLOWS.md#不读原始张量重新设阈值)。支持张量元数据、可复现的输入生成和缓存复用。验证跨工具往返、错误输入和大文件。 |
-| 推理运行器 | 计划实现模型加载与执行接口、ONNX Runtime 及可选模型后端。用同一个小模型逐轮比较输出。 |
+| v0.3 推理运行器 | [按需加载、缓存和流式推理、ONNX Runtime](BACKENDS.md#简体中文)、动态形状、原始字节和 CPU/GPU 选择。对照 Polygraphy 逐轮比较，并单独验证硬件。 |
 | 模型工具 | 计划覆盖模型检查、转换、提取、插入、简化、故障定位和权重工具。对保留语义的变换同时验证图结构和执行结果。 |
 | 加速器 | 计划覆盖 CUDA、TensorRT、TensorRT RTX、优化配置、校准、策略与精度排查、插件和多设备流程。依赖设备的项目单独记录实测与未测范围。 |
 
