@@ -17,6 +17,7 @@ pub(all) enum Source {
 pub struct BuildResult {
   engine : Bytes
   timing_cache : Bytes?
+  calibration_cache : Bytes?
   tactics : @tactics.Replay?
   metadata : Json
 }
@@ -55,6 +56,11 @@ fn acquire(
     @utf8.encode(opts.library + "\u0000"),
     @utf8.encode(request.stringify() + "\u0000"),
     data,
+    if build is Some(spec) && spec.calibration is Some(calibrator) {
+      calibrator.buffers
+    } else {
+      []
+    },
   )
   errdefer handle.close()
   handle.check()
@@ -120,7 +126,23 @@ pub fn build(
   } else {
     None
   }
-  { engine: handle.bytes(1), timing_cache, metadata, tactics, }
+  let calibration_cache = if spec.calibration is Some(_) {
+    let bytes = handle.bytes(6)
+    if bytes.is_empty() {
+      None
+    } else {
+      Some(bytes)
+    }
+  } else {
+    None
+  }
+  {
+    engine: handle.bytes(1),
+    timing_cache,
+    calibration_cache,
+    metadata,
+    tactics,
+  }
 }
 
 ///|

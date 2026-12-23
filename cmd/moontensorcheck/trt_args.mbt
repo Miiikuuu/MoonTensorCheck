@@ -14,6 +14,10 @@ let trt_usage =
   #|  Repeat shape groups in order for multiple profiles.
   #|  --input-shapes NAME:[D,...]...     Concrete sample or fixed profile
   #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
+  #|  --calibration-cache PATH           Read or create TensorRT INT8 scales
+  #|  --calibration-data PATH            Input file or directory of batches
+  #|  --calibration-base-class NAME      Default IInt8EntropyCalibrator2
+  #|  --quantile Q --regression-cutoff R Legacy calibration parameters
   #|  --precision-constraints prefer|obey --layer-precisions LAYER:DTYPE...
   #|  --builder-optimization-level 0..5 --avg-timing-iters N
   #|  --memory-pool-limit workspace:SIZE   Bytes or K, M, G suffix
@@ -95,6 +99,11 @@ fn TrtArgs::consume(
       i + 1
     }
     "--optimization-profile"
+    | "--calibration-cache"
+    | "--calibration-data"
+    | "--calibration-base-class"
+    | "--quantile"
+    | "--regression-cutoff"
     | "--load-timing-cache"
     | "--save-timing-cache"
     | "--save-tactics"
@@ -255,6 +264,7 @@ fn TrtArgs::builder(
   replay : @tactics.Replay?,
   sample : Map[String, ReadOnlyArray[Int32]],
   overrides~ : Map[String, String] = {},
+  calibration? : @trt.Calibration,
 ) -> @trt.Config raise @mtc.InputError {
   let workspace = if self.values.get("--memory-pool-limit") is Some(raw) {
     workspace_bytes(raw)
@@ -271,6 +281,7 @@ fn TrtArgs::builder(
     bf16=self.flags.contains("--bf16"),
     tf32=self.flags.contains("--tf32"),
     int8=self.flags.contains("--int8"),
+    calibration?,
     strongly_typed=self.flags.contains("--strongly-typed"),
     version_compatible=self.flags.contains("--version-compatible"),
     refittable=self.flags.contains("--refittable"),

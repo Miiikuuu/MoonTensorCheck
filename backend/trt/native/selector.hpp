@@ -1,5 +1,6 @@
-// SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION &
-// AFFILIATES. All rights reserved. SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+//
+// SPDX-License-Identifier: Apache-2.0
 //
 // Polygraphy 0.53.6 tactic replay format. TensorRT 10.x still exposes
 // IAlgorithmSelector. Only install the legacy callback on explicit request.

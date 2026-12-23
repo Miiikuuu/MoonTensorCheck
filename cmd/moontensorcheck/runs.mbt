@@ -31,20 +31,31 @@ fn compare_paths(a : String, b : String) -> Int32 {
 }
 
 ///|
-async fn iteration_files(paths : ArrayView[String]) -> Array[String] {
+async fn iteration_files(
+  paths : ArrayView[String],
+  arrays~ : Bool = false,
+) -> Array[String] {
   let files = []
   for path in paths {
     if @fs.kind(path) == Directory {
       let start = files.length()
       let names = @fs.readdir(path, include_hidden=false).filter(name => {
-        name.has_suffix(".json")
+        if arrays {
+          let lower = name.to_lower()
+          lower.has_suffix(".json") ||
+          lower.has_suffix(".npy") ||
+          lower.has_suffix(".npz")
+        } else {
+          name.has_suffix(".json")
+        }
       })
       names.sort_by(compare_paths)
       for name in names {
         files.push("\{path}/\{name}")
       }
       guard start < files.length() else {
-        raise @mtc.InvalidInput("\{path}: no JSON iteration files")
+        let kind = if arrays { "JSON, NPY or NPZ" } else { "JSON" }
+        raise @mtc.InvalidInput("\{path}: no \{kind} iteration files")
       }
     } else {
       files.push(path)

@@ -20,13 +20,17 @@ async fn TrtArgs::build_engine(
   self : TrtArgs,
   source : @trt.Source,
   settings : @trt.Options,
-  sample : Map[String, ReadOnlyArray[Int32]],
+  generation : Generation,
   destination : String?,
+  inputs~ : ArrayView[String] = [],
 ) -> @trt.BuildResult {
   let cache = self.values.get("--save-timing-cache")
   let tactics = self.values.get("--save-tactics")
   let used = Map([])
-  for path in [destination, cache, tactics] {
+  let scales = self.values.get("--calibration-cache")
+  let existing = scales is Some(file) && @fs.exists(file)
+  for
+    path in [destination, cache, tactics, if existing { None } else { scales }] {
     if path is Some(p) {
       let key = @path.Path(p).resolve().to_string()
       guard !p.is_blank() && !used.contains(key) && !@fs.exists(p) else {
@@ -42,16 +46,24 @@ async fn TrtArgs::build_engine(
   } else {
     None
   }
+  let calibration = self.calibrator(source, settings, generation, inputs)
   let built = @trt.build(
     source,
     settings~,
-    builder=self.builder(replay, sample),
+    builder=self.builder(replay, generation.shapes, calibration?),
   )
   let created = []
   errdefer (for path in created {
     @fs.remove(path, allow_missing=true)
   })
   if cache is Some(path) && built.timing_cache is Some(bytes) {
+    @fs.write_binary(path, bytes, create_mode=CreateNew)
+    created.push(path)
+  }
+  if !existing && scales is Some(path) {
+    guard built.calibration_cache is Some(bytes) else {
+      raise @mtc.InvalidInput("TensorRT did not produce a calibration cache")
+    }
     @fs.write_binary(path, bytes, create_mode=CreateNew)
     created.push(path)
   }
@@ -83,9 +95,14 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
   let mut device = None
   let mut json = false
   let mut kind = None
-  let sample = Map([])
+  let generation = Generation::new()
+  let inputs = []
   for i = 0; i < args.length(); i = i + 1 {
     let next = trt.consume(args, i)
+    if next != i {
+      continue next
+    }
+    let next = generation.consume(args, i)
     if next != i {
       continue next
     }
@@ -106,10 +123,9 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
         device = Some(integer_option(args, i, device))
         continue i + 2
       }
-      "--input-shapes" => {
-        let end = list_end(args, i + 1)
-        named_shapes(args[i + 1:end], sample)
-        continue end
+      "--load-inputs" if i + 1 < args.length() && !args[i + 1].has_prefix("-") => {
+        inputs.push(args[i + 1])
+        continue i + 2
       }
       "--json" => json = true
       path if source is None && !path.has_prefix("-") => source = Some(path)
@@ -123,6 +139,7 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
     !trt.flags.contains("--allow-host-code") else {
     raise @mtc.InvalidInput(trt_usage)
   }
+  require_calibration_options(trt, generation, inputs)
   let model : @trt.Source = if files.directory is Some(dir) {
     Memory(load_graph(file, directory=dir).serialize())
   } else {
@@ -131,8 +148,9 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
   let built = trt.build_engine(
     model,
     trt.settings(device),
-    sample,
+    generation,
     Some(target),
+    inputs~,
   )
   if json {
     println(built.metadata.stringify())

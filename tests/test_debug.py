@@ -229,6 +229,12 @@ sys.exit(i % 2)
             ("precision", ["--fp16", "--direction", "up"], "--direction"),
             ("precision", ["--fp16", "--mode", "sample"], "--mode"),
             ("precision", ["--fp16", "--strongly-typed"], "strong typing"),
+            ("build", ["--until", "1", "--iterations", "3"], "require --int8"),
+            (
+                "build",
+                ["--until", "1", "--int8", "--calibration-data", "b", "--load-inputs", "a"],
+                "one calibration input source",
+            ),
             ("precision", ["--fp16", "--until", "2"], "unexpected"),
             ("reduce", ["--precision", "float32"], "unexpected"),
         ]:

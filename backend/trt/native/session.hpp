@@ -90,8 +90,8 @@ struct Session {
   explicit Session(int index) : device(index) {}
   Session(const Session &) = delete;
   ~Session();
-  void init(const Json &config, MtcTrtView source);
-  void build(const Json &config, MtcTrtView source);
+  void init(const Json &config, MtcTrtView source, MtcTrtViews samples);
+  void build(const Json &config, MtcTrtView source, MtcTrtViews samples);
   void load(const Json &config, MtcTrtView source);
   void bind(int32_t i, const int32_t *dims, size_t rank, MtcTrtView data,
             bool narrow);
@@ -104,6 +104,7 @@ struct Session {
   std::string layers;
   std::unique_ptr<nvinfer1::IHostMemory> plan;
   std::unique_ptr<nvinfer1::IHostMemory> timing;
+  Bytes calibration_cache;
   std::unique_ptr<nvinfer1::IRuntime> runtime;
   std::unique_ptr<nvinfer1::ICudaEngine> engine;
   std::vector<std::unique_ptr<Buffer>> inputs, outputs;

@@ -9,7 +9,7 @@ find_library(TRT_LIBRARY NAMES nvinfer libnvinfer.so.10 HINTS ENV MTC_TRT_LIB RE
 find_library(ONNX_PARSER NAMES nvonnxparser libnvonnxparser.so.10 HINTS ENV MTC_TRT_LIB REQUIRED)
 find_library(TRT_PLUGINS NAMES nvinfer_plugin libnvinfer_plugin.so.10 HINTS ENV MTC_TRT_LIB REQUIRED)
 
-add_library(mtc_trt SHARED module.cpp buffer.cpp builder.cpp runtime.cpp)
+add_library(mtc_trt SHARED module.cpp buffer.cpp builder.cpp calibration.cpp runtime.cpp)
 set_target_properties(mtc_trt PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_compile_features(mtc_trt PRIVATE cxx_std_17)
 target_compile_options(mtc_trt PRIVATE -Wall -Wextra -Werror -Wno-deprecated-declarations)

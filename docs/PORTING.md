@@ -64,6 +64,8 @@ The [C interface](../backend/trt/mtc_trt.h) isolates optional CUDA and TensorRT 
 
 The [hardware walkthrough](TENSORRT.md) covers SDK versions, profiles, precision flags, plugin trust and testing. The [runner benchmark](../benchmarks/runner.py) includes CPU transfers. [Tactic tests](../tests/test_tactics.py) check integer identifiers that differ beyond binary64 precision. Polygraphy compatibility uses TensorRT 10's legacy algorithm selector only on request. Inspector layer JSON has a different schema from the builder's replay files.
 
+[Calibration][calibrator] uses a [MoonBit feed](../backend/trt/calibration.mbt) and [native callbacks](../backend/trt/native/calibration.cpp) for four TensorRT 10 algorithms. ABI 4 lends binary batches only until the synchronous build returns. Cache headers, duplicate scales, last-profile dimensions and shape values are checked. See the [calibration walkthrough](CALIBRATION.md) and [cross-tool tests](../tests/accelerators/test_calibration.py).
+
 ## Iterative debugging
 
 [Repeated builds][debug-build] and [precision search][debug-precision] share the [iteration engine](../tools/debug) and [TensorRT CLI](../cmd/moontensorcheck/debug_trt.mbt). [Hardware tests](../tests/accelerators/test_debug_trt.py) compare the selected layer with Polygraphy. The native search counts eligible layers only, starts by checking the unmodified precision settings and always revalidates with a fresh build. Engine creation errors stop the command. [Examples and constraints](ENGINE_DEBUG.md) include the supported options.
@@ -275,3 +277,4 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [diff-tactics]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/diff_tactics.py
 [debug-build]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/build.py
 [debug-precision]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/precision.py
+[calibrator]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/calibrator.py

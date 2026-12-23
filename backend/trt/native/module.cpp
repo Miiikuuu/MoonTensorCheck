@@ -56,7 +56,7 @@ static void load_plugins(const Json &config) {
   }
 }
 
-void Session::init(const Json &cfg, MtcTrtView source) {
+void Session::init(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   const std::string action = cfg.at("action");
   if (action == "runtime") {
     int count{}, driver{}, runtime_version{};
@@ -86,7 +86,7 @@ void Session::init(const Json &cfg, MtcTrtView source) {
   }
   load_plugins(cfg);
   if (action == "build" || action == "capability" || action == "network") {
-    build(cfg, source);
+    build(cfg, source, samples);
   } else if (action == "load" || action == "inspect") {
     load(cfg, source);
   } else {
@@ -105,6 +105,8 @@ MtcTrtView Session::get(int item, int index) {
     if (!timing)
       return {};
     return {timing->data(), timing->size()};
+  case MTC_TRT_CALIBRATION_CACHE:
+    return {calibration_cache.data(), calibration_cache.size()};
   case MTC_TRT_LAYERS:
     if (layers.empty()) {
       require(engine != nullptr, "no engine to inspect");
@@ -145,7 +147,7 @@ template <class F> static void checked(MtcTrtStatus *status, F f) noexcept {
   }
 }
 
-static void *create(const char *options, MtcTrtView source,
+static void *create(const char *options, MtcTrtView source, MtcTrtViews samples,
                     MtcTrtStatus *status) noexcept {
   Session *out = nullptr;
   checked(status, [&] {
@@ -153,7 +155,7 @@ static void *create(const char *options, MtcTrtView source,
     const int index = cfg.at("device");
     Device guard(index);
     auto session = std::make_unique<Session>(index);
-    session->init(cfg, source);
+    session->init(cfg, source, samples);
     out = session.release();
   });
   return out;

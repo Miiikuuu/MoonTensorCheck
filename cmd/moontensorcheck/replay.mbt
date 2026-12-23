@@ -17,7 +17,7 @@ async fn[T] replay(
   paths : ArrayView[String],
   unpack : (@mtc.Dataset) -> (Int32, Iter[T]) raise @mtc.InputError,
 ) -> Replay[T] {
-  let files = iteration_files(paths)
+  let files = iteration_files(paths, arrays=true)
   { files, cursor: 0, remaining: 0, current: Iter::empty(), unpack, }
 }
 

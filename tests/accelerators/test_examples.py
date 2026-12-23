@@ -49,8 +49,8 @@ class HardwareGuide(unittest.TestCase):
         self.assertEqual(first["data"], [0, 2, 0, 4])
         self.assertEqual(json.loads(invoke(example, "--large").stdout), [131073, 2])
 
-    def test_debug_workflow(self):
-        text = (ROOT / "docs/ENGINE_DEBUG.md").read_text(encoding="utf8")
+    def run_guide(self, name):
+        text = (ROOT / "docs" / name).read_text(encoding="utf8")
         english, chinese = text.split("## 简体中文\n")
         blocks = r"\x60{3}sh\n(.*?)\n\x60{3}"
         commands = re.findall(blocks, english, re.DOTALL)
@@ -63,6 +63,16 @@ class HardwareGuide(unittest.TestCase):
             for line in lines[2:]:
                 args = [CLI if arg == "$cli" else arg for arg in shlex.split(line)]
                 results.append(invoke(*args, directory=work).stdout)
-            self.assertEqual(json.loads(results[1])["passed"], 2)
-            self.assertEqual(json.loads(results[2])["layers"], ["add"])
-            self.assertTrue(json.loads(results[3])["passed"])
+            return results
+
+    def test_debug_workflow(self):
+        results = self.run_guide("ENGINE_DEBUG.md")
+        self.assertEqual(json.loads(results[1])["passed"], 2)
+        self.assertEqual(json.loads(results[2])["layers"], ["add"])
+        self.assertTrue(json.loads(results[3])["passed"])
+
+    def test_calibration_workflow(self):
+        results = self.run_guide("CALIBRATION.md")
+        self.assertEqual(json.loads(results[-3])["calibration"]["batches"], 4)
+        self.assertTrue(json.loads(results[-2])["calibration"]["reused"])
+        self.assertEqual(json.loads(results[-1])["pairs"][0]["matched"], 4)

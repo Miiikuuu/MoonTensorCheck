@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <moonbit.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef _WIN32
@@ -30,13 +31,15 @@ MOONBIT_FFI_EXPORT void mtc_trt_close(void *raw) {
 
 MOONBIT_FFI_EXPORT MtcEngine *mtc_trt_open(moonbit_bytes_t library,
                                            moonbit_bytes_t options,
-                                           moonbit_bytes_t source) {
+                                           moonbit_bytes_t source,
+                                           moonbit_bytes_t *calibration) {
   MtcEngine *h = moonbit_make_external_object(mtc_trt_close, sizeof(*h));
   memset(h, 0, sizeof(*h));
 #ifdef _WIN32
   (void)library;
   (void)options;
   (void)source;
+  (void)calibration;
   snprintf(h->status.message, sizeof(h->status.message),
            "the optional TensorRT module requires Linux");
 #else
@@ -58,7 +61,21 @@ MOONBIT_FFI_EXPORT MtcEngine *mtc_trt_open(moonbit_bytes_t library,
     return h;
   }
   MtcTrtView model = {source, (size_t)Moonbit_array_length(source)};
-  h->session = h->api->create((const char *)options, model, &h->status);
+  const size_t count = (size_t)Moonbit_array_length(calibration);
+  MtcTrtView *buffers = count ? calloc(count, sizeof(*buffers)) : NULL;
+  if (count && !buffers) {
+    snprintf(h->status.message, sizeof(h->status.message),
+             "could not allocate calibration views");
+    return h;
+  }
+  for (size_t i = 0; i < count; ++i) {
+    buffers[i].data = calibration[i];
+    buffers[i].size = (size_t)Moonbit_array_length(calibration[i]);
+  }
+  MtcTrtViews samples = {buffers, count};
+  h->session =
+      h->api->create((const char *)options, model, samples, &h->status);
+  free(buffers);
   if (!h->session && !*h->status.message) {
     snprintf(h->status.message, sizeof(h->status.message),
              "TensorRT session creation failed");

@@ -6,15 +6,18 @@ import {
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
   "Miiikuuu/moon_tensor_check/common",
+  "Miiikuuu/moon_tensor_check/comparator",
   "moonbitlang/core/json",
 }
 
 // Values
 pub fn build(Source, settings? : Options, builder? : Config) -> BuildResult raise @moon_tensor_check.InputError
 
+pub fn calibration(feed? : CalibrationFeed, cache? : Bytes, algorithm? : String, quantile? : Double, regression_cutoff? : Double) -> Calibration raise @moon_tensor_check.InputError
+
 pub fn capability(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
 
-pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], fp16? : Bool, bf16? : Bool, int8? : Bool, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
+pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
 
 pub fn inspect(Source, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
 
@@ -36,9 +39,18 @@ pub fn shape_range(ReadOnlyArray[Int32], min? : ReadOnlyArray[Int32], max? : Rea
 pub struct BuildResult {
   engine : Bytes
   timing_cache : Bytes?
+  calibration_cache : Bytes?
   tactics : @tactics.Replay?
   metadata : @json.Json
 }
+
+type Calibration
+pub fn Calibration::buffers(Self) -> Iter[Bytes]
+pub impl @json.ToJson for Calibration
+
+type CalibrationFeed
+pub fn CalibrationFeed::new() -> Self
+pub fn CalibrationFeed::push(Self, @comparator.Tensors) -> Unit raise @moon_tensor_check.InputError
 
 #derive(@json.ToJson)
 type Config

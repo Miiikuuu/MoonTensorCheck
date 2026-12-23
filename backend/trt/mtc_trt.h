@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define MTC_TRT_ABI 3u
+#define MTC_TRT_ABI 4u
 
 typedef struct {
   char message[4096];
@@ -23,17 +23,24 @@ typedef struct {
   size_t size;
 } MtcTrtView;
 
+typedef struct {
+  const MtcTrtView *data;
+  size_t size;
+} MtcTrtViews;
+
 enum MtcTrtItem {
   MTC_TRT_INFO,
   MTC_TRT_ENGINE,
   MTC_TRT_TIMING_CACHE,
   MTC_TRT_OUTPUT,
   MTC_TRT_DIMS,
-  MTC_TRT_LAYERS
+  MTC_TRT_LAYERS,
+  MTC_TRT_CALIBRATION_CACHE
 };
 
 typedef struct {
-  void *(*create)(const char *options, MtcTrtView source, MtcTrtStatus *status);
+  void *(*create)(const char *options, MtcTrtView source,
+                  MtcTrtViews calibration, MtcTrtStatus *status);
   void (*destroy)(void *session);
   void (*bind)(void *session, int32_t input, const int32_t *shape, size_t rank,
                MtcTrtView tensor, int32_t narrow_f32, MtcTrtStatus *status);

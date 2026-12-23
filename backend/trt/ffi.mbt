@@ -5,11 +5,12 @@
 priv type Handle
 
 ///|
-#borrow(library, options, data)
+#borrow(library, options, data, calibration)
 extern "C" fn open_native(
   library : Bytes,
   options : Bytes,
   data : Bytes,
+  calibration : FixedArray[Bytes],
 ) -> Handle = "mtc_trt_open"
 
 ///|

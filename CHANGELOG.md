@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- [Repeat TensorRT builds and search layer precisions](docs/ENGINE_DEBUG.md). Archive tactics and engines by verdict. Verify the final recommendation with a fresh build, including after replay.
+- [Calibrate INT8](docs/CALIBRATION.md) with four algorithms. Use representative batches, optimum profile shapes, shape tensor values and Polygraphy-compatible caches. Rebuild the optional TensorRT module for ABI 4.
+- Include visible NPY and NPZ files alongside JSON in ordered input and output replay directories. Direct `--runs` directories still read saved JSON runs.
+
 ## 0.6.0
 
 - Add an [optional TensorRT backend](docs/TENSORRT.md) for Linux. Build ONNX models, inspect parser support, profiles and fused layers, compare serialized engines and ONNX Runtime using cached or streamed inputs.

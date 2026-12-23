@@ -11,6 +11,7 @@ priv struct DebugBuilder {
   settings : @trt.Options
   model : @trt.Source
   tactics : @tactics.Replay?
+  calibration : @trt.Calibration?
 }
 
 ///|
@@ -21,7 +22,12 @@ fn DebugBuilder::trial(
   let built = @trt.build(
     self.model,
     settings=self.settings,
-    builder=self.args.builder(self.tactics, self.sample, overrides~),
+    builder=self.args.builder(
+      self.tactics,
+      self.sample,
+      overrides~,
+      calibration?=self.calibration,
+    ),
   )
   let generated = Map([])
   if built.tactics is Some(record) {
@@ -31,6 +37,10 @@ fn DebugBuilder::trial(
   }
   if built.timing_cache is Some(cache) {
     generated[self.args.values["--save-timing-cache"]] = cache
+  }
+  if built.calibration_cache is Some(scales) &&
+    self.args.values.get("--calibration-cache") is Some(path) {
+    generated[path] = scales
   }
   { model: built.engine, generated, }
 }
@@ -63,9 +73,10 @@ fn DebugBuilder::eligible(
 fn parse_debug_builder(
   mode : String,
   argv : ArrayView[String],
-) -> (DebugArgs, TrtArgs, Int32?, Map[String, ReadOnlyArray[Int32]]) raise @mtc.InputError {
+) -> (DebugArgs, TrtArgs, Int32?, Generation, Array[String]) raise @mtc.InputError {
   let trt = TrtArgs::new()
-  let sample = Map([])
+  let generation = Generation::new()
+  let inputs = []
   let leftover = []
   let mut device = None
   for i = 0; i < argv.length(); i = i + 1 {
@@ -80,15 +91,18 @@ fn parse_debug_builder(
     if next != i {
       continue next
     }
+    let next = generation.consume(argv, i)
+    if next != i {
+      continue next
+    }
     match argv[i] {
       "--device" => {
         device = Some(integer_option(argv, i, device))
         continue i + 2
       }
-      "--input-shapes" => {
-        let end = list_end(argv, i + 1)
-        named_shapes(argv[i + 1:end], sample)
-        continue end
+      "--load-inputs" if i + 1 < argv.length() && !argv[i + 1].has_prefix("-") => {
+        inputs.push(argv[i + 1])
+        continue i + 2
       }
       arg => leftover.push(arg)
     }
@@ -134,19 +148,26 @@ fn parse_debug_builder(
       args.artifacts.push(path)
     }
   }
-  (args, trt, device, sample)
+  require_calibration_options(trt, generation, inputs)
+  (args, trt, device, generation, inputs)
 }
 
 ///|
 async fn debug_trt(mode : String, argv : ArrayView[String]) -> Int32 {
-  let (args, trt, device, sample) = parse_debug_builder(mode, argv)
+  let (args, trt, device, generation, inputs) = parse_debug_builder(mode, argv)
+  let sample = generation.shapes
   guard args.source is Some(source) && !engine_path(source) else {
     raise @mtc.InvalidInput("debug \{mode} requires an ONNX model")
   }
   let candidate = args.values
     .get("--iter-artifact")
     .unwrap_or("polygraphy_debug.engine")
-  for key in ["--save-tactics", "--save-timing-cache"] {
+  if trt.values.get("--calibration-cache") is Some(cache) &&
+    !@fs.exists(cache) &&
+    !args.artifacts.contains(cache) {
+    args.artifacts.push(cache)
+  }
+  for key in ["--save-tactics", "--save-timing-cache", "--calibration-cache"] {
     guard trt.values.get(key) != Some(candidate) else {
       raise @mtc.InvalidInput(
         "generated artifact conflicts with candidate: \{candidate}",
@@ -161,18 +182,20 @@ async fn debug_trt(mode : String, argv : ArrayView[String]) -> Int32 {
   } else {
     None
   }
-  let config = trt.builder(tactics, sample)
+  ignore(trt.builder(tactics, sample))
   let settings = trt.settings(device)
   let bytes = load_graph(
     source,
     directory?=args.values.get("--external-data-dir"),
   ).serialize()
+  let calibration = trt.calibrator(Memory(bytes), settings, generation, inputs)
   let builder : DebugBuilder = {
     args: trt,
     sample,
     settings,
     model: Memory(bytes),
     tactics,
+    calibration,
   }
   let fields = Map([])
   let data = if mode == "build" {
@@ -194,7 +217,12 @@ async fn debug_trt(mode : String, argv : ArrayView[String]) -> Int32 {
     let fingerprint = if args.values.contains("--save-debug-replay") ||
       args.values.contains("--load-debug-replay") {
       let details : Json = {
-        "config": @json.to_json(config),
+        "config": @json.to_json(trt.builder(tactics, sample, calibration?)),
+        "calibration": if calibration is Some(cal) {
+          @json.to_json(cal.buffers().map(@debugger.signature).to_array())
+        } else {
+          Json::null()
+        },
         "device": @json.to_json(device.unwrap_or(0)),
         "plugins": @json.to_json(trt.plugins),
         "direction": @json.to_json(direction),

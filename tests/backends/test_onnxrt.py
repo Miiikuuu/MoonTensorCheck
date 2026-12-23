@@ -95,6 +95,31 @@ class OnnxRuntime(unittest.TestCase):
             data["runners"][0]["iterations"][0]["outputs"]["tensors"][0]["shape"], [5, 2]
         )
 
+    def test_directory_replay_combines_numpy_and_json_in_filename_order(self):
+        model = self.work / "array.onnx"
+        identities(model, [("array", TensorProto.FLOAT, [2])])
+        data = self.work / "inputs"
+        data.mkdir()
+        np.savez(data / "03.npz", array=np.array([3, 30], dtype=np.float32))
+        np.save(data / "01.npy", np.array([1, 10], dtype=np.float32))
+        (data / "02.json").write_text(
+            json.dumps(
+                {
+                    "tensors": [
+                        {"name": "array", "dtype": "float32", "shape": [2], "data": [2, 20]}
+                    ]
+                }
+            )
+        )
+        (data / ".hidden.npy").write_bytes(b"bad")
+        (data / "log.txt").write_text("not a sample")
+        result = json.loads(self.call("run", model, "--load-inputs", data, "--json"))
+        rows = result["runners"][0]["iterations"]
+        self.assertEqual(
+            [row["outputs"]["tensors"][0]["data"] for row in rows],
+            [[1, 10], [2, 20], [3, 30]],
+        )
+
     def test_generated_data_and_every_output_match_polygraphy(self):
         upstream_path = self.work / "oracle.json"
         runner = OnnxrtRunner(session(self.model), name="cpu")

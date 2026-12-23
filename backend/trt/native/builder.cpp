@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // TensorRT network parsing and serialization. The MoonBit layer validates
 // user options. Network-specific checks stay next to the actual SDK calls.
+#include "calibration.hpp"
 #include "selector.hpp"
 #include "session.hpp"
 #include <set>
@@ -82,11 +83,21 @@ static Json network_info(INetworkDefinition &network) {
                       {"inputs", inputs},
                       {"outputs", outputs}});
   }
-  return Json{{"name", network.getName()}, {"layers", layers}};
+  auto shapes = Json::array();
+  for (int i = 0; i < network.getNbInputs(); ++i) {
+    auto *input = network.getInput(i);
+    if (input->isShapeTensor())
+      shapes.push_back(input->getName());
+  }
+  return Json{{"name", network.getName()},
+              {"layers", layers},
+              {"shape_inputs", shapes}};
 }
 
-static void add_profiles(IBuilder &builder, INetworkDefinition &network,
-                         IBuilderConfig &config, const Json &profiles) {
+static IOptimizationProfile *add_profiles(IBuilder &builder,
+                                          INetworkDefinition &network,
+                                          IBuilderConfig &config,
+                                          const Json &profiles) {
   std::set<std::string> names;
   bool needs_profile = false;
   for (int i = 0; i < network.getNbInputs(); ++i) {
@@ -98,7 +109,8 @@ static void add_profiles(IBuilder &builder, INetworkDefinition &network,
                      std::find(d.d, d.d + d.nbDims, -1) != d.d + d.nbDims;
   }
   if (!needs_profile && profiles.empty())
-    return;
+    return nullptr;
+  IOptimizationProfile *last = nullptr;
   const auto fallback = Json::object();
   for (size_t p = 0; p < std::max<size_t>(profiles.size(), 1); ++p) {
     const auto &ranges = profiles.empty() ? fallback : profiles.at(p);
@@ -148,7 +160,9 @@ static void add_profiles(IBuilder &builder, INetworkDefinition &network,
     }
     require(profile->isValid() && config.addOptimizationProfile(profile) >= 0,
             "invalid optimization profile");
+    last = profile;
   }
+  return last;
 }
 
 static void set_precision(INetworkDefinition &network, const Json &settings) {
@@ -208,7 +222,7 @@ static void configure(IBuilderConfig &config, const Json &options) {
                               : ProfilingVerbosity::kLAYER_NAMES_ONLY);
 }
 
-void Session::build(const Json &cfg, MtcTrtView source) {
+void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   std::unique_ptr<IBuilder> builder(createInferBuilder(logger));
   require(builder != nullptr, "cannot create builder");
   const auto &options = cfg.at("build");
@@ -240,12 +254,27 @@ void Session::build(const Json &cfg, MtcTrtView source) {
     return;
   }
   std::unique_ptr<Selector> selector;
+  std::unique_ptr<Calibration> calibration;
   std::unique_ptr<ITimingCache> cache;
   std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
   require(config != nullptr, "cannot create builder configuration");
   configure(*config, options);
   set_precision(*network, options.at("precisions"));
-  add_profiles(*builder, *network, *config, options.at("profiles"));
+  auto *last =
+      add_profiles(*builder, *network, *config, options.at("profiles"));
+  if (options.contains("calibration") && !options.at("calibration").is_null()) {
+    for (int i = 0; i < network->getNbLayers(); ++i) {
+      const auto type = network->getLayer(i)->getType();
+      require(type != LayerType::kQUANTIZE && type != LayerType::kDEQUANTIZE,
+              "explicit Q/DQ networks do not use a calibrator");
+    }
+    calibration = std::make_unique<Calibration>(
+        options.at("calibration"), samples, calibration_cache, *network, last);
+    if (last)
+      require(config->setCalibrationProfile(last),
+              "invalid calibration profile");
+    config->setInt8Calibrator(calibration->callback());
+  }
   if (options.at("collect_tactics").get<bool>() ||
       !options.at("tactics").is_null()) {
     selector = std::make_unique<Selector>(options.at("tactics"));
@@ -262,6 +291,7 @@ void Session::build(const Json &cfg, MtcTrtView source) {
   }
   plan.reset(builder->buildSerializedNetwork(*network, *config));
   const Json tactics = selector ? selector->finish() : Json(nullptr);
+  const Json calibrated = calibration ? calibration->result() : Json(nullptr);
   if (!plan && selector && options.at("optimization_level") == 0)
     throw std::runtime_error(
         "engine build failed with tactic selection at optimization level 0, "
@@ -273,6 +303,7 @@ void Session::build(const Json &cfg, MtcTrtView source) {
   }
   info = Json{{"size", plan->size()},
               {"tactics", tactics},
+              {"calibration", calibrated},
               {"num_layers", network->getNbLayers()},
               {"num_profiles", config->getNbOptimizationProfiles()}}
              .dump();

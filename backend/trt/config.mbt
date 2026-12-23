@@ -52,6 +52,7 @@ struct Config {
   fp16 : Bool
   bf16 : Bool
   int8 : Bool
+  calibration : Calibration?
   tf32 : Bool
   sparse : Bool
   strongly_typed : Bool
@@ -79,6 +80,7 @@ pub fn config(
   fp16~ : Bool = false,
   bf16~ : Bool = false,
   int8~ : Bool = false,
+  calibration? : Calibration,
   tf32~ : Bool = false,
   sparse~ : Bool = false,
   strongly_typed~ : Bool = false,
@@ -95,6 +97,9 @@ pub fn config(
   tactics? : @tactics.Replay,
   collect_tactics~ : Bool = false,
 ) -> Config raise @mtc.InputError {
+  guard calibration is None || int8 else {
+    raise @mtc.InvalidInput("calibration requires INT8")
+  }
   guard !strongly_typed ||
     (
       !fp16 &&
@@ -152,6 +157,7 @@ pub fn config(
     fp16,
     bf16,
     int8,
+    calibration,
     tf32,
     sparse,
     strongly_typed,

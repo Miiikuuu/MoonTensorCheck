@@ -343,6 +343,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   }
   guard !(trt.values.contains("--save-engine") ||
     trt.values.contains("--save-timing-cache") ||
+    trt.values.contains("--calibration-cache") ||
     trt.values.contains("--save-tactics")) ||
     builds.iter().filter(x => x).count() == 1 else {
     raise @mtc.InvalidInput(
@@ -392,6 +393,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       mode.save_accuracy,
       trt.values.get("--save-engine"),
       trt.values.get("--save-timing-cache"),
+      trt.values.get("--calibration-cache"),
       trt.values.get("--save-tactics"),
     ] {
     if option is Some(path) {
@@ -443,8 +445,9 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         let result = trt.build_engine(
           source,
           settings,
-          generation.shapes,
+          generation,
           trt.values.get("--save-engine"),
+          inputs=load_inputs,
         )
         @trt.Source::Memory(result.engine)
       } else {
