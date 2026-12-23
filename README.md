@@ -15,7 +15,7 @@ JSON is the only file format in v0.1. MoonBit callers can also pass tensors dire
 
 ### Quick start
 
-Run the commands from the root of this `ecosystem/polygraphy` checkout. The new commands require this branch.
+Run the commands from the repository root.
 
 Install the [MoonBit toolchain](https://www.moonbitlang.com/download) and a C compiler. The CLI uses the native backend and has been tested with `moonc v1.0.0-rc3`.
 
@@ -275,7 +275,7 @@ v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内�
 
 ### 快速开始
 
-在当前 `ecosystem/polygraphy` 分支的仓库根目录运行以下命令。新功能需要此分支的源码。
+请在仓库根目录运行以下命令。
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和本机 C 编译器。当前已验证 `moonc v1.0.0-rc3`，CLI 使用 native 后端。
 
