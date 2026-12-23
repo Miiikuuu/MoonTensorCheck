@@ -127,6 +127,11 @@ fn Generation::consume(
       self.ranges[name] = (finite_value(args[i + 2]), finite_value(args[i + 3]))
       return i + 4
     }
+    "--input-shapes" => {
+      let end = list_end(args, i + 1)
+      named_shapes(args[i + 1:end], self.shapes)
+      end
+    }
     "--dim" | "--shape" | "--values" if i + 2 < args.length() => {
       let name = args[i + 1]
       let value = args[i + 2]

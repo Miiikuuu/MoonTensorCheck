@@ -1,0 +1,19 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/trt/tactics",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "native-stub": [ "bridge.c" ],
+)
+
+import {
+  "moonbitlang/core/test",
+} for "test"

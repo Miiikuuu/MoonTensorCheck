@@ -3,7 +3,11 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
-  #|       moontensorcheck inspect runtime [--json]
+  #|       moontensorcheck inspect runtime [--trt] [--json]
+  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
+  #|       moontensorcheck inspect tactics REPLAY.json [--json]
+  #|       moontensorcheck inspect diff-tactics --good PATH --bad PATH [--json]
+  #|       moontensorcheck inspect capability MODEL.onnx [--json]
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
   #|  Inspect the first iteration of each runner. --all includes every sample.
@@ -12,6 +16,19 @@ let inspect_usage =
 
 ///|
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
+  if !args.is_empty() && args[0] is ("tactics" | "diff-tactics") {
+    return inspect_tactics(args)
+  }
+  if args is ["capability", .. tail] {
+    return inspect_trt("capability", tail)
+  }
+  if args is ["runtime", .. tail] && tail.contains("--trt") {
+    return inspect_trt("runtime", tail)
+  }
+  if args is ["model", .. tail] &&
+    (tail.contains("--trt") || (tail.length() > 0 && engine_path(tail[0]))) {
+    return inspect_trt("model", tail)
+  }
   if args is ["runtime"] || args is ["runtime", "--json"] {
     let runtime = @onnxrt.runtime()
     if args.length() == 2 {

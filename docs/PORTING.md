@@ -24,6 +24,8 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [TRT loader][trt-loader], [profiles][trt-profile], [config][trt-config] and [runner][trt-runner] | [MoonBit TensorRT](../backend/trt), [optional native module](../backend/trt/native) and [CLI](../cmd/moontensorcheck/trt.mbt) | ONNX parser support, engine building, profile selection, timing cache, plugin loading, packed and regular inference |
+| [Tactic recorder and replayer][algorithm], [inspection][inspect-tactics] and [differences][diff-tactics] | [Replay data](../backend/trt/tactics) and [selector](../backend/trt/native/selector.hpp) | Exact signed identifiers, tensor layouts, actual SDK choices and offline set differences |
 | [Repeat][debug-repeat], [iterative debugging][iterative-debug] and [reduce][debug-reduce] | [Debug sessions](../tools/debug), [graph windows](../backend/onnx/window.mbt) and [CLI](../cmd/moontensorcheck/debug.mbt) | Direct check commands, exit codes, regular expressions, artifacts, iteration replay and two-pass model reduction |
 | [Convert][convert] and [ONNX loaders][onnx-loader] | [External tensor slices](../backend/onnx/external.mbt) and [precision conversion](../backend/onnx/fp16.mbt) | ONNX output, dense numeric data, pure MoonBit graph editing and FP32 I/O preservation |
 | [SparsityPruner][sparse], [WeightStripper][weight-strip] and [WeightReconstructor][weight-reconstruct] | [Weight discovery](../backend/onnx/weight_paths.mbt), [pruning](../backend/onnx/sparse.mbt) and [proxy weights](../backend/onnx/weightless.mbt) | Dense initializers, 2:4 checks, exclusions, marked payloads and seeded reconstruction |
@@ -55,6 +57,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
+
+## TensorRT boundary
+
+The [C interface](../backend/trt/mtc_trt.h) isolates optional CUDA and TensorRT dependencies. MoonBit holds the checked runner contract, options, I/O and replay parsing. The C++ module owns the runtime, engine, context, pinned and device memory. All buffers are released by session close. An ABI check and idempotent finalizer handle mismatched or unavailable modules. A regular native build needs no SDK headers.
+
+The [hardware walkthrough](TENSORRT.md) covers SDK versions, profiles, precision flags, plugin trust and testing. The [runner benchmark](../benchmarks/runner.py) includes CPU transfers. [Tactic tests](../tests/test_tactics.py) check integer identifiers that differ beyond binary64 precision. Polygraphy compatibility uses TensorRT 10's legacy algorithm selector only on request. Inspector layer JSON has a different schema from the builder's replay files.
 
 ## Iterative debugging
 
@@ -256,3 +264,10 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [debug-repeat]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/repeat.py
 [iterative-debug]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/iterative_debug_args.py
 [debug-reduce]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/reduce.py
+[trt-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/loader.py
+[trt-profile]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/profile.py
+[trt-config]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/config.py
+[trt-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/runner.py
+[algorithm]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/algorithm_selector.py
+[inspect-tactics]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/tactics.py
+[diff-tactics]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/diff_tactics.py

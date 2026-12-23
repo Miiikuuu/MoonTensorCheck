@@ -33,6 +33,7 @@ jobs:
           fi
       - name: Run unit tests and build native CLI
         run: |
+          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c
           moon test --deny-warn
           moon test --release --deny-warn
           moon test --target wasm-gc --deny-warn

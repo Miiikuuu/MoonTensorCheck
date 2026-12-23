@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Add an [optional TensorRT backend](docs/TENSORRT.md) for Linux. Build ONNX models, inspect parser support, profiles and fused layers, compare serialized engines and ONNX Runtime using cached or streamed inputs.
+- Save and load timing caches or Polygraphy tactic records. Inspect tactic files and compare passing and failing choices offline. Preserve full 64-bit identifiers.
+- Add typed packed GPU sessions, data-dependent output sizes, direct FP32 conversion and overlapped transfers. Include [hardware tests](tests/accelerators) and [paired benchmarks](benchmarks/README.md#direct-tensorrt-inference).
+
 ## 0.5.0
 
 - [Repeat checks and reduce ONNX failures](docs/DEBUG.md). Match exit codes and diagnostic patterns, save iteration checkpoints, collect artifacts and resume from Polygraphy debug replays.

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include "../mtc_trt.h"
+#include <NvInfer.h>
+#include <NvOnnxParser.h>
+#include <cuda_runtime_api.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace mtc {
+using Json = nlohmann::json;
+using Dims = nvinfer1::Dims;
+using Bytes = std::vector<unsigned char>;
+
+inline void require(bool ok, const std::string &message) {
+  if (!ok)
+    throw std::runtime_error(message);
+}
+inline void cuda_check(cudaError_t status, const char *action) {
+  if (status != cudaSuccess)
+    throw std::runtime_error(std::string(action) + ": " +
+                             cudaGetErrorString(status));
+}
+
+class Device {
+  int previous_{};
+
+public:
+  explicit Device(int device) {
+    cuda_check(cudaGetDevice(&previous_), "get CUDA device");
+    if (previous_ != device)
+      cuda_check(cudaSetDevice(device), "select CUDA device");
+  }
+  Device(const Device &) = delete;
+  ~Device() { cudaSetDevice(previous_); }
+};
+
+class Logger final : public nvinfer1::ILogger {
+public:
+  void log(Severity severity, const char *message) noexcept override;
+  static thread_local std::string error;
+};
+extern Logger logger;
+Bytes read_file(const std::string &path);
+Json dimensions(const Dims &shape);
+const char *type_name(nvinfer1::DataType type);
+
+class Buffer final : public nvinfer1::IOutputAllocator {
+  void *device_{};
+  void *host_{};
+  size_t device_size_{};
+  size_t host_size_{};
+  bool is_host_;
+  void reserve_data(size_t size);
+
+public:
+  std::string name;
+  size_t width;
+  size_t length{};
+  Dims shape{};
+  std::vector<int32_t> extents;
+  bool bound{};
+  bool dynamic{};
+  bool deferred{};
+  Buffer(std::string tensor, size_t item_size, bool host)
+      : is_host_(host), name(std::move(tensor)), width(item_size) {}
+  Buffer(const Buffer &) = delete;
+  ~Buffer() override;
+  void resize(const Dims &dims, bool allocate);
+  void *address() const { return is_host_ ? host_ : device_; }
+  void *host() const { return host_; }
+  void transfer(bool input, cudaStream_t stream);
+  void *reallocateOutputAsync(const char *, void *, uint64_t size,
+                              uint64_t alignment,
+                              cudaStream_t) noexcept override;
+  void notifyShape(const char *, const Dims &dims) noexcept override {
+    shape = dims;
+  }
+};
+
+struct Session {
+  explicit Session(int index) : device(index) {}
+  Session(const Session &) = delete;
+  ~Session();
+  void init(const Json &config, MtcTrtView source);
+  void build(const Json &config, MtcTrtView source);
+  void load(const Json &config, MtcTrtView source);
+  void bind(int32_t i, const int32_t *dims, size_t rank, MtcTrtView data,
+            bool narrow);
+  void run();
+  void download(int32_t i, void *dest, size_t bytes, bool widen);
+  MtcTrtView get(int item, int index);
+
+  int device;
+  std::string info;
+  std::string layers;
+  std::unique_ptr<nvinfer1::IHostMemory> plan;
+  std::unique_ptr<nvinfer1::IHostMemory> timing;
+  std::unique_ptr<nvinfer1::IRuntime> runtime;
+  std::unique_ptr<nvinfer1::ICudaEngine> engine;
+  std::vector<std::unique_ptr<Buffer>> inputs, outputs;
+  std::unique_ptr<nvinfer1::IExecutionContext> context;
+  cudaStream_t stream{};
+  cudaEvent_t events[2]{};
+  bool complete{};
+};
+} // namespace mtc

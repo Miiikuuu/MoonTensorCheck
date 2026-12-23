@@ -1,0 +1,121 @@
+# Direct TensorRT execution
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+Use `--trt` to build and run serialized TensorRT engines. The [MoonBit backend](../backend/trt) loads its C++ module on demand. `--provider tensorrt` still selects the [ONNX Runtime execution provider](BACKENDS.md#english). Offline comparison, ONNX graph editing and tactic file inspection work without the SDK.
+
+### Build the optional module
+
+The tested combination is Linux x86-64, TensorRT 10.16.1, CUDA 13, a compatible NVIDIA driver, CMake, C++17 and nlohmann-json. Install matching SDK headers and libraries separately. Set `MTC_TRT_INCLUDE` to the directory containing `NvInfer.h` and `MTC_TRT_LIB` to the directory with the TensorRT, ONNX parser and plugin libraries if CMake cannot locate them. Make matching CUDA, TensorRT and cuDNN libraries visible to the dynamic loader. Use a trusted absolute path for `MTC_TRT_BRIDGE`.
+
+```sh
+cmake -S backend/trt/native -B target/trt -DCMAKE_BUILD_TYPE=Release
+cmake --build target/trt --parallel 2
+export MTC_TRT_BRIDGE="$PWD/target/trt/libmtc_trt.so"
+moon build --release --deny-warn
+moon run cmd/moontensorcheck -- inspect runtime --trt --json
+```
+
+Only load trusted engines, modules and plugins. A plan can contain executable code. Embedded host code requires explicit `--allow-host-code`. Use a compatible device and SDK to reload a plan. The optional module keeps registered plugins loaded until process exit. CPU comparisons need the [ONNX Runtime setup](BACKENDS.md#english).
+
+### Build, inspect and compare
+
+Start in the repository root with an unused demo path. Generate an ONNX model and ask the parser which nodes it supports. Build a plan for batch sizes 1 through 64, optimized for 4. Inspect the actual I/O, profile ranges and fused layers. Reuse one feed for each of the two runners.
+
+```sh
+python examples/onnxrt/generate.py target/trt-demo
+moon run cmd/moontensorcheck -- inspect capability target/trt-demo/baseline.onnx --json
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx --convert-to trt -o target/trt-demo/demo.engine --trt-min-shapes 'x:[1,2]' --trt-opt-shapes 'x:[4,2]' --trt-max-shapes 'x:[64,2]' --save-timing-cache target/trt-demo/timings.bin
+moon run cmd/moontensorcheck -- inspect model target/trt-demo/demo.engine --show layers --save-input-metadata target/trt-demo/inputs.json --json
+moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx target/trt-demo/demo.engine --threads 1 --shape x 16,2 --iterations 5 --stream --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt --threads 1 --input-shapes 'x:[4,2]' --load-timing-cache target/trt-demo/timings.bin --save-engine target/trt-demo/fixed.plan --iterations 3 --warm-up 1 --atol 0 --rtol 0 --json
+```
+
+Expect 5/5 streamed and 3/3 cached matches for this FP32 example. Exact agreement is model-dependent. For a new model, choose tolerances using its reference outputs. `inspect capability` returns 1 for unsupported graphs, with parser diagnostics. An accepted graph still needs a successful build. `inspect model MODEL.onnx --trt` lists the network before optimization.
+
+Repeat the min, opt and max groups to build multiple profiles, then select a zero-based `--optimization-profile N`. Without profile groups, `--input-shapes` fixes the supplied inputs. Other dynamic extents default to 1. For a shape tensor, supply values in the profile and use `--values` for execution. Only linear CPU and device I/O are supported. The backend handles FP32, FP16, BF16, INT8, UINT8, INT32, INT64 and bool, including data-dependent output sizes. Use [packed sessions](../backend/trt/runner.mbt) to keep raw bytes and preserve integer precision.
+
+Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
+
+### Replay builder choices
+
+Tactic selection uses TensorRT 10's legacy algorithm selector for Polygraphy compatibility. Omit timing-cache flags in this mode. Only replay choices on a compatible network, profile and device. A requested choice that cannot be verified fails the build. Run the next example after the previous section.
+
+```sh
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx -o target/trt-demo/first.engine --input-shapes 'x:[4,2]' --save-tactics target/trt-demo/first.json
+moon run cmd/moontensorcheck -- inspect tactics target/trt-demo/first.json
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx -o target/trt-demo/replay.engine --input-shapes 'x:[4,2]' --load-tactics target/trt-demo/first.json --save-tactics target/trt-demo/replay.json
+moon run cmd/moontensorcheck -- inspect diff-tactics --good target/trt-demo/first.json --bad target/trt-demo/replay.json --json
+```
+
+The comparison should return empty `candidates`. To investigate inconsistent builds, use `--dir DIR` with `good` and `bad` subdirectories from [debug sessions](DEBUG.md#english). The report lists algorithms found only in failing runs for a given layer. Confirm each suspect by replaying it. Offline inspection preserves signed 64-bit identifiers and compares tensor layouts.
+
+### Verification
+
+The [hardware suite](../tests/accelerators) requires a working GPU, `MTC_TRT_BRIDGE`, the CPU runtime and the [pinned Python oracle dependencies](../tests/accelerators/requirements.txt). Test the optional backend in a separate Python 3.13 environment with matching libraries. No Python package is imported by the native module.
+
+```sh
+PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v
+python benchmarks/runner.py --backend trt --repeats 51
+```
+
+## 简体中文
+
+`--trt` 直接构建和运行 TensorRT 引擎。[MoonBit 后端](../backend/trt)按需加载可选的 C++ 模块。`--provider tensorrt` 仍然选择 [ONNX Runtime 的 TensorRT 执行提供程序](BACKENDS.md#简体中文)。离线比较、ONNX 图编辑和策略文件检查均无需 SDK。
+
+### 构建可选模块
+
+实测环境为 Linux x86-64、TensorRT 10.16.1、CUDA 13、兼容的 NVIDIA 驱动、CMake、C++17 和 nlohmann-json。单独安装匹配的 SDK 头文件和库。如果 CMake 找不到它们，将 `MTC_TRT_INCLUDE` 设为包含 `NvInfer.h` 的目录，`MTC_TRT_LIB` 设为 TensorRT、ONNX 解析器和插件库所在目录。动态加载器还需能找到匹配的 CUDA、TensorRT 和 cuDNN 库。请将 `MTC_TRT_BRIDGE` 设为可信的绝对路径。
+
+```sh
+cmake -S backend/trt/native -B target/trt -DCMAKE_BUILD_TYPE=Release
+cmake --build target/trt --parallel 2
+export MTC_TRT_BRIDGE="$PWD/target/trt/libmtc_trt.so"
+moon build --release --deny-warn
+moon run cmd/moontensorcheck -- inspect runtime --trt --json
+```
+
+只加载可信的引擎、模块和插件。引擎可能包含可执行代码。嵌入的主机代码需要显式启用 `--allow-host-code`。加载引擎时需要兼容的设备和 SDK。已注册插件会保留到进程退出。对照 CPU 时请先配置 [ONNX Runtime](BACKENDS.md#简体中文)。
+
+### 构建、检查和对照
+
+在仓库根目录运行以下命令，使用新的演示目录。先生成 ONNX 模型并查询解析器支持的节点。构建批量范围为 1 至 64、针对 4 优化的引擎，查看实际输入输出、形状范围和融合层。两种运行器在每一轮复用相同输入。
+
+```sh
+python examples/onnxrt/generate.py target/trt-demo
+moon run cmd/moontensorcheck -- inspect capability target/trt-demo/baseline.onnx --json
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx --convert-to trt -o target/trt-demo/demo.engine --trt-min-shapes 'x:[1,2]' --trt-opt-shapes 'x:[4,2]' --trt-max-shapes 'x:[64,2]' --save-timing-cache target/trt-demo/timings.bin
+moon run cmd/moontensorcheck -- inspect model target/trt-demo/demo.engine --show layers --save-input-metadata target/trt-demo/inputs.json --json
+moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx target/trt-demo/demo.engine --threads 1 --shape x 16,2 --iterations 5 --stream --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt --threads 1 --input-shapes 'x:[4,2]' --load-timing-cache target/trt-demo/timings.bin --save-engine target/trt-demo/fixed.plan --iterations 3 --warm-up 1 --atol 0 --rtol 0 --json
+```
+
+本例使用 FP32，流式运行应通过 5 轮，缓存运行应通过 3 轮。其他模型是否能完全一致取决于具体计算，请根据参考输出设置容差。`inspect capability` 遇到不支持的图会输出诊断并返回 1。通过解析后仍须验证能否成功构建。`inspect model MODEL.onnx --trt` 可查看优化前的网络。
+
+重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。目前支持主机和设备上的线性输入输出，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
+
+运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### 回放构建策略
+
+为了与 Polygraphy 交换文件，策略选择沿用 TensorRT 10 的旧版算法选择接口。此时请省略计时缓存参数。仅在网络、优化配置和设备兼容时回放。无法确认已选中指定策略时，构建会失败。完成上一节后执行下例。
+
+```sh
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx -o target/trt-demo/first.engine --input-shapes 'x:[4,2]' --save-tactics target/trt-demo/first.json
+moon run cmd/moontensorcheck -- inspect tactics target/trt-demo/first.json
+moon run cmd/moontensorcheck -- convert target/trt-demo/baseline.onnx -o target/trt-demo/replay.engine --input-shapes 'x:[4,2]' --load-tactics target/trt-demo/first.json --save-tactics target/trt-demo/replay.json
+moon run cmd/moontensorcheck -- inspect diff-tactics --good target/trt-demo/first.json --bad target/trt-demo/replay.json --json
+```
+
+预期 `candidates` 为空。排查构建结果不稳定时，可以用 `--dir DIR` 读取[调试命令](DEBUG.md#简体中文)生成的 `good` 和 `bad` 子目录。报告按层列出只在失败样本中出现的算法。可逐一回放验证这些线索。离线检查会保留完整的有符号 64 位编号，并同时比较张量布局。
+
+### 验证
+
+[硬件测试](../tests/accelerators)需要可用的 GPU、`MTC_TRT_BRIDGE`、CPU 运行库和[固定版本的 Python 对照依赖](../tests/accelerators/requirements.txt)。建议单独使用 Python 3.13 环境并匹配底层库版本。原生模块不依赖 Python 包。
+
+```sh
+PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v
+python benchmarks/runner.py --backend trt --repeats 51
+```

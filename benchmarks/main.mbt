@@ -184,8 +184,8 @@ async fn run(args : ArrayView[String]) -> Unit {
   if mode is ("extract" | "prune") && args.length() == 5 && n > 0 && repeats > 0 {
     return run_graph(args[3], args[4], mode, repeats)
   }
-  if mode == "onnxrt" && args.length() == 4 && n > 0 && repeats > 0 {
-    return run_onnxrt(args[3], n, repeats)
+  if mode is ("onnxrt" | "trt") && args.length() == 4 && n > 0 && repeats > 0 {
+    return measure_runner(mode, args[3], n, repeats)
   }
   guard n > 0 && repeats > 0 && (args.length() == 3 || mode == "elemwise") else {
     fail("expected positive sizes and repeats, file benchmarks use elemwise")

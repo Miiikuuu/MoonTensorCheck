@@ -13,7 +13,8 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.3, runners | [Lazy sessions, buffered and streamed runs, ONNX Runtime](BACKENDS.md#english), symbolic inspection, packed tensors, CPU and GPU provider selection | [CPU oracle checks](../tests/backends/test_onnxrt.py), [opt-in hardware tests](../tests/backends/accelerator.py) and [runner timing](../benchmarks/runner.py) |
 | v0.4, graph tools | [ONNX inspection, interactive HTML, lint, layer outputs, extraction, insertion, cleanup and constant folding](GRAPH.md#english). Structured sparsity, proxy weights, external data and FP16 conversion implemented. | Check transformed graphs, compare outputs where semantics should be preserved and reproduce known failures |
 | v0.5, debugging | [Repeat, classify, archive, replay and reduce](DEBUG.md#english). Direct commands or interactive checks. | [Cross-tool replay](../tests/test_debug.py), [numeric reduction and revalidation](../tests/backends/test_reduce.py) |
-| Accelerator tools | Planned CUDA, TensorRT and TensorRT RTX integration, profiles, calibration, tactic inspection, precision debugging, plugins and multi-device workflows | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
+| v0.6, TensorRT | [Engine building, plan inspection and execution, parser support, profiles, timing caches, plugins and tactic replay](TENSORRT.md#english). Optional Linux C++ module, direct CUDA transfers and packed sessions. | [GPU verification](../tests/accelerators), [offline tactics](../tests/test_tactics.py), [direct benchmarks](../benchmarks/README.md#direct-tensorrt-inference) |
+| Accelerator tools | Planned TensorRT RTX, calibration, precision debugging, plugin workflows and multi-device sharding | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 The scope also includes PyTorch, TensorFlow, reference plugin execution and perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
 
@@ -28,6 +29,7 @@ The scope also includes PyTorch, TensorFlow, reference plugin execution and perc
 | v0.3 推理运行器 | [按需加载、缓存和流式推理、ONNX Runtime](BACKENDS.md#简体中文)、动态形状、原始字节和 CPU/GPU 选择。对照 Polygraphy 逐轮比较，并单独验证硬件。 |
 | v0.4 计算图工具 | [ONNX 读取、检查、离线交互页面、中间输出、提取、插入、清理和常量折叠](GRAPH.md#简体中文)。已支持稀疏检查、剪枝、剥离、替代权重、外部数据和 FP16 转换。对保留语义的变换同时验证图结构和执行结果。 |
 | v0.5 故障定位 | [重复执行、分类、归档、回放和故障缩减](DEBUG.md#简体中文)。支持自定义命令和交互判定，使用 Polygraphy 双向回放并对照实际数值异常，最终候选重新执行。 |
-| 加速器 | 计划覆盖 CUDA、TensorRT、TensorRT RTX、优化配置、校准、策略与精度排查、插件和多设备流程。依赖设备的项目单独记录实测与未测范围。 |
+| v0.6 TensorRT | [引擎构建、检查与推理、解析器支持范围、动态形状、计时缓存、插件加载和策略回放](TENSORRT.md#简体中文)。可选 Linux 模块使用 CUDA 传输，验证与 Polygraphy 双向交换、逐轮结果和端到端耗时。 |
+| 加速器 | 计划覆盖 TensorRT RTX、校准、精度排查、插件工作流和多设备切分。依赖设备的项目单独记录实测与未测范围。 |
 
 PyTorch、TensorFlow、参考插件和感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

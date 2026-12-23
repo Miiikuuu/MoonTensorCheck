@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""The CLI validates direct TensorRT requests before loading any optional SDK."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from cli_support import CLI
+
+
+class TensorRTOptions(unittest.TestCase):
+    def call(self, *args, status=2):
+        with tempfile.TemporaryDirectory() as tmp:
+            case = subprocess.run(
+                [CLI, *args],
+                cwd=tmp,
+                timeout=10,
+                text=True,
+                capture_output=True,
+                env={**os.environ, "MTC_TRT_BRIDGE": str(Path(tmp) / "missing.so")},
+            )
+            self.assertEqual(case.returncode, status, case.stderr + case.stdout)
+            self.assertFalse(list(Path(tmp).iterdir()))
+            return case.stdout if not status else case.stderr
+
+    def test_no_native_module_needed_for_help_or_validation(self):
+        self.assertIn(
+            "--trt-opt-shapes", self.call("convert", "--convert-to", "trt", "--help", status=0)
+        )
+        self.assertIn("--trt", self.call("run", "--help", status=0))
+        for command in [
+            ("inspect", "runtime", "--trt"),
+            ("inspect", "model", "saved.plan"),
+            ("inspect", "capability", "example.onnx"),
+            ("convert", "example.onnx", "-o", "out.engine"),
+            ("run", "saved.engine"),
+            ("run", "example.onnx", "--onnxrt", "--trt"),
+        ]:
+            with self.subTest(argv=command):
+                self.assertIn("MTC_TRT_BRIDGE", self.call(*command))
+
+    def test_invalid_builder_arguments_rejected_before_activation(self):
+        for options in [
+            ["--strongly-typed", "--fp16"],
+            ["--layer-precisions", "add:float32"],
+            ["--trt-min-shapes", "x:[2,2]", "--trt-opt-shapes", "x:[1,2]"],
+            ["--trt-max-shapes", "x:[3,2]", "--trt-opt-shapes", "b:[1,2]"],
+            ["--trt-max-shapes", "x:[3,2]", "--trt-opt-shapes", "x:[1]"],
+            [
+                "--trt-min-shapes",
+                "x:[1]",
+                "--trt-min-shapes",
+                "x:[2]",
+                "--trt-opt-shapes",
+                "x:[3]",
+            ],
+            ["--trt-opt-shapes", "x:[]", "x:[4]"],
+            ["--trt-min-shapes", "x:[N,2]"],
+            ["--trt-min-shapes", "x:1,2"],
+            ["--builder-optimization-level", "6"],
+            ["--avg-timing-iters", "0"],
+            ["--memory-pool-limit", "workspace:9999999999999999G"],
+            ["--save-timing-cache", "./out.engine"],
+        ]:
+            with self.subTest(options=options):
+                error = self.call("convert", "example.onnx", "-o", "out.engine", *options)
+                self.assertNotIn("MTC_TRT_BRIDGE", error)
+
+    def test_run_options_must_have_an_applicable_backend(self):
+        for options in [
+            ["a.onnx", "--fp16"],
+            ["a.engine", "--fp16"],
+            ["a.engine", "--provider", "cuda"],
+            ["a.engine", "--threads", "1"],
+            ["a.engine", "--save-engine", "out.engine"],
+            ["a.onnx", "b.onnx", "--trt", "--save-engine", "out.engine"],
+            [
+                "a.onnx",
+                "--trt",
+                "--save-engine",
+                "out.engine",
+                "--save-outputs",
+                "./out.engine",
+            ],
+            ["a.onnx", "--trt", "--onnxrt", "--name", "only-one"],
+            ["a.engine", "--optimization-profile", "-1"],
+        ]:
+            with self.subTest(options=options):
+                self.assertNotIn("MTC_TRT_BRIDGE", self.call("run", *options))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,67 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/trt"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/trt/tactics",
+  "Miiikuuu/moon_tensor_check/common",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build(Source, settings? : Options, builder? : Config) -> BuildResult raise @moon_tensor_check.InputError
+
+pub fn capability(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], fp16? : Bool, bf16? : Bool, int8? : Bool, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
+
+pub fn inspect(Source, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn network(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn open_packed(Source, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
+
+pub fn options(device? : Int32, profile? : Int32, library? : String, plugins? : ArrayView[String], host_code? : Bool) -> Options raise @moon_tensor_check.InputError
+
+pub fn runner(Source, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
+
+pub fn runtime(settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn shape_range(ReadOnlyArray[Int32], min? : ReadOnlyArray[Int32], max? : ReadOnlyArray[Int32]) -> ShapeRange raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+pub struct BuildResult {
+  engine : Bytes
+  timing_cache : Bytes?
+  tactics : @tactics.Replay?
+  metadata : @json.Json
+}
+
+#derive(@json.ToJson)
+type Config
+
+type Options
+
+type PackedSession
+pub fn PackedSession::close(Self) -> Unit
+pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
+pub fn PackedSession::input_metadata(Self) -> @common.TensorMetadata
+
+#derive(@json.ToJson)
+pub struct ShapeRange {
+  min : ReadOnlyArray[Int32]
+  opt : ReadOnlyArray[Int32]
+  max : ReadOnlyArray[Int32]
+}
+
+pub(all) enum Source {
+  File(String)
+  Memory(Bytes)
+}
+
+// Type aliases
+
+// Traits

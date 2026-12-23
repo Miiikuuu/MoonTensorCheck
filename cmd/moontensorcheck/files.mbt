@@ -67,6 +67,9 @@ let convert_usage =
 
 ///|
 async fn convert(args : ArrayView[String]) -> Int32 {
+  if converts_engine(args) {
+    return convert_engine(args)
+  }
   if !args.contains("-h") &&
     !args.contains("--help") &&
     (

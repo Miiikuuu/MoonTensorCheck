@@ -5,7 +5,10 @@ let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
   #|       moontensorcheck debug repeat|reduce ... --check PROGRAM [ARGS...]
-  #|       moontensorcheck inspect runtime [--json]
+  #|       moontensorcheck inspect runtime [--trt] [--json]
+  #|       moontensorcheck inspect capability MODEL.onnx [--json]
+  #|       moontensorcheck convert MODEL.onnx -o MODEL.engine [--convert-to trt]
+  #|       moontensorcheck run MODEL.engine | MODEL.onnx --onnxrt --trt
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json]
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]

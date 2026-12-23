@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+let trt_usage =
+  #|Usage: moontensorcheck convert MODEL.onnx --convert-to trt -o MODEL.engine
+  #|       moontensorcheck run MODEL.onnx [--onnxrt] --trt [--save-engine MODEL.engine]
+  #|       moontensorcheck run MODEL.engine [--optimization-profile N]
+  #|       moontensorcheck inspect runtime --trt
+  #|       moontensorcheck inspect capability MODEL.onnx
+  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
+  #|  --trt-min-shapes NAME:[D,...]...   Lower bounds
+  #|  --trt-opt-shapes NAME:[D,...]...   Optimization point
+  #|  --trt-max-shapes NAME:[D,...]...   Upper bounds
+  #|  Repeat shape groups in order for multiple profiles.
+  #|  --input-shapes NAME:[D,...]...     Concrete sample or fixed profile
+  #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
+  #|  --precision-constraints prefer|obey --layer-precisions LAYER:DTYPE...
+  #|  --builder-optimization-level 0..5 --avg-timing-iters N
+  #|  --memory-pool-limit workspace:SIZE   Bytes or K, M, G suffix
+  #|  --load-timing-cache FILE --save-timing-cache FILE
+  #|  --load-tactics FILE --save-tactics FILE   Use instead of a timing cache
+  #|  --profiling-verbosity none|layer_names_only|detailed
+  #|  --device N --plugins PATH... --allow-host-code
+  #|  Use only trusted engines and plugins. See docs/TENSORRT.md for setup.
+
+///|
+priv struct TrtArgs {
+  flags : Map[String, Bool]
+  values : Map[String, String]
+  shapes : Map[String, Array[Map[String, ReadOnlyArray[Int32]]]]
+  plugins : Array[String]
+  precisions : Map[String, String]
+}
+
+///|
+fn TrtArgs::new() -> TrtArgs {
+  { flags: {}, values: {}, shapes: {}, plugins: [], precisions: {}, }
+}
+
+///|
+fn engine_path(path : String) -> Bool {
+  let file = path.to_lower()
+  file.has_suffix(".engine") ||
+  file.has_suffix(".plan") ||
+  file.has_suffix(".trt")
+}
+
+///|
+fn named_shapes(
+  args : ArrayView[String],
+  shapes : Map[String, ReadOnlyArray[Int32]],
+) -> Unit raise @mtc.InputError {
+  guard !args.is_empty() else { raise @mtc.InvalidInput("missing shapes") }
+  for value in args {
+    guard value.rev_split_once(":") is Some((name, shape)) &&
+      !name.is_empty() &&
+      !shapes.contains(name.to_owned()) &&
+      shape.has_prefix("[") &&
+      shape.has_suffix("]") else {
+      raise @mtc.InvalidInput("expected unique NAME:[D,...], got \{value}")
+    }
+    shapes[name.to_owned()] = parse_dims(
+      if shape == "[]" {
+        "[]"
+      } else {
+        shape[1:shape.length() - 1].to_owned()
+      },
+    )
+  }
+}
+
+///|
+fn TrtArgs::consume(
+  self : TrtArgs,
+  args : ArrayView[String],
+  i : Int32,
+) -> Int32 raise @mtc.InputError {
+  let flag = match args[i] {
+    "--profile" => "--optimization-profile"
+    "--sparse" => "--sparse-weights"
+    value => value
+  }
+  match flag {
+    "--trt"
+    | "--allow-host-code"
+    | "--strongly-typed"
+    | "--version-compatible"
+    | "--refittable"
+    | "--sparse-weights"
+    | "--fp16"
+    | "--bf16"
+    | "--int8"
+    | "--tf32" => {
+      self.flags[flag] = true
+      i + 1
+    }
+    "--optimization-profile"
+    | "--load-timing-cache"
+    | "--save-timing-cache"
+    | "--save-tactics"
+    | "--load-tactics"
+    | "--save-engine"
+    | "--precision-constraints"
+    | "--memory-pool-limit"
+    | "--builder-optimization-level"
+    | "--avg-timing-iters"
+    | "--profiling-verbosity" => {
+      guard !self.values.contains(flag) &&
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") &&
+        !args[i + 1].is_blank() else {
+        raise @mtc.InvalidInput("duplicate or missing value for \{flag}")
+      }
+      self.values[flag] = args[i + 1]
+      i + 2
+    }
+    "--trt-min-shapes"
+    | "--trt-opt-shapes"
+    | "--trt-max-shapes"
+    | "--plugins"
+    | "--layer-precisions" => {
+      let end = list_end(args, i + 1)
+      guard end > i + 1 else {
+        raise @mtc.InvalidInput("missing value for \{flag}")
+      }
+      let values = args[i + 1:end]
+      if flag == "--plugins" {
+        for path in values {
+          self.plugins.push(path)
+        }
+      } else if flag == "--layer-precisions" {
+        for item in values {
+          guard item.rev_split_once(":") is Some((name, dtype)) &&
+            !self.precisions.contains(name.to_owned()) else {
+            raise @mtc.InvalidInput("expected unique LAYER:DTYPE, got \{item}")
+          }
+          self.precisions[name.to_owned()] = dtype.to_owned()
+        }
+      } else {
+        let shapes = Map([])
+        named_shapes(values, shapes)
+        if !self.shapes.contains(flag) {
+          self.shapes[flag] = []
+        }
+        self.shapes[flag].push(shapes)
+      }
+      end
+    }
+    _ => i
+  }
+}
+
+///|
+fn TrtArgs::number(
+  self : TrtArgs,
+  flag : String,
+) -> Int32? raise @mtc.InputError {
+  guard self.values.get(flag) is Some(text) else { return None }
+  let n = @string.parse_int(text) catch {
+    _ => raise @mtc.InvalidInput("invalid integer for \{flag}: \{text}")
+  }
+  Some(n)
+}
+
+///|
+fn TrtArgs::settings(
+  self : TrtArgs,
+  device : Int32?,
+) -> @trt.Options raise @mtc.InputError {
+  @trt.options(
+    device?,
+    profile?=self.number("--optimization-profile"),
+    plugins=self.plugins,
+    host_code=self.flags.contains("--allow-host-code"),
+  )
+}
+
+///|
+fn TrtArgs::profiles(
+  self : TrtArgs,
+  sample : Map[String, ReadOnlyArray[Int32]],
+) -> Array[Map[String, @trt.ShapeRange]] raise @mtc.InputError {
+  let lo = self.shapes.get("--trt-min-shapes").unwrap_or([])
+  let mid = self.shapes.get("--trt-opt-shapes").unwrap_or([])
+  let hi = self.shapes.get("--trt-max-shapes").unwrap_or([])
+  let count = lo.length().max(mid.length()).max(hi.length())
+  let results = []
+  if count == 0 && !sample.is_empty() {
+    let profile = Map([])
+    for name, dims in sample {
+      profile[name] = @trt.shape_range(dims)
+    }
+    results.push(profile)
+  }
+  for list in [lo, mid, hi] {
+    guard list.is_empty() || list.length() == count else {
+      raise @mtc.InvalidInput(
+        "expected matching numbers of min/opt/max profiles",
+      )
+    }
+  }
+  for i in 0..<count {
+    let minimum = if lo.is_empty() { Map([]) } else { lo[i] }
+    let optimum = if mid.is_empty() { Map([]) } else { mid[i] }
+    let maximum = if hi.is_empty() { Map([]) } else { hi[i] }
+    let profile = Map([])
+    for group in [minimum, optimum, maximum] {
+      for name, dims in group {
+        guard (minimum.is_empty() || minimum.contains(name)) &&
+          (optimum.is_empty() || optimum.contains(name)) &&
+          (maximum.is_empty() || maximum.contains(name)) else {
+          raise @mtc.InvalidInput(
+            "inconsistent min/opt/max names for profile \{i}",
+          )
+        }
+        if !profile.contains(name) {
+          let opt = optimum.get(name).unwrap_or(dims)
+          profile[name] = @trt.shape_range(
+            opt,
+            min?=minimum.get(name),
+            max?=maximum.get(name),
+          )
+        }
+      }
+    }
+    results.push(profile)
+  }
+  results
+}
+
+///|
+fn workspace_bytes(value : String) -> Int64 raise @mtc.InputError {
+  guard value.split_once(":") is Some(("workspace", raw)) else {
+    raise @mtc.InvalidInput("expected workspace:SIZE")
+  }
+  let scale = match raw.to_owned().to_upper() {
+    s if s.has_suffix("K") => 1024L
+    s if s.has_suffix("M") => 1048576L
+    s if s.has_suffix("G") => 1073741824L
+    _ => 1L
+  }
+  let text = if scale == 1L { raw } else { raw[:raw.length() - 1] }
+  let n = @string.parse_int64(text) catch {
+    _ => raise @mtc.InvalidInput("invalid workspace size: \{raw}")
+  }
+  guard n > 0 && n <= 9007199254740991L / scale else {
+    raise @mtc.InvalidInput("workspace size out of range")
+  }
+  n * scale
+}
+
+///|
+fn TrtArgs::builder(
+  self : TrtArgs,
+  replay : @tactics.Replay?,
+  sample : Map[String, ReadOnlyArray[Int32]],
+) -> @trt.Config raise @mtc.InputError {
+  let workspace = if self.values.get("--memory-pool-limit") is Some(raw) {
+    workspace_bytes(raw)
+  } else {
+    0L
+  }
+  @trt.config(
+    profiles=self.profiles(sample),
+    fp16=self.flags.contains("--fp16"),
+    bf16=self.flags.contains("--bf16"),
+    tf32=self.flags.contains("--tf32"),
+    int8=self.flags.contains("--int8"),
+    strongly_typed=self.flags.contains("--strongly-typed"),
+    version_compatible=self.flags.contains("--version-compatible"),
+    refittable=self.flags.contains("--refittable"),
+    sparse=self.flags.contains("--sparse-weights"),
+    precision_constraints?=self.values.get("--precision-constraints"),
+    precisions=self.precisions,
+    workspace~,
+    optimization_level?=self.number("--builder-optimization-level"),
+    timing_iterations?=self.number("--avg-timing-iters"),
+    verbosity?=self.values.get("--profiling-verbosity"),
+    timing_cache?=self.values.get("--load-timing-cache"),
+    collect_timing=self.values.contains("--save-timing-cache"),
+    tactics?=replay,
+    collect_tactics=self.values.contains("--save-tactics"),
+  )
+}
+
+///|
+fn TrtArgs::has_builder_args(self : TrtArgs) -> Bool {
+  !self.shapes.is_empty() ||
+  !self.precisions.is_empty() ||
+  self.flags.keys().any(k => k != "--trt" && k != "--allow-host-code") ||
+  self.values.keys().any(k => k != "--optimization-profile")
+}
+
+///|
+fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
+  self.flags.is_empty() &&
+  self.values.is_empty() &&
+  self.shapes.is_empty() &&
+  self.precisions.is_empty() &&
+  self.plugins.is_empty()
+}

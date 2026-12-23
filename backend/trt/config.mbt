@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// Adapted from Polygraphy backend/trt/config.py. The native module applies
+// precision settings, optimization profiles and cache options to the SDK.
+
+///|
+/// Settings shared by engine loading, inspection and construction.
+struct Options {
+  library : String
+  profile : Int32
+  device : Int32
+  plugins : ReadOnlyArray[String]
+  host_code : Bool
+}
+
+///|
+/// Select the optional module, CUDA device and optimization profile.
+/// Pass only trusted plugins and engines. Embedded host code is disabled
+/// unless explicitly enabled for a version-compatible engine.
+pub fn options(
+  device~ : Int32 = 0,
+  profile~ : Int32 = 0,
+  library? : String,
+  plugins~ : ArrayView[String] = [],
+  host_code~ : Bool = false,
+) -> Options raise @mtc.InputError {
+  guard device >= 0 && profile >= 0 else {
+    raise @mtc.InvalidInput("TensorRT device and profile must be nonnegative")
+  }
+  let library = library.unwrap_or(
+    @env.get_env_var("MTC_TRT_BRIDGE").unwrap_or("libmtc_trt.so"),
+  )
+  valid_name(library)
+  for path in plugins {
+    valid_name(path)
+  }
+  {
+    library,
+    device,
+    profile,
+    plugins: ReadOnlyArray::from_array(plugins.to_owned()),
+    host_code,
+  }
+}
+
+///|
+/// Immutable TensorRT builder settings.
+#derive(ToJson)
+struct Config {
+  profiles : Array[Map[String, ShapeRange]]
+  fp16 : Bool
+  bf16 : Bool
+  int8 : Bool
+  tf32 : Bool
+  sparse : Bool
+  strongly_typed : Bool
+  version_compatible : Bool
+  refittable : Bool
+  precisions : Map[String, String]
+  precision_constraints : String
+  workspace : Double
+  optimization_level : Int32
+  timing_iterations : Int32
+  verbosity : String
+  timing_cache : String
+  collect_timing : Bool
+  tactics : Json
+  collect_tactics : Bool
+}
+
+///|
+/// Configure the ONNX builder. Missing dynamic extents default to one.
+/// An input shape tensor requires explicit values in every profile.
+/// Reuse a compatible cache with timing_cache. Set collect_timing to return
+/// a new serialized cache with the engine.
+pub fn config(
+  profiles~ : ArrayView[Map[String, ShapeRange]] = [],
+  fp16~ : Bool = false,
+  bf16~ : Bool = false,
+  int8~ : Bool = false,
+  tf32~ : Bool = false,
+  sparse~ : Bool = false,
+  strongly_typed~ : Bool = false,
+  version_compatible~ : Bool = false,
+  refittable~ : Bool = false,
+  precisions~ : Map[String, String] = {},
+  precision_constraints~ : String = "none",
+  workspace~ : Int64 = 0L,
+  optimization_level~ : Int32 = 3,
+  timing_iterations~ : Int32 = 1,
+  verbosity~ : String = "detailed",
+  timing_cache? : String,
+  collect_timing~ : Bool = false,
+  tactics? : @tactics.Replay,
+  collect_tactics~ : Bool = false,
+) -> Config raise @mtc.InputError {
+  guard !strongly_typed ||
+    (
+      !fp16 &&
+      !bf16 &&
+      !int8 &&
+      precisions.is_empty() &&
+      precision_constraints == "none"
+    ) else {
+    raise @mtc.InvalidInput("strong typing conflicts with precision overrides")
+  }
+  guard workspace >= 0L &&
+    workspace <= 9007199254740991L &&
+    optimization_level >= 0 &&
+    optimization_level <= 5 &&
+    timing_iterations > 0 else {
+    raise @mtc.InvalidInput(
+      "invalid workspace, builder optimization level or timing count",
+    )
+  }
+  guard verbosity is ("none" | "layer_names_only" | "detailed") &&
+    precision_constraints is ("none" | "prefer" | "obey") else {
+    raise @mtc.InvalidInput(
+      "invalid profiling verbosity or precision constraint",
+    )
+  }
+  guard precisions.is_empty() || precision_constraints != "none" else {
+    raise @mtc.InvalidInput(
+      "layer precisions require prefer or obey constraints",
+    )
+  }
+  for layer, dtype in precisions {
+    valid_name(layer)
+    guard dtype is ("float32" | "float16" | "bfloat16" | "int8") else {
+      raise @mtc.InvalidInput("unsupported precision for \{layer}: \{dtype}")
+    }
+  }
+  guard (tactics is None && !collect_tactics) ||
+    (timing_cache is None && !collect_timing) else {
+    raise @mtc.InvalidInput(
+      "tactic selection and timing caches are mutually exclusive",
+    )
+  }
+  if timing_cache is Some(path) {
+    valid_name(path)
+  }
+  let snapshot = []
+  for profile in profiles {
+    for name, _ in profile {
+      valid_name(name)
+    }
+    snapshot.push(profile.copy())
+  }
+  {
+    profiles: snapshot,
+    fp16,
+    bf16,
+    int8,
+    tf32,
+    sparse,
+    strongly_typed,
+    version_compatible,
+    refittable,
+    precisions: precisions.copy(),
+    precision_constraints,
+    workspace: workspace.to_double(),
+    optimization_level,
+    timing_iterations,
+    verbosity,
+    timing_cache: timing_cache.unwrap_or(""),
+    collect_timing,
+    tactics: if tactics is Some(record) {
+      @json.to_json(record)
+    } else {
+      Json::null()
+    },
+    collect_tactics,
+  }
+}

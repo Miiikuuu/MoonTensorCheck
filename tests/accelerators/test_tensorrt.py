@@ -1,0 +1,348 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Native TensorRT execution and bidirectional Polygraphy integration."""
+
+import json
+
+import onnx
+from graph_support import FP, graph, node, port
+from onnx import TensorProto as T
+from trt_support import BOUNDS, EXACT, EngineTest, call, report, upstream
+
+
+class NativeTensorRT(EngineTest):
+    def test_runtime_network_profiles_and_inspector(self):
+        runtime = report("inspect", "runtime", "--trt")
+        self.assertTrue(runtime["devices"][0]["name"])
+        self.assertGreaterEqual(runtime["tensorrt"], 101100)
+        self.assertEqual(self.build["size"], self.engine.stat().st_size)
+        self.assertGreater(self.cache.stat().st_size, 0)
+        network = report("inspect", "model", self.model, "--trt")
+        self.assertIn("relu", [layer["name"] for layer in network["layers"]])
+        metadata = self.root / "inputs.json"
+        details = self.root / "layers.json"
+        info = report(
+            "inspect",
+            "model",
+            self.engine,
+            "--show",
+            "layers",
+            "--save-input-metadata",
+            metadata,
+            "--save-layer-info",
+            details,
+        )
+        self.assertEqual(info["inputs"][0]["shape"], [-1, 2])
+        self.assertEqual(info["outputs"][1]["name"], "sum")
+        self.assertEqual(info["profiles"][0]["x"]["opt"], [4, 2])
+        self.assertEqual(json.loads(metadata.read_text())["inputs"][0]["max_shape"], [64, 2])
+        self.assertEqual(json.loads(details.read_text()), info["inspector"])
+        self.assertEqual(len(info["inspector"]["Layers"]), info["num_layers"])
+        self.assertGreater(info["num_layers"], 0)
+
+    def test_polygraphy_loads_our_plan_and_we_read_its_plan_and_results(self):
+        inputs = self.root / "inputs.json"
+        outputs = self.root / "results.json"
+        oracle = self.root / "reference.engine"
+        upstream(
+            "run",
+            self.engine,
+            "--trt",
+            "--input-shapes",
+            "x:[16,2]",
+            "--iterations",
+            "3",
+            "--save-inputs",
+            inputs,
+            "--save-outputs",
+            outputs,
+        )
+        replay = ["--load-inputs", inputs, "--load-outputs", outputs, *EXACT]
+        self.assert_exact(report("run", self.engine, *replay), 3)
+        upstream("convert", self.model, "--convert-to", "trt", "-o", oracle, *BOUNDS)
+        self.assert_exact(report("run", oracle, *replay, "--stream"), 3)
+        self.assert_exact(
+            report("run", self.engine, oracle, "--load-inputs", inputs, *EXACT), 3
+        )
+
+    def test_run_compare_and_detect_an_actual_bias(self):
+        output = self.root / "combined.engine"
+        result = report(
+            "run",
+            self.model,
+            "--onnxrt",
+            "--trt",
+            "--save-engine",
+            output,
+            "--load-timing-cache",
+            self.cache,
+            "--shape",
+            "x",
+            "8,2",
+            "--iterations",
+            "4",
+            "--warm-up",
+            "2",
+            "--threads",
+            "1",
+            *EXACT,
+        )
+        self.assert_exact(result, 4)
+        self.assertTrue(output.is_file())
+        result = report(
+            "run",
+            self.changed,
+            output,
+            "--stream",
+            "--threads",
+            "1",
+            "--shape",
+            "x",
+            "8,2",
+            "--iterations",
+            "3",
+            *EXACT,
+            status=1,
+        )
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["first_failure"], "y")
+        self.assertEqual(result["pairs"][0]["mismatched"], 3)
+
+    def test_multiple_profiles_bounds_and_timing_cache(self):
+        engine = self.root / "multi.plan"
+        cache = self.root / "new.cache"
+        report(
+            "convert",
+            self.model,
+            "-o",
+            engine,
+            "--trt-min-shapes",
+            "x:[1,2]",
+            "--trt-opt-shapes",
+            "x:[4,2]",
+            "--trt-max-shapes",
+            "x:[8,2]",
+            "--trt-min-shapes",
+            "x:[16,2]",
+            "--trt-opt-shapes",
+            "x:[24,2]",
+            "--trt-max-shapes",
+            "x:[64,2]",
+            "--load-timing-cache",
+            self.cache,
+            "--save-timing-cache",
+            cache,
+        )
+        self.assertGreater(cache.stat().st_size, 0)
+        info = report("inspect", "model", engine, "--profile", "1")
+        self.assertEqual(info["num_profiles"], 2)
+        self.assertEqual(info["inputs"][0]["min_shape"], [16, 2])
+        for profile, size in [(0, 1), (0, 8), (1, 16), (1, 32), (1, 64)]:
+            with self.subTest(profile=profile, size=size):
+                result = report(
+                    "run",
+                    self.model,
+                    engine,
+                    "--threads",
+                    "1",
+                    "--shape",
+                    "x",
+                    f"{size},2",
+                    "--optimization-profile",
+                    str(profile),
+                    "--iterations",
+                    "2",
+                    *EXACT,
+                )
+                self.assert_exact(result, 2)
+        self.assertIn("dimension", call("run", engine, "--shape", "x", "32,2", status=2))
+        self.assertIn("profile", call("run", engine, "--profile", "2", status=2))
+
+    def test_execution_shape_and_data_dependent_empty_output(self):
+        model = self.root / "nonzero.onnx"
+        onnx.save(
+            graph(
+                [node("NonZero", ["x"], ["y"], name="positions")],
+                [port("x", FP, [2, 3])],
+                [port("y", T.INT64, [2, "n"])],
+            ),
+            model,
+        )
+        engine = self.root / "nonzero.engine"
+        call("convert", model, "-o", engine)
+        feeds = self.root / "inputs.json"
+        samples = [[0, 3, 0, 2, 0, 1], [0] * 6, [1] * 6, [1, 0, 1, 0, 0, 0]]
+        feeds.write_text(
+            json.dumps(
+                {
+                    "inputs": [
+                        {
+                            "tensors": [
+                                {
+                                    "name": "x",
+                                    "dtype": "float32",
+                                    "shape": [2, 3],
+                                    "data": sample,
+                                }
+                            ]
+                        }
+                        for sample in samples
+                    ]
+                }
+            )
+        )
+        result = report("run", model, engine, "--load-inputs", feeds, "--threads", "1", *EXACT)
+        self.assert_exact(result, 4)
+        iterations = result["pairs"][0]["iterations"]
+        self.assertEqual(
+            [row["checks"][0]["actual"]["shape"] for row in iterations],
+            [[2, 3], [2, 0], [2, 6], [2, 2]],
+        )
+
+    def test_shape_tensor_input(self):
+        model = self.root / "reshape.onnx"
+        onnx.save(
+            graph(
+                [node("Reshape", ["x", "shape"], ["y"], name="reshape")],
+                [port("x", FP, [6]), port("shape", T.INT64, [2])],
+                [port("y", FP, ["rows", "cols"])],
+            ),
+            model,
+        )
+        engine = self.root / "reshape.engine"
+        call(
+            "convert",
+            model,
+            "-o",
+            engine,
+            "--trt-min-shapes",
+            "shape:[1,1]",
+            "--trt-opt-shapes",
+            "shape:[2,3]",
+            "--trt-max-shapes",
+            "shape:[6,6]",
+        )
+        result = report(
+            "run", model, engine, "--values", "shape", "3,2", "--threads", "1", *EXACT
+        )
+        self.assert_exact(result, 1)
+        self.assertEqual(
+            result["pairs"][0]["iterations"][0]["checks"][0]["actual"]["shape"], [3, 2]
+        )
+
+    def test_capability_and_rejected_network(self):
+        self.assertTrue(report("inspect", "capability", self.model)["supported"])
+        bad = self.root / "bad.onnx"
+        out = self.root / "bad.engine"
+        onnx.save(
+            graph(
+                [node("NoSuchMtcOp", ["x"], ["y"], name="bad")],
+                [port("x", FP, [2, 3])],
+                [port("y", FP, [2, 3])],
+            ),
+            bad,
+        )
+        diag = report("inspect", "capability", bad, status=1)
+        self.assertFalse(diag["supported"])
+        self.assertEqual(diag["errors"][0]["op"], "NoSuchMtcOp")
+        self.assertIn("parser", call("convert", bad, "-o", out, status=2))
+        self.assertFalse(out.exists())
+
+    def test_failures_preserve_artifacts(self):
+        out = self.root / "saved.engine"
+        for args in [
+            ["--trt-opt-shapes", "z:[2,2]"],
+            ["--trt-opt-shapes", "x:[4,3]"],
+            ["--load-timing-cache", self.root / "missing"],
+            ["--plugins", self.root / "missing.so"],
+            ["--device", "256"],
+        ]:
+            with self.subTest(args=args):
+                call("convert", self.model, "-o", out, *args, status=2)
+                self.assertFalse(out.exists())
+        out.write_bytes(b"keep")
+        call("convert", self.model, "-o", out, status=2)
+        self.assertEqual(out.read_bytes(), b"keep")
+
+    def test_record_and_replay_builder_choices_in_both_directions(self):
+        choices = self.root / "choices.json"
+        oracle = self.root / "oracle.json"
+        copy = self.root / "copy.json"
+        fixed = ["--input-shapes", "x:[4,2]"]
+        call(
+            "convert",
+            self.model,
+            "-o",
+            self.root / "one.engine",
+            *fixed,
+            "--save-tactics",
+            choices,
+        )
+        loaded = report("inspect", "tactics", choices)
+        self.assertGreater(len(loaded["replay"]), 0)
+        upstream("inspect", "tactics", choices)
+        upstream(
+            "convert",
+            self.model,
+            "--convert-to",
+            "trt",
+            "-o",
+            self.root / "two.engine",
+            *fixed,
+            "--save-tactics",
+            oracle,
+            "--profiling-verbosity",
+            "detailed",
+        )
+        call(
+            "convert",
+            self.model,
+            "-o",
+            self.root / "three.engine",
+            *fixed,
+            "--load-tactics",
+            oracle,
+            "--save-tactics",
+            copy,
+        )
+        self.assertEqual(json.loads(oracle.read_text()), json.loads(copy.read_text()))
+        self.assertEqual(
+            report("inspect", "diff-tactics", "--good", oracle, "--bad", copy)["candidates"], {}
+        )
+        corrupt = self.root / "unavailable.json"
+        key = next(iter(loaded["replay"]))
+        loaded["replay"][key]["tactic"] = 2**63 - 1
+        corrupt.write_text(json.dumps(loaded))
+        target = self.root / "never.engine"
+        self.assertIn(
+            "tactic",
+            call(
+                "convert", self.model, "-o", target, *fixed, "--load-tactics", corrupt, status=2
+            ),
+        )
+        self.assertFalse(target.exists())
+
+    def test_chunked_transfers_tail_and_prior_iteration_ownership(self):
+        # Two values past the first MiB. Different feeds expose stale writes
+        # and aliases between consecutive outputs.
+        for count in (131073, 262144):
+            with self.subTest(rows=count):
+                result = report(
+                    "run",
+                    self.model,
+                    "--onnxrt",
+                    "--trt",
+                    "--threads",
+                    "1",
+                    "--input-shapes",
+                    f"x:[{count},2]",
+                    "--iterations",
+                    "3",
+                    "--range",
+                    "-2",
+                    "2",
+                    *EXACT,
+                )
+                self.assert_exact(result, 3)
+                for iteration in result["pairs"][0]["iterations"]:
+                    self.assertEqual(iteration["checks"][0]["stats"]["count"], 2 * count)

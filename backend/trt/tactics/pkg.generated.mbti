@@ -1,0 +1,51 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/trt/tactics"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn difference(ArrayView[Replay], ArrayView[Replay]) -> Map[String, Array[Algorithm]]
+
+pub fn parse(String) -> Replay raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub struct Algorithm {
+  implementation : Integer
+  tactic : Integer
+  inputs : Array[TensorInfo]
+  outputs : Array[TensorInfo]
+  polygraphy_class : String
+}
+
+#derive(Eq)
+pub struct Integer {
+  value : Int64
+}
+pub impl @json.FromJson for Integer
+pub impl @json.ToJson for Integer
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct Replay {
+  replay : Map[String, Algorithm]
+  polygraphy_class : String
+}
+
+#derive(Eq, @json.FromJson)
+pub struct TensorInfo {
+  dtype : String
+  strides : Array[Integer]
+  vectorized_dim : Int32?
+  components_per_element : Int32?
+  polygraphy_class : String
+}
+pub impl @json.ToJson for TensorInfo
+
+// Type aliases
+
+// Traits

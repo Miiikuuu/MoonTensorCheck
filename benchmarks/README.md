@@ -106,6 +106,18 @@ Follow [backend setup](../docs/BACKENDS.md#english), build in release mode and r
 
 The general runner converts between comparison doubles and FP32 each time. PackedSession starts with typed bytes and preserves the output dtype. For a million elements the pre-optimization byte writer path took 4,614 µs in a 51-repeat sample. Native float conversion removed two intermediate buffers. Large typed arrays remain faster in Polygraphy on this workload. Small, lightweight graphs primarily expose call overhead. These timings depend on the graph, provider, host and memory traffic.
 
+### Direct TensorRT inference
+
+Prepare the [optional SDK module](../docs/TENSORRT.md#english) and run `python benchmarks/runner.py --backend trt --repeats 51`. The script builds one FP32 engine per size, runs the same plan in every implementation, warms up five times and checks 17 values and the row sum. The [measurements](tensorrt.csv) are end-to-end medians in microseconds across three trials on a GeForce RTX 4060 Laptop GPU, TensorRT 10.16.1.11, CUDA 13 and Polygraphy 0.53.6. Engine construction, activation and initial input generation are excluded. `run_us` includes staging, copies and synchronization in the native TensorRT session. Compare wall times across implementations because nested timer boundaries differ.
+
+| Elements | Original runner | Runner | PackedSession | Polygraphy TrtRunner |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 | 16.550 | 14.517 | 14.065 | 390.084 |
+| 65,536 | 316.214 | 109.982 | 96.385 | 480.793 |
+| 1,000,000 | 4,955.228 | 1,069.789 | 984.328 | 1,271.048 |
+
+The original local prototype used generic byte serialization. The optimized runner converts FP32 directly in pinned memory. Device buffers of at least 1 MiB transfer in 256 KiB blocks so CPU work overlaps with DMA. The packed API avoids conversion and returns owned bytes. Both native paths check all elements in separate [large-output tests](../tests/accelerators). This small graph measures binding, conversion and transfer costs. Results vary with GPU contention, model and driver.
+
 ### ONNX graph edits
 
 Use the [model environment](../docs/BACKENDS.md#english) and run `moon build --release` first. The [benchmark](graph.py) measures parsing an in-memory ONNX model, editing it and serializing the result. It excludes I/O, imports and fixture generation. Each run checks the edited graph with ONNX and compares every initializer value, the node types and input/output metadata with Polygraphy.
@@ -159,6 +171,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 按[运行库说明](../docs/BACKENDS.md#简体中文)准备环境，在 Linux 上执行 `taskset -c 6 python benchmarks/runner.py --repeats 101`。上表按 3 次独立进程的中位数记录微秒耗时。CPU 单线程执行 Relu、Add 和行求和，先预热 5 次。计入输入校验、运行和输出生成，排除加载模型和准备输入的时间。
 
 普通接口每次在 Double 和 FP32 之间转换。PackedSession 接收已经准备好的原始字节，保留输出类型。100 万元素时两者分别为 1.48 和 0.64 毫秒，Polygraphy 为 0.61 毫秒。小模型更容易体现调用开销的差异。这组数据仅代表此模型和测试环境。
+
+### TensorRT 直接推理
+
+按[可选 SDK 模块说明](../docs/TENSORRT.md#简体中文)准备环境，运行 `python benchmarks/runner.py --backend trt --repeats 51`。同一个 FP32 引擎预热 5 次，每次测试检查 17 个采样值和行和。[实测记录](tensorrt.csv)使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、CUDA 13 和 Polygraphy 0.53.6。上表记录三组中位数，单位为微秒。计入输入校验、传输、同步和输出生成，排除构建、激活和生成样本。各后端的内部计时范围不同，跨工具对照以端到端时间为准。
+
+100 万个元素时，普通接口从 4.955 毫秒降到 1.070 毫秒，原始字节接口为 0.984 毫秒，Polygraphy 为 1.271 毫秒。优化包括直接在锁页内存中转换 FP32，以及对至少 1 MiB 的设备缓冲区按 256 KiB 分块传输。另有[硬件测试](../tests/accelerators)逐个核对输出。用例主要体现调用、转换和传输成本，不能外推到其他模型或设备。
 
 ### ONNX 计算图编辑
 

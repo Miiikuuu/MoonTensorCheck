@@ -12,12 +12,21 @@ priv struct RunnerMeasurement {
 }
 
 ///|
-fn run_onnxrt(model : String, n : Int32, repeats : Int32) -> Unit raise {
+fn measure_runner(
+  mode : String,
+  model : String,
+  n : Int32,
+  repeats : Int32,
+) -> Unit raise {
   let values = ReadOnlyArray::makei(n, i => (i % 32 - 16).to_double() / 16.0)
   let feed = @mtc.from_tensors([
     { name: "x", dtype: "float32", shape: [1, n], data: values, },
   ])
-  let runner = @onnxrt.runner(File(model), settings=@onnxrt.options(threads=1))
+  let runner = if mode == "trt" {
+    @trt.runner(File(model))
+  } else {
+    @onnxrt.runner(File(model), settings=@onnxrt.options(threads=1))
+  }
   let result = runner.with_session(active => {
     let wall_us = []
     let run_us = []
@@ -43,18 +52,34 @@ fn run_onnxrt(model : String, n : Int32, repeats : Int32) -> Unit raise {
     RunnerMeasurement::{ wall_us, run_us, sample, sum, }
   })
   let packed = @mtc.PackedTensor::from_tensor(feed.get("x").unwrap())
-  let session = @onnxrt.open_packed(
-    File(model),
-    settings=@onnxrt.options(threads=1),
-  )
-  defer session.close()
+  let raw = if mode == "trt" {
+    let session = @trt.open_packed(File(model))
+    defer session.close()
+    measure_packed(n, repeats, () => session.infer([packed]))
+  } else {
+    let session = @onnxrt.open_packed(
+      File(model),
+      settings=@onnxrt.options(threads=1),
+    )
+    defer session.close()
+    measure_packed(n, repeats, () => session.infer([packed]))
+  }
+  println(@json.to_json([result, raw]).stringify())
+}
+
+///|
+fn measure_packed(
+  n : Int32,
+  repeats : Int32,
+  infer : () -> (Array[@mtc.PackedTensor], Double) raise @mtc.InputError,
+) -> RunnerMeasurement raise {
   let wall_us = []
   let run_us = []
   let sample = []
   let mut sum = 0.0
   for i in -5..<repeats {
     let t = @bench.monotonic_clock_start()
-    let (outputs, seconds) = session.infer([packed])
+    let (outputs, seconds) = infer()
     let us = @bench.monotonic_clock_end(t)
     if i >= 0 {
       wall_us.push(us)
@@ -69,6 +94,5 @@ fn run_onnxrt(model : String, n : Int32, repeats : Int32) -> Unit raise {
       sum = outputs[1].unpack().data[0]
     }
   }
-  let raw = RunnerMeasurement::{ wall_us, run_us, sample, sum, }
-  println(@json.to_json([result, raw]).stringify())
+  { wall_us, run_us, sample, sum, }
 }
