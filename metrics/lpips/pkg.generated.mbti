@@ -1,0 +1,22 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/metrics/lpips"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/onnxrt",
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type Scorer
+pub fn Scorer::close(Self) -> Unit
+pub fn Scorer::compare(Self, @comparator.Tensors, @comparator.Tensors, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise @moon_tensor_check.InputError
+pub fn Scorer::new(@onnxrt.Model, settings? : @onnxrt.Options) -> Self
+
+// Type aliases
+
+// Traits

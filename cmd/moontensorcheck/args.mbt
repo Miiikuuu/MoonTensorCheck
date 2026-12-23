@@ -37,8 +37,9 @@ let usage =
   #|       moontensorcheck --validate FILE [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
-  #|  --metric MODE  l2, cosine, psnr or snr (exclusive with error statistics)
-  #|  --threshold N  Maximum L2 or minimum cosine, PSNR or SNR
+  #|  --metric MODE  l2, cosine, psnr, snr or lpips (exclusive with error statistics)
+  #|  --lpips-model FILE  Local LPIPS AlexNet ONNX model (or MTC_LPIPS_MODEL)
+  #|  --threshold N  Maximum L2 or LPIPS, or minimum cosine, PSNR or SNR
   #|  --threshold-for NAME N   Override the metric threshold for one output
   #|  --top-k K       Output stable top K indices or compare them on two files
   #|  --axis N        Top-K axis (default -1)
@@ -64,6 +65,7 @@ priv struct Options {
   runs : RunOptions?
   actual : String?
   metric : String?
+  perceptual : @lpips.Scorer?
   ranking : Ranking?
   threshold : Double?
   threshold_by_name : Map[String, Double]
@@ -99,6 +101,7 @@ fn parse_args(
   let mut index_tolerance = None
   let index_tolerance_by_name = Map([])
   let mut metric = None
+  let mut lpips_model = None
   let mut threshold = None
   let threshold_by_name = Map([])
   let mut stat = None
@@ -170,6 +173,15 @@ fn parse_args(
           offset=2,
         )
         continue i + 3
+      }
+      "--lpips-model" => {
+        guard lpips_model is None &&
+          i + 1 < args.length() &&
+          !args[i + 1].has_prefix("-") else {
+          raise @mtc.InvalidInput("expected one --lpips-model FILE")
+        }
+        lpips_model = Some(args[i + 1])
+        continue i + 2
       }
       "--metric" => {
         guard metric is None && i + 1 < args.length() else {
@@ -342,7 +354,27 @@ fn parse_args(
       guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
     }
   }
+  let perceptual = if metric is Some("lpips") && !recheck {
+    let path = match lpips_model {
+      Some(_) => lpips_model
+      None => @env.get_env_var("MTC_LPIPS_MODEL")
+    }
+    guard path is Some(file) && !file.is_blank() else {
+      raise @mtc.InvalidInput(
+        "--metric lpips requires --lpips-model FILE or MTC_LPIPS_MODEL",
+      )
+    }
+    Some(@lpips.Scorer::new(File(file)))
+  } else {
+    guard lpips_model is None else {
+      raise @mtc.InvalidInput(
+        "--lpips-model requires --metric lpips and tensor inputs",
+      )
+    }
+    None
+  }
   Some({
+    perceptual,
     reference: paths[0],
     runs: run_options,
     actual: paths.get(1),

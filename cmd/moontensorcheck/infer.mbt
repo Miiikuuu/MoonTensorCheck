@@ -178,6 +178,7 @@ async fn run_models(args : ArrayView[String]) -> Int32 {
     return 0
   }
   let options = parse_inference(args)
+  defer options.compare.close()
   let evaluator = options.evaluator()
   if options.streaming {
     infer_streaming(options, evaluator)

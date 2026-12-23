@@ -15,6 +15,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Document decoding and special values | `json/` | `moon test json` |
 | Input contracts, packed storage and data loading | `common/`, `data/`, `storage.mbt` | `moon test .` |
 | Runner lifecycle and optional model execution | `backend/base/`, `backend/onnxrt/` | [Backend tests](docs/BACKENDS.md#english) |
+| Perceptual image checks | `metrics/lpips/`, `examples/perceptual/` | [LPIPS tests](docs/PERCEPTUAL.md#english) |
 | Trusted framework adapters | `backend/pyt/`, `backend/tf/`, `internal/worker/` | [Framework tests](docs/FRAMEWORKS.md#english) |
 | Arguments, files, output and exit codes | `cmd/moontensorcheck/` | `moon test cmd/moontensorcheck` |
 | End-to-end behavior and reference comparisons | `tests/` | [Full checks](#full-checks) |

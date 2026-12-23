@@ -150,6 +150,18 @@ The TensorFlow reference uses Polygraphy 0.53.6 `TfRunner` with a TensorFlow 2.2
 
 The separate worker adds communication and buffer costs, especially for small PyTorch models and large host tensors. The packed interface avoids conversion to comparison values. Linux uses a shared mapping for eligible frames. Run with `MTC_WORKER_SHM=0` to measure the socket fallback.
 
+### LPIPS image comparison
+
+[Prepare the graph](../docs/PERCEPTUAL.md#english) and run `taskset -c 6 python benchmarks/perceptual.py target/perceptual/alex.onnx --trials 3 --repeats 31` on Linux. Each trial warms up five times and measures 31 full comparisons on one thread, with the inputs in memory and the models already open. The [raw trial medians](perceptual.csv) below use an Intel Core i7-13700H, ONNX Runtime 1.32.0, PyTorch 2.16.0+cpu and Polygraphy 0.53.6. CPU 6 was available on this machine. Choose a core available on yours.
+
+| RGB size | MoonTensorCheck (ms) | Polygraphy (ms) | Speedup |
+| --- | ---: | ---: | ---: |
+| 64 × 64 | 1.774 | 3.864 | 2.18× |
+| 224 × 224 | 25.737 | 31.134 | 1.21× |
+| 512 × 512 | 143.318 | 170.394 | 1.19× |
+
+The table reports the median of the three medians. The benchmark compares the native scorer and Polygraphy's `PerceptualMetricsCompareFunc` using the same AlexNet and LPIPS 0.1 weights. The test adapter repackages the verified legacy linear checkpoint to load on this PyTorch version. It supplies the initialized model to Polygraphy. Both sides include normalization, scoring and the final decision. The maximum observed absolute score difference was 5.97e-8. Other images, devices and thread counts may yield different results.
+
 ### ONNX graph edits
 
 Use the [model environment](../docs/BACKENDS.md#english) and run `moon build --release` first. The [benchmark](graph.py) measures parsing an in-memory ONNX model, editing it and serializing the result. It excludes I/O, imports and fixture generation. Each run checks the edited graph with ONNX and compares every initializer value, the node types and input/output metadata with Polygraphy.
@@ -221,6 +233,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 按[框架说明](../docs/FRAMEWORKS.md#简体中文)准备环境，执行 `taskset -c 6 python benchmarks/frameworks.py --backend tf --repeats 51`，再换为 `pyt` 和 CUDA 环境的 `pyt-cuda`。[表格](#framework-runners)和[原始记录](frameworks.csv)使用 i7-13700H、单线程、RTX 4060 笔记本 GPU，预热 5 次，取 3 组中位数。每次输入 1 × N 的 FP32 张量，做 ReLU 和行求和。以完整调用的微秒数比较，启动和验证时间另计。
 
 TensorFlow 2.22.1 用兼容会话接入 Polygraphy 0.53.6。PyTorch 2.16.0 的 CPU 对照直接运行模型，CUDA 对照调用原版 `PytRunner`。后者的计算路径使用 NumPy 类型，校验器要求 Polygraphy 类型，因此在计时前验证输入并关闭其重复校验。CUDA 内部计时的同步范围不同。独立进程仍有通信和缓冲区开销，原始字节接口省去转换。设置 `MTC_WORKER_SHM=0` 可单独测量套接字路径。
+
+### LPIPS 图像比较
+
+按[教程](../docs/PERCEPTUAL.md#简体中文)准备模型，再运行 `taskset -c 6 python benchmarks/perceptual.py target/perceptual/alex.onnx --trials 3 --repeats 31`。请按本机可用核心调整 CPU 编号。每次预热 5 轮，在单线程和内存输入下统计 31 轮的中位数，再取三次试验的中位数。计时包含归一化、模型计算和判定，排除文件读取和模型初始化。
+
+在 i7-13700H 上，64、224、512 像素边长的 RGB 图像分别耗时 1.774、25.737、143.318 毫秒。Polygraphy 0.53.6 分别为 3.864、31.134、170.394 毫秒。双方使用相同的 AlexNet 和 LPIPS 0.1 权重。测试将校验过的旧版线性层权重重新封装后交给 PyTorch 加载，再由 Polygraphy 直接计算分数。最大绝对分差为 5.97e-8。[原始数据](perceptual.csv)仅反映本机和这组输入。
 
 ### ONNX 计算图编辑
 

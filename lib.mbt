@@ -44,6 +44,29 @@ pub fn compare_metric(
 }
 
 ///|
+/// Match outputs by name and shape, then compare a caller-provided LPIPS
+/// score against an inclusive upper bound. The optional metrics/lpips
+/// package supplies a reusable native scorer.
+pub fn compare_lpips(
+  reference : Tensors,
+  actual : Tensors,
+  score~ : (Tensor, Tensor) -> Double raise InputError,
+  threshold? : Double,
+  threshold_by_name? : Map[String, Double],
+) -> Comparison raise InputError {
+  @comparator.compare_lpips(reference, actual, threshold?, threshold_by_name?, score=(
+    a,
+    b,
+  ) => {
+    score(a, b) catch {
+      InvalidInput(message) => raise @comparator.InvalidInput(message)
+    }
+  }) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
 /// Invalid inputs and options raise this error. A completed comparison
 /// returns a report, including when one or more outputs fail.
 pub(all) suberror InputError {

@@ -27,6 +27,8 @@ pub fn compare_accuracy(@comparator.RunResults, compare_func? : (@comparator.Ten
 
 pub fn compare_indices(@comparator.Tensors, @comparator.Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32]) -> @comparator.Comparison raise InputError
 
+pub fn compare_lpips(@comparator.Tensors, @comparator.Tensors, score~ : (@comparator.Tensor, @comparator.Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise InputError
+
 pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise InputError
 
 pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError

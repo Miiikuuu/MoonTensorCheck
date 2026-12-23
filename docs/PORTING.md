@@ -1,6 +1,6 @@
 # Polygraphy porting guide
 
-MoonTensorCheck runs models and compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
+MoonTensorCheck runs models and compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four built-in scalar metrics, optional LPIPS, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries
 
@@ -12,7 +12,7 @@ cmd/moontensorcheck → root library → comparator → datatype
 ```
 
 - The CLI also calls [backend/onnxrt](../backend/onnxrt) → [backend/base](../backend/base) → root. The root has no dependency on a runtime. Native handles follow [MoonBit FFI ownership](https://docs.moonbitlang.com/en/latest/language/ffi.html). The C adapter pins borrowed inputs until the runtime finishes, copies output values into owned arrays and releases resources on both normal and error paths.
-- The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `compare_metric`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
+- The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `compare_metric`, `compare_lpips`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
 - The [JSON reader](../json/serde.mbt) decodes documents and special float strings. Both the reader and in-memory callers use [the same validator](../comparator/tensor.mbt) to build an ordered set of tensors.
 - The [comparator](../comparator) operates on immutable shapes and samples. It has no dependency on the JSON reader, filesystem or CLI. The report types derive `ToJson` for consumers.
 - [Common metadata](../common) checks input shapes and types. [Data utilities](../data) generate and adapt inputs, assemble runs and compute summaries. The [NumPy package](../numpy) implements file interchange using the shared [datatype definitions](../datatype).
@@ -26,6 +26,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | --- | --- | --- |
 | [Plugin matching][plugin-base], [replacement][plugin-replace], [tuning][plugin-tune] and [search][plugin-search] | [Rules and search](../tools/plugin), [CLI](../cmd/moontensorcheck/plugin.mbt) and [guide](PLUGINS.md) | Closed subgraphs, YAML exchange, optional hooks, per-occurrence greedy and exhaustive search, validated CPU and TensorRT trials |
 | [PyTorch][pyt-runner], [TF runner][tf-runner], [loaders][tf-loader] and [graph helpers][tf-util] | [PyTorch](../backend/pyt), [TensorFlow](../backend/tf) and [worker](../internal/worker) | Explicit trusted sources, persistent CPU or CUDA runners, TF2 compatibility sessions, graph freezing, port aliases, packed I/O and traces |
+| [PerceptualMetricsCompareFunc][lpips] | [MoonBit scorer](../metrics/lpips), [model preparation](../examples/perceptual/prepare.py) | AlexNet 0.1, strict shapes, batch mean and maximum score. Unavailable scores are errors. |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -154,6 +155,8 @@ The [NumPy adapter](../numpy) is implemented in MoonBit. `load_npy` and `load_np
 | `snr` | score ≥ 20 dB | 10 log₁₀(mean reference power / MSE). A zero signal with positive noise scores −∞. |
 
 Both dB metrics return +∞ for zero MSE and NaN for empty inputs. A NaN score always fails. A zero vector can trigger cosine's zero-norm rule even when its partner contains nonfinite values. Use validation with `--check-inf` when inputs must be finite. The [metric tests](../tests/test_metrics.py) pass reference first to the upstream metric functions. This differs from the operand order needed by `SimpleCompareFunc`.
+
+[LPIPS](PERCEPTUAL.md) is a separate learned metric. The portable `compare_lpips` callback and optional native `@lpips.Scorer` use an inclusive maximum of 0.1 by default. The static local ONNX graph runs in float32. It concatenates the two batches for the AlexNet feature extractor, separates each of five normalized feature maps, weights squared differences and averages spatial dimensions and batch. Failed scoring is an input error. The CLI accepts `--metric lpips` for files, model runs and saved scores.
 
 ## Ranking
 
@@ -301,5 +304,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [tf-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/runner.py
 [tf-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/loader.py
 [tf-util]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/util.py
+[lpips]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1596-L1867
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

@@ -39,6 +39,7 @@ let model_usage =
   #|  --save-inputs FILE --save-outputs FILE   Create new JSON documents
   #|  --polygraphy                    Write NumPy-backed inputs and outputs
   #|  --stream                        Keep all models active and save to directories
+  #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
   #|Multiple runners accept --runs comparison options. Use --validate to check values.
 
@@ -203,6 +204,7 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--check-average"
     | "--indices" => 0
     "--metric"
+    | "--lpips-model"
     | "--threshold"
     | "--top-k"
     | "--axis"

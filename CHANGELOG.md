@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- [Compare image outputs with LPIPS](docs/PERCEPTUAL.md) on the CPU using a local AlexNet 0.1 graph. Prepare and verify weights once, then score without Python or network access.
+- Expose a portable scorer callback, a lazy native session, per-output bounds, iteration averages and model-free threshold changes. Reject missing scores instead of passing a skipped check.
+- Test real [Polygraphy interoperability](tests/perceptual), including batch and channel layouts, shifted frames, cached and streamed inference and both directions of report exchange.
+
 ## 0.10.0
 
 - Add optional [PyTorch and TensorFlow runners](docs/FRAMEWORKS.md) with input contracts, port bindings, recorded outputs and streaming. Compare three runtimes in one native CLI command.

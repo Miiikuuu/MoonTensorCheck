@@ -181,6 +181,13 @@ async fn run(args : ArrayView[String]) -> Unit {
   let n = @string.parse_int(args[0])
   let repeats = @string.parse_int(args[1])
   let mode = args[2]
+  if mode == "lpips" &&
+    args.length() == 4 &&
+    n >= 31 &&
+    n <= 4096 &&
+    repeats > 0 {
+    return measure_lpips(args[3], n, repeats)
+  }
   if mode is ("extract" | "prune") && args.length() == 5 && n > 0 && repeats > 0 {
     return run_graph(args[3], args[4], mode, repeats)
   }

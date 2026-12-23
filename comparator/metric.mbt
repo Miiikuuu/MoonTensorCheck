@@ -6,7 +6,7 @@
 // The first argument supplies the reference peak and signal power.
 
 ///|
-/// L2 and saved LPIPS values use maxima. Other scalar metrics use minima.
+/// L2 and LPIPS values use maxima. Other scalar metrics use minima.
 /// PSNR and SNR values and their thresholds are expressed in decibels.
 #derive(ToJson, FromJson)
 pub struct MetricDecision {
@@ -58,18 +58,60 @@ pub fn compare_metric(
   threshold_by_name~ : Map[String, Double] = Map([]),
 ) -> Comparison raise InputError {
   let (kind, fallback) = parse_metric(metric)
-  let base = threshold.unwrap_or(fallback)
-  kind.check(base)
+  compare_scores(
+    reference,
+    actual,
+    metric,
+    threshold.unwrap_or(fallback),
+    threshold_by_name,
+    (a, b) => kind.score(a.data, b.data),
+  )
+}
+
+///|
+/// Compare image outputs with a caller-provided LPIPS scorer. Match names
+/// and shapes before scoring. A missing or invalid score cannot pass.
+pub fn compare_lpips(
+  reference : Tensors,
+  actual : Tensors,
+  score~ : (Tensor, Tensor) -> Double raise InputError,
+  threshold~ : Double = 0.1,
+  threshold_by_name~ : Map[String, Double] = Map([]),
+) -> Comparison raise InputError {
+  compare_scores(reference, actual, "lpips", threshold, threshold_by_name, (
+    a,
+    b,
+  ) => {
+    let value = score(a, b)
+    guard value.is_finite() && value >= 0 else {
+      raise InvalidInput(
+        "\{a.name}: expected a finite, non-negative LPIPS score",
+      )
+    }
+    value
+  })
+}
+
+///|
+fn compare_scores(
+  reference : Tensors,
+  actual : Tensors,
+  metric : String,
+  base : Double,
+  threshold_by_name : Map[String, Double],
+  score : (Tensor, Tensor) -> Double raise InputError,
+) -> Comparison raise InputError {
+  check_metric_bound(metric, base)
   for name, x in threshold_by_name {
     reference.require_name(name, "threshold")
-    kind.check(x) catch {
+    check_metric_bound(metric, x) catch {
       InvalidInput(msg) => raise InvalidInput("\{name}: \{msg}")
     }
   }
   run_comparison(reference, actual, (expected, observed, check) => {
     guard observed is Some(t) else { return check }
     let threshold = threshold_by_name.get(expected.name).unwrap_or(base)
-    let value = kind.score(expected.data, t.data)
+    let value = score(expected, t)
     let passed = metric_passed(metric, value, threshold)
     {
       ..check,

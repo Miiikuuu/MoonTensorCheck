@@ -109,10 +109,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: tests/frameworks/requirements.txt
+          cache-dependency-path: |
+            tests/frameworks/requirements.txt
+            tests/perceptual/requirements.txt
       - name: Install CPU framework wheels
         run: |
-          python -m pip install -r tests/frameworks/requirements.txt
+          python -m pip install -r tests/frameworks/requirements.txt -r tests/perceptual/requirements.txt
           python tests/backends/find_runtime.py >> "$GITHUB_ENV"
       - name: Test optional framework workers and compare with Polygraphy
         env:
@@ -125,3 +127,12 @@ jobs:
           python -m unittest discover -s tests/frameworks -v
           python benchmarks/frameworks.py --backend tf --sizes 32769 --repeats 2
           python benchmarks/frameworks.py --backend pyt --sizes 32769 --repeats 2
+      - name: Check AlexNet LPIPS scores and saved reports against Polygraphy
+        env:
+          PYTHONPATH: tests
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          python examples/perceptual/prepare.py --download -o target/perceptual/alex.onnx
+          python -m unittest discover -s tests/perceptual -v
+          python benchmarks/perceptual.py target/perceptual/alex.onnx --sizes 64 --repeats 2

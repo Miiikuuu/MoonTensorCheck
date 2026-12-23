@@ -49,6 +49,7 @@ async fn run(args : ArrayView[String]) -> Int32 {
     println(usage)
     return 0
   }
+  defer options.close()
   if options.runs is Some(runs) {
     return process_runs(options, runs)
   }
@@ -95,6 +96,13 @@ async fn run(args : ArrayView[String]) -> Int32 {
 }
 
 ///|
+fn Options::close(self : Options) -> Unit {
+  if self.perceptual is Some(scorer) {
+    scorer.close()
+  }
+}
+
+///|
 fn Options::compare_outputs(
   options : Options,
   reference : @mtc.Tensors,
@@ -108,6 +116,14 @@ fn Options::compare_outputs(
       axis?=rank.axis,
       index_tolerance?=rank.tolerance,
       index_tolerance_by_name=rank.tolerances,
+    )
+  }
+  if options.perceptual is Some(scorer) {
+    return scorer.compare(
+      reference,
+      actual,
+      threshold?=options.threshold,
+      threshold_by_name=options.threshold_by_name,
     )
   }
   if options.metric is Some(metric) {
