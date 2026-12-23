@@ -30,25 +30,34 @@ fn measure(
   // Errors are nonnegative. The sentinel survives empty and all-NaN inputs.
   let mut max_abs = -1.0
   let mut max_rel = -1.0
+  let mut nan_abs = false
+  let mut nan_rel = false
   let mut worst = -1
   let samples = []
-  let reducers = if mode is Elemwise {
+  let mean = mode is Mean
+  let reducers = if mode is (Elemwise | Maximum) {
     None
   } else {
     Some((Reducer::new(mode, count), Reducer::new(mode, count)))
   }
   for i, expected in reference.data {
     let observed = actual.data[i]
+    let diff = tolerance.evaluate(expected, observed)
     if expected.is_nan() || observed.is_nan() {
       nan_pairs += 1
+      nan_abs = true
+      nan_rel = true
     }
     if expected.is_inf() || observed.is_inf() {
       inf_pairs += 1
+      // Finite pairs cannot produce NaN with the zero-denominator rule.
+      // Infinity can produce NaN in just the relative error (Inf / Inf).
+      nan_abs = nan_abs || diff.absolute.is_nan()
+      nan_rel = nan_rel || diff.relative.is_nan()
     }
-    let diff = tolerance.evaluate(expected, observed)
     if reducers is Some((absolute, relative)) {
-      absolute.push(mode, diff.absolute)
-      relative.push(mode, diff.relative)
+      absolute.push(mean, diff.absolute)
+      relative.push(mean, diff.relative)
     }
     if diff.absolute > max_abs {
       max_abs = diff.absolute
@@ -97,8 +106,15 @@ fn measure(
     },
     samples,
     decision: match reducers {
+      None if mode is Maximum =>
+        mode.decide(
+          decision_maximum(max_abs, nan_abs),
+          decision_maximum(max_rel, nan_rel),
+          tolerance,
+        )
       None => None
-      Some((a, b)) => mode.decide(a, b, count, tolerance)
+      Some((a, b)) =>
+        mode.decide(a.finish(mode, count), b.finish(mode, count), tolerance)
     },
   }
 }

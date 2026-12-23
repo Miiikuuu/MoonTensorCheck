@@ -1,6 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+test "scalar maxima propagate only the NaN channel and still report diagnostic maxima" {
+  let baseline = one([2], [1, @double.infinity])
+  let actual = one([2], [2, 3])
+  let report = @comparator.compare_stat(
+    baseline,
+    actual,
+    check_error_stat="max",
+  )
+  let stats = report.checks[0].stats.unwrap()
+  let d = stats.decision.unwrap()
+  assert_true(d.abs_diff.is_inf() && d.rel_diff.is_nan() && !d.passed)
+  assert_true(
+    stats.max_abs_index == Some([1]) && stats.max_rel_diff == Some(1.0),
+  )
+  let other = @comparator.compare_stat(actual, baseline, check_error_stat="max")
+  let reverse = other.checks[0].stats.unwrap().decision.unwrap()
+  assert_true(reverse.abs_diff.is_inf() && reverse.rel_diff.is_inf())
+  let overflow = @comparator.compare_stat(
+    one([], [-1.0e308]),
+    one([], [1.0e308]),
+    check_error_stat="max",
+  )
+  let both = overflow.checks[0].stats.unwrap().decision.unwrap()
+  assert_true(both.abs_diff.is_inf() && both.rel_diff.is_inf())
+}
+
+///|
 // Polygraphy 0.53.6 / NumPy 2.5.5, mean_absdiff against a zero baseline.
 // The first value exceeds the float32 exact integer range. A large term
 // every 257 elements makes the summation order observable. Sizes straddle
