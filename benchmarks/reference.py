@@ -10,10 +10,12 @@ from pathlib import Path
 import numpy as np
 import polygraphy
 from polygraphy.comparator import (
+    Comparator,
     CosineSimilarityCompareFunc,
     IterationResult,
     L2CompareFunc,
     PsnrCompareFunc,
+    RunResults,
     SimpleCompareFunc,
     SnrCompareFunc,
     TopKPostprocessFunc,
@@ -77,7 +79,34 @@ def topk(size, repeats):
     }
 
 
+def compare_runs(size, repeats):
+    a, b = inputs(size)
+    runs = RunResults()
+    runs.add([{"x": a["x"]} for _ in range(3)], runner_name="reference")
+    runs.add([{"x": row["x"]} for row in (b, a, b)], runner_name="actual")
+    compare = L2CompareFunc()
+    samples = []
+    with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+        for i in range(repeats + 1):
+            start = time.perf_counter_ns()
+            (result,) = Comparator.compare_accuracy(
+                runs, compare_func=compare, check_average=True
+            )
+            elapsed = time.perf_counter_ns() - start
+            if i:
+                samples.append(elapsed / 1e6)
+    return {
+        "samples_ms": samples,
+        "passed": bool(result),
+        "score": float(result.average_results()["x"].l2_norm),
+        "numpy": np.__version__,
+        "polygraphy": polygraphy.__version__,
+    }
+
+
 def run(size, repeats, mode, *paths):
+    if mode == "runs":
+        return compare_runs(size, repeats)
     if mode == "topk":
         return topk(size, repeats)
     stat = "elemwise" if mode == "strict" else mode

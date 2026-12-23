@@ -28,6 +28,7 @@ MODES = (
     "psnr",
     "snr",
     "topk",
+    "runs",
 )
 SUITE = "float64-v1"
 

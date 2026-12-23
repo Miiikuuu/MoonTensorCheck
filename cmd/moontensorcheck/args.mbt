@@ -3,6 +3,10 @@
 ///|
 let usage =
   #|Usage: moontensorcheck REFERENCE.json ACTUAL.json [options]
+  #|       moontensorcheck --runs RUNS.json [--validate | comparison options]
+  #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
+  #|  --fail-fast      Stop after the first failed pair or validation in a run
+  #|  --check-average  Check mean scores across all iterations of a run
   #|       moontensorcheck --top-k K FILE.json [--axis N]
   #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
@@ -31,6 +35,7 @@ let usage =
 ///|
 priv struct Options {
   reference : String
+  runs : RunOptions?
   actual : String?
   metric : String?
   ranking : Ranking?
@@ -54,6 +59,10 @@ priv struct Options {
 /// Parse user arguments without the executable name. None requests help.
 fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
+  let mut runs = false
+  let mut fail_fast = false
+  let mut check_average = false
+  let pairs = []
   let mut indices = false
   let mut top_k = None
   let mut axis = None
@@ -79,6 +88,15 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
+      "--runs" => runs = true
+      "--fail-fast" => fail_fast = true
+      "--check-average" => check_average = true
+      "--pair" => {
+        let first = integer_option(args, i, None)
+        let second = integer_option(args, i, None, offset=2)
+        pairs.push((first, second))
+        continue i + 3
+      }
       "--indices" => indices = true
       "--top-k" => {
         top_k = Some(integer_option(args, i, top_k))
@@ -193,6 +211,22 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     atol_by_name.is_empty() &&
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  let run_options = if runs {
+    guard paths.length() == 1 else {
+      raise @mtc.InvalidInput("--runs expects a single run document")
+    }
+    if validate && (!pairs.is_empty() || check_average) {
+      raise @mtc.InvalidInput("--pair and --check-average require a comparison")
+    }
+    Some(RunOptions::{ validate, pairs, fail_fast, check_average, })
+  } else {
+    guard !fail_fast && !check_average && pairs.is_empty() else {
+      raise @mtc.InvalidInput(
+        "--fail-fast, --check-average and --pair require --runs",
+      )
+    }
+    None
+  }
   let ranking = ranking_options(
     indices, top_k, axis, index_tolerance, index_tolerance_by_name,
   )
@@ -220,16 +254,17 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     guard !check_inf && check_nan else {
       raise @mtc.InvalidInput("validation flags require --validate")
     }
-    if top_k is Some(_) && paths.length() == 1 {
+    if !runs && top_k is Some(_) && paths.length() == 1 {
       guard index_tolerance is None && index_tolerance_by_name.is_empty() else {
         raise @mtc.InvalidInput("index tolerances require two inputs")
       }
-    } else {
+    } else if !runs {
       guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
     }
   }
   Some({
     reference: paths[0],
+    runs: run_options,
     actual: paths.get(1),
     metric,
     ranking,

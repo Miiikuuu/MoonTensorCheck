@@ -14,6 +14,9 @@ async fn run(args : ArrayView[String]) -> Int32 {
     println(usage)
     return 0
   }
+  if options.runs is Some(runs) {
+    return process_runs(options, runs)
+  }
   let reference = load(options.reference)
   guard options.actual is Some(path) else {
     if options.ranking is Some(rank) {

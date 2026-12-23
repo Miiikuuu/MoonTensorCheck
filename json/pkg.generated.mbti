@@ -8,6 +8,8 @@ import {
 // Values
 pub fn parse(String) -> @comparator.Tensors raise @comparator.InputError
 
+pub fn parse_runs(String) -> @comparator.RunResults raise @comparator.InputError
+
 // Errors
 
 // Types and methods

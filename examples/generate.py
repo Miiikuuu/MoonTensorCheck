@@ -75,3 +75,27 @@ write(
 # Two classifier batches. Only the two best labels in batch zero swap ranks.
 write("ranking/reference.json", logits=np.array([[9, 8, 5, 1], [1, 4, 4, 2]], dtype=np.float32))
 write("ranking/actual.json", logits=np.array([[8, 9, 5, 1], [1, 4, 4, 2]], dtype=np.float32))
+
+# The middle runner has one spike. The final runner differs on another input.
+runs = []
+for runner, offsets in [
+    ("reference", (0, 0, 0)),
+    ("fp16", (0, 0.25, 0)),
+    ("int8", (0.125, 0, 0)),
+]:
+    iterations = []
+    for step, offset in enumerate(offsets):
+        tensors = [
+            {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [2],
+                "data": [2.0 + step, 3.0 + step + offset],
+            },
+            {"name": "label", "dtype": "int32", "shape": [1], "data": [1]},
+        ]
+        iterations.append({"outputs": {"tensors": tensors}, "runtime": 0.001})
+    runs.append({"name": runner, "iterations": iterations})
+destination = Path(__file__).parent / "runs" / "three.json"
+destination.parent.mkdir(exist_ok=True)
+destination.write_text(json.dumps({"runners": runs}, indent=2) + "\n", encoding="utf8")

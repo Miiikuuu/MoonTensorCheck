@@ -10,6 +10,12 @@ fn describe(info : @mtc.TensorInfo?) -> String {
 
 ///|
 fn show_comparison(report : @mtc.Comparison) -> Unit {
+  show_checks(report)
+  show_result(report.first_failure)
+}
+
+///|
+fn show_checks(report : @mtc.Comparison) -> Unit {
   for c in report.checks {
     let name = @json.to_json(c.name).stringify()
     println(
@@ -57,11 +63,16 @@ fn show_comparison(report : @mtc.Comparison) -> Unit {
       }
     }
   }
-  show_result(report.first_failure)
 }
 
 ///|
 fn show_validation(report : @mtc.ValidationReport) -> Unit {
+  show_validation_checks(report)
+  show_result(report.first_failure)
+}
+
+///|
+fn show_validation_checks(report : @mtc.ValidationReport) -> Unit {
   for check in report.checks {
     let name = @json.to_json(check.name).stringify()
     println(
@@ -73,7 +84,6 @@ fn show_validation(report : @mtc.ValidationReport) -> Unit {
       )
     }
   }
-  show_result(report.first_failure)
 }
 
 ///|

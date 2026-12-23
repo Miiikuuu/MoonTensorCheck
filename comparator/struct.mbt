@@ -59,6 +59,9 @@ pub struct Comparison {
   passed : Bool
   first_failure : String?
   checks : Array[Check]
+  atol : Double?
+  rtol : Double?
+  equal_inf : Bool?
 }
 
 ///|
@@ -68,6 +71,9 @@ pub fn Report::comparison(self : Report) -> Comparison {
     passed: self.passed,
     first_failure: self.first_failure,
     checks: self.checks,
+    atol: Some(self.atol),
+    rtol: Some(self.rtol),
+    equal_inf: Some(self.equal_inf),
   }
 }
 

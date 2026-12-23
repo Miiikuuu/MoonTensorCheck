@@ -65,17 +65,22 @@ pub fn compare_metric(
     guard observed is Some(t) else { return check }
     let threshold = threshold_by_name.get(expected.name).unwrap_or(base)
     let value = kind.score(expected.data, t.data)
-    let passed = if kind is L2 {
-      value <= threshold
-    } else {
-      value >= threshold
-    }
+    let passed = metric_passed(metric, value, threshold)
     {
       ..check,
       status: verdict(passed),
       metric: Some({ metric, threshold, value, passed, }),
     }
   })
+}
+
+///|
+fn metric_passed(metric : String, value : Double, threshold : Double) -> Bool {
+  if metric == "l2" {
+    value <= threshold
+  } else {
+    value >= threshold
+  }
 }
 
 ///|

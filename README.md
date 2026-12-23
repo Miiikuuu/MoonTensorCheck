@@ -125,6 +125,17 @@ moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking
 
 To export the indices as a tensor document, run `moon run cmd/moontensorcheck -- --top-k 3 examples/ranking/reference.json`. Pass two index files with `--indices` to compare saved ranks. Top-K is stable and accepts `--axis` (default −1). As in Polygraphy, comparisons use final-axis rows and skip the last N reference positions for tolerance N. Request K + N results to check K positions. See [ranking details](docs/PORTING.md#ranking).
 
+### Compare multiple runners and iterations
+
+The [run document](examples/runs/three.json) has three runners, each with three samples. The first command compares adjacent runners in sample order and stops on the first failure, `scores` for runners 1 and 2 on sample 0. The second selects runners 0 and 1. Two samples match and one fails, but the mean L2 distance is 0.0833 and passes the 0.1 limit.
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --threshold 0.1 --fail-fast --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
+```
+
+Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
+
 ### Validate one file
 
 ```sh
@@ -406,6 +417,17 @@ moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking
 ```
 
 用 `moon run cmd/moontensorcheck -- --top-k 3 examples/ranking/reference.json` 将索引导出为张量文档，再用 `--indices` 比较两份索引文件。Top‑K 对并列分数保留原顺序，可用 `--axis` 指定轴，默认是 −1。排名比较与 Polygraphy 一样按最后一维分行，容差为 N 时跳过每行基准的最后 N 个位置。要检查前 K 个位置，请取前 K + N 名。详见[排名比较规则](docs/PORTING.md#ranking)。
+
+### 比较多个运行器和多轮输入
+
+[样例文件](examples/runs/three.json)包含三个运行器，每个运行器都跑了三轮。第一条命令逐轮比较相邻运行器，首次失败就停止。第 0 轮中，运行器 1 和 2 的 `scores` 已经超差。第二条命令只比较运行器 0 和 1，其中两轮通过、一轮失败，平均 L2 为 0.0833，满足 0.1 的上限。
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --threshold 0.1 --fail-fast --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
+```
+
+重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
 
 ### 单文件校验
 

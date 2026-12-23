@@ -160,5 +160,12 @@ fn run_comparison(
   } nobreak {
     None
   }
-  { passed: first_failure is None, first_failure, checks, }
+  {
+    passed: first_failure is None,
+    first_failure,
+    checks,
+    atol: None,
+    rtol: None,
+    equal_inf: None,
+  }
 }

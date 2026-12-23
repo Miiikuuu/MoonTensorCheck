@@ -1,6 +1,6 @@
 # Polygraphy porting guide
 
-MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices and single-set validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
+MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries
 
@@ -21,14 +21,15 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
-| [`comparator/struct.py`][struct] | [`tensor.mbt`](../comparator/tensor.mbt), [`struct.mbt`](../comparator/struct.mbt) | One named set per side. The report records status, metadata, statistics and samples. |
+| [`comparator/struct.py`][struct] | [`tensor.mbt`](../comparator/tensor.mbt), [`struct.mbt`](../comparator/struct.mbt) | One named set per iteration. The report records status, metadata, statistics and samples. |
+| [`RunResults` and `AccuracyResult`][struct] | [`runs.mbt`](../comparator/runs.mbt), [`accuracy.mbt`](../comparator/accuracy.mbt), [`average.mbt`](../comparator/average.mbt) | Runner pairs, ordered iterations, per-sample results and averaged scores. |
 | [`Comparator.compare_accuracy`][orchestrator] and [`run_comparison`][run] | [`comparator.mbt`](../comparator/comparator.mbt) | Match names, check dimensions, dispatch comparisons and preserve reference order. |
 | [`SimpleCompareFunc`][criterion] and its [elementwise mask][mask] | [`compare.mbt`](../comparator/compare.mbt) | Absolute and relative errors, zero denominators, signed infinities and inclusive tolerances. |
 | [`comparator/util.py`][stats] | [`stats.mbt`](../comparator/stats.mbt) | One pass computes counts and maxima. Store the first ten failures with zero-based coordinates. |
 | [`SimpleThreshold.passed`][threshold] and [reductions][aggregates] | [`reduction.mbt`](../comparator/reduction.mbt) | Independent absolute and relative reductions select the verdict. Diagnostic samples always use the elementwise mask. |
 | [`_per_output_options`][per-output] and [`value_or_from_dict`][bounds] | [`options.mbt`](../comparator/options.mbt), [`comparator.mbt`](../comparator/comparator.mbt) | Absolute and relative tolerances, modes and quantiles use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
 | [Scalar metric functions][scalar] | [`metric.mbt`](../comparator/metric.mbt) | L2, cosine similarity, PSNR and SNR with per-output thresholds. |
-| [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One materialized set, all outputs in input order. No streaming or early termination. Counts and bounded samples extend the upstream boolean verdict. |
+| [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One set or a complete run matrix. Run validation supports early termination. Counts and bounded samples extend the upstream boolean verdict. |
 | [`json/serde.py`][serde] | [`json/serde.mbt`](../json/serde.mbt) | MoonTensorCheck uses its own [document format](../README.md#input-format). Polygraphy run files require conversion. |
 
 ## Compatibility and deliberate differences
@@ -97,6 +98,26 @@ Both dB metrics return +∞ for zero MSE and NaN for empty inputs. A NaN score a
 [`top_k`](../comparator/postprocess.mbt) adapts [TopKPostprocessFunc][topk] and the NumPy stable descending order. The original outputs stay available. `k_by_name` and `axis_by_name` override the global settings. Use a global `k=0` to keep unlisted outputs. Nonzero K is clamped to the axis length. Ties retain input order, including signed zeros. NaNs sort last. A bounded heap retains K indices using O(K) workspace per row. Output indices are signed int32 values, which fit every valid axis length. The JSON reader rejects fractions, nonfinite values and out-of-range int32 inputs.
 
 [`compare_indices`](../comparator/indices.mbt) follows [IndicesCompareFunc][indices]. Matching shapes are required before optional Top-K. Each final-axis row compares the first `max(0, width − tolerance)` reference positions. An exact hit at the same position wins. Otherwise, the first occurrence anywhere in the candidate row must be within tolerance. Rows are independent. Scalars have no rank axis and are rejected. `--index-tolerance-for NAME N` overrides the global integer tolerance. The report includes the compared shape, number checked and up to ten failures with the observed rank if present. [Tests](../tests/test_ranking.py) compare indices and verdicts against the pinned NumPy backend, including empty dimensions and repeated values.
+
+## Run results
+
+A [run document](../examples/runs/three.json) contains `runners` in execution order. A runner has a nonblank `name` and nonempty `iterations`. Each iteration has `outputs` in the ordinary tensor document format and an optional finite, nonnegative `runtime` in seconds. Tensor shapes can vary by iteration. Materialized runs require equal iteration counts so no tail is silently ignored. Duplicate runner names are allowed. Runner **indices** identify pairs and preserve order through `split` and `concat_runs`. Postprocessing returns new results and retains the original runtimes.
+
+```moonbit
+fn check_runs(text : String) -> @mtc.AccuracyResult raise @mtc.InputError {
+  let runs = @mtc.parse_runs(text)
+  @mtc.compare_accuracy(
+    runs,
+    comparisons=[(0, 1)],
+    compare_func=(a, b) => @mtc.compare_metric(a, b, metric="l2", threshold=0.1),
+    check_average=true,
+  )
+}
+```
+
+A default run compares each adjacent pair in each iteration. An explicit pair places the reference first. The report preserves pair order and per-sample checks. `first_pair` indexes the reported pairs. `first_iteration` is zero-based and omitted for averaged verdicts. `--fail-fast` stops after a failing pair within an iteration. Later pairs can have zero evaluated samples. The `matched`, `mismatched` and `total` counters cover evaluated samples only.
+
+`--check-average` averages each scalar score across iterations, with equal weight per appearance of an output. For max, mean, median and quantile modes, the absolute and relative reductions are averaged independently. Either mean can pass its bound. This differs from concatenating tensor data or counting the fraction of matching samples. The flag requires consistent thresholds and comparable outputs, and rejects elementwise checks, index comparisons, shape or name mismatches and early termination. The [run tests](../tests/test_runs.py) use the pinned `Comparator.compare_accuracy`, `AccuracyResult.stats`, `average_results` and `Comparator.validate` as oracles.
 
 ## Single-set validation matrix
 

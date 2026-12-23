@@ -23,6 +23,13 @@ pub fn parse(text : String) -> @comparator.Tensors raise @comparator.InputError 
     return @comparator.from_tensors(tensors)
   }
   let doc = document(text)
+  doc.decode()
+}
+
+///|
+fn Document::decode(
+  doc : Document,
+) -> @comparator.Tensors raise @comparator.InputError {
   @comparator.from_tensors(doc.tensors.map(raw => raw.decode()))
 }
 

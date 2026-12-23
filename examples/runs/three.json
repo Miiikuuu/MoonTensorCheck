@@ -1,0 +1,271 @@
+{
+  "runners": [
+    {
+      "name": "reference",
+      "iterations": [
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  2.0,
+                  3.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  3.0,
+                  4.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  4.0,
+                  5.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        }
+      ]
+    },
+    {
+      "name": "fp16",
+      "iterations": [
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  2.0,
+                  3.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  3.0,
+                  4.25
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  4.0,
+                  5.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        }
+      ]
+    },
+    {
+      "name": "int8",
+      "iterations": [
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  2.0,
+                  3.125
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  3.0,
+                  4.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        },
+        {
+          "outputs": {
+            "tensors": [
+              {
+                "name": "scores",
+                "dtype": "float32",
+                "shape": [
+                  2
+                ],
+                "data": [
+                  4.0,
+                  5.0
+                ]
+              },
+              {
+                "name": "label",
+                "dtype": "int32",
+                "shape": [
+                  1
+                ],
+                "data": [
+                  1
+                ]
+              }
+            ]
+          },
+          "runtime": 0.001
+        }
+      ]
+    }
+  ]
+}

@@ -94,6 +94,45 @@ fn run_top_k(a : @mtc.Tensors, repeats : Int32) -> Unit raise {
 }
 
 ///|
+fn run_accuracy(
+  a : @mtc.Tensors,
+  b : @mtc.Tensors,
+  repeats : Int32,
+) -> Unit raise {
+  let baseline : @mtc.IterationResult = { outputs: a, runtime: None, }
+  let candidate : @mtc.IterationResult = { outputs: b, runtime: None, }
+  let runs = @mtc.from_runs([
+    { name: "reference", iterations: [baseline, baseline, baseline], },
+    { name: "actual", iterations: [candidate, baseline, candidate], },
+  ])
+  let samples_ms = []
+  for i in 0..<=repeats {
+    let t = @bench.monotonic_clock_start()
+    let result = @mtc.compare_accuracy(
+      runs,
+      compare_func=(x, y) => @mtc.compare_metric(x, y, metric="l2"),
+      check_average=true,
+    )
+    let elapsed = @bench.monotonic_clock_end(t)
+    if i > 0 {
+      samples_ms.push(elapsed / 1000.0)
+    }
+    if i == repeats {
+      let pair = result.pairs[0]
+      guard pair.total == 3 && pair.iterations[1].passed else {
+        fail("unexpected run result")
+      }
+      let summary : ScoreMeasurement = {
+        samples_ms,
+        passed: result.passed,
+        score: pair.averages.unwrap()[0].metric.unwrap().value,
+      }
+      println(@json.to_json(summary).stringify())
+    }
+  }
+}
+
+///|
 async fn run(args : ArrayView[String]) -> Unit {
   guard args.length() == 3 || args.length() == 5 else {
     fail("expected SIZE REPEATS MODE [REFERENCE ACTUAL]")
@@ -111,6 +150,9 @@ async fn run(args : ArrayView[String]) -> Unit {
   }
   if mode == "topk" && inputs is Some((a, _)) {
     return run_top_k(a, repeats)
+  }
+  if mode == "runs" && inputs is Some((a, b)) {
+    return run_accuracy(a, b, repeats)
   }
   if mode is ("l2" | "cosine" | "psnr" | "snr") && inputs is Some((a, b)) {
     return run_metric(a, b, mode, repeats)
