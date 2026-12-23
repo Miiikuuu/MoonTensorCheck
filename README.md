@@ -28,7 +28,7 @@ The last line should read `PASS`. Supply the reference file first and the actual
 | Exit code | Meaning |
 | --- | --- |
 | `0` | All tensors passed. |
-| `1` | The comparison found a value, name, or shape mismatch. |
+| `1` | A comparison or single-file validation failed. |
 | `2` | Invalid arguments, an unreadable file, or malformed input. See stderr for details. |
 
 ### Three reproducible examples
@@ -141,6 +141,7 @@ The JSON report lists `checks` in reference order, followed by unexpected output
 | Field | Meaning |
 | --- | --- |
 | `status` | `pass`, `mismatch`, `missing`, `unexpected`, or `shape_mismatch` |
+| `stats.decision` | Aggregate modes only. Records the statistic, optional quantile, absolute and relative errors, and verdict. |
 | `count` / `mismatches` / `mismatch_ratio` | Total elements, failing elements, and the fraction that failed |
 | `max_abs_diff` / `max_abs_index` / `max_rel_diff` | Maximum absolute error, its first location, and maximum relative error across all elements. Maxima ignore NaN and are omitted when no values qualify. |
 | `nan_pairs` / `inf_pairs` | Separate counts of element pairs with NaN or infinity on either side |
@@ -271,7 +272,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 所有张量通过 |
-| `1` | 比较完成，存在数值、名称或形状差异 |
+| `1` | 张量比较或单文件校验未通过 |
 | `2` | 参数、文件或数据格式无效，错误写入标准错误 |
 
 ### 三个可复现的场景
@@ -384,6 +385,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 | 字段 | 含义 |
 | --- | --- |
 | `status` | `pass`、`mismatch`、`missing`、`unexpected` 或 `shape_mismatch` |
+| `stats.decision` | 仅统计模式提供，记录统计方式、可选分位点、绝对误差、相对误差及判定结果 |
 | `count` / `mismatches` / `mismatch_ratio` | 元素总数、超差数、超差比例 |
 | `max_abs_diff` / `max_abs_index` / `max_rel_diff` | 全部元素的最大误差及首个最大绝对误差位置，忽略 NaN，无可用值时省略 |
 | `nan_pairs` / `inf_pairs` | 任一侧含 NaN 或无穷值的元素对数，分别计数 |

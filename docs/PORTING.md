@@ -37,9 +37,9 @@ The links in the first column point to the pinned revision. A matching responsib
 | Operand order | MoonTensorCheck accepts reference first. Polygraphy divides by its second operand, so the test calls it with actual first. |
 | Precision | JSON records the source dtype. Export values after rounding in the producer. Both sides of the differential test use float64. |
 | Names and shapes | Upstream can [fall back to substrings or positions][names]. Here names are exact and case-sensitive. An extra or missing name fails. Equal element counts alone cannot make two shapes match. |
-| Floating-point values | Either tolerance may pass, including equality. Only a zero denominator is replaced by 2⁻⁵². NaN fails. Matching infinities require explicit opt-in. |
+| Elementwise comparison | Either tolerance may pass, including equality. Only a zero denominator is replaced by 2⁻⁵². NaN fails. Matching infinities require explicit opt-in. |
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
-| Empty tensors | Equal empty shapes pass. Polygraphy 0.53.6 returns zero maxima. MoonTensorCheck returns a zero mismatch ratio and omits extrema and coordinates. |
+| Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
 
 ## Aggregate decisions
@@ -58,7 +58,7 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 
 - NaN propagates through each scalar reduction independently. A NaN channel cannot satisfy its bound. Diagnostic maxima skip NaN, so they can differ from the decision even in max mode.
 - Matching infinities with `equal_inf=true` give zero errors. An isolated infinite error can leave a finite median. Quantile interpolation follows NumPy’s nearer-endpoint formula, including IEEE operations at exact ranks. For errors `[0, +Inf]`, q=0.25 gives +Inf and q=0.5 gives NaN. To reject all nonfinite inputs regardless of the statistic, run standalone validation with `check_inf=true`.
-- The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary.
+- The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
 - The quantile defaults to 0.99. MoonTensorCheck rejects a quantile supplied for another mode instead of silently ignoring it. The mode and q are global, while tolerances are independently configurable per output. Ordered statistics require O(n) storage and O(n log n) sorting. The other modes have bounded auxiliary storage.
 
 ## Single-set validation matrix
