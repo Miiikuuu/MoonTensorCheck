@@ -3,12 +3,18 @@
 ///|
 let usage =
   #|Usage: moontensorcheck REFERENCE.json ACTUAL.json [options]
+  #|       moontensorcheck --top-k K FILE.json [--axis N]
   #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
   #|  --metric MODE  l2, cosine, psnr or snr (exclusive with error statistics)
   #|  --threshold N  Maximum L2 or minimum cosine, PSNR or SNR
   #|  --threshold-for NAME N   Override the metric threshold for one output
+  #|  --top-k K       Output stable top K indices or compare them on two files
+  #|  --axis N        Top-K axis (default -1)
+  #|  --indices       Compare precomputed index tensors along the final axis
+  #|  --index-tolerance N  Allow displacement by N ranks (default 0)
+  #|  --index-tolerance-for NAME N   Set the allowed displacement for one output
   #|  --check-error-stat MODE   elemwise (default), max, mean, median or quantile
   #|  --check-error-stat-for NAME MODE   Override the mode for one reference output
   #|  --error-quantile Q        Default for quantile outputs in [0, 1] (default 0.99)
@@ -27,6 +33,7 @@ priv struct Options {
   reference : String
   actual : String?
   metric : String?
+  ranking : Ranking?
   threshold : Double?
   threshold_by_name : Map[String, Double]
   check_error_stat : String
@@ -47,6 +54,11 @@ priv struct Options {
 /// Parse user arguments without the executable name. None requests help.
 fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
+  let mut indices = false
+  let mut top_k = None
+  let mut axis = None
+  let mut index_tolerance = None
+  let index_tolerance_by_name = Map([])
   let mut metric = None
   let mut threshold = None
   let threshold_by_name = Map([])
@@ -67,6 +79,32 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
+      "--indices" => indices = true
+      "--top-k" => {
+        top_k = Some(integer_option(args, i, top_k))
+        continue i + 2
+      }
+      "--axis" => {
+        axis = Some(integer_option(args, i, axis))
+        continue i + 2
+      }
+      "--index-tolerance" => {
+        index_tolerance = Some(integer_option(args, i, index_tolerance))
+        continue i + 2
+      }
+      "--index-tolerance-for" => {
+        guard i + 2 < args.length() else {
+          raise @mtc.InvalidInput("\{arg} needs NAME N")
+        }
+        let name = args[i + 1]
+        index_tolerance_by_name[name] = integer_option(
+          args,
+          i,
+          index_tolerance_by_name.get(name),
+          offset=2,
+        )
+        continue i + 3
+      }
       "--metric" => {
         guard metric is None && i + 1 < args.length() else {
           raise @mtc.InvalidInput("expected one --metric MODE")
@@ -155,6 +193,15 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     atol_by_name.is_empty() &&
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  let ranking = ranking_options(
+    indices, top_k, axis, index_tolerance, index_tolerance_by_name,
+  )
+  if ranking is Some(_) &&
+    (validate || !no_bounds || metric is Some(_) || !no_thresholds) {
+    raise @mtc.InvalidInput(
+      "ranking cannot be combined with other comparison or validation modes",
+    )
+  }
   if validate {
     guard paths.length() == 1 && no_bounds && metric is None && no_thresholds else {
       raise @mtc.InvalidInput(
@@ -173,12 +220,19 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     guard !check_inf && check_nan else {
       raise @mtc.InvalidInput("validation flags require --validate")
     }
-    guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
+    if top_k is Some(_) && paths.length() == 1 {
+      guard index_tolerance is None && index_tolerance_by_name.is_empty() else {
+        raise @mtc.InvalidInput("index tolerances require two inputs")
+      }
+    } else {
+      guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
+    }
   }
   Some({
     reference: paths[0],
     actual: paths.get(1),
     metric,
+    ranking,
     threshold,
     threshold_by_name,
     check_error_stat: stat.unwrap_or("elemwise"),

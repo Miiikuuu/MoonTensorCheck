@@ -114,6 +114,17 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 Use `@mtc.compare_metric(reference, actual, metric="snr", threshold=20)` for the same check in memory. L2 has a maximum of 1e-5 by default. Cosine, PSNR and SNR have minimums of 0.997, 30 dB and 20 dB. Pass the reference first. Each matched pair reports a score, threshold and verdict in `checks[].metric`. These [metrics](docs/PORTING.md#scalar-metrics) have their own thresholds, so omit elementwise options such as `--atol`.
 
+### Check classification ranks
+
+The first two predictions swap places in batch zero. Strict Top-3 comparison fails on `logits`, then allowing a displacement of one rank passes.
+
+```sh
+moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking/actual.json --top-k 3
+moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking/actual.json --top-k 3 --index-tolerance 1 --json
+```
+
+To export the indices as a tensor document, run `moon run cmd/moontensorcheck -- --top-k 3 examples/ranking/reference.json`. Pass two index files with `--indices` to compare saved ranks. Top-K is stable and accepts `--axis` (default −1). As in Polygraphy, comparisons use final-axis rows and skip the last N reference positions for tolerance N. Request K + N results to check K positions. See [ranking details](docs/PORTING.md#ranking).
+
 ### Validate one file
 
 ```sh
@@ -140,7 +151,7 @@ Each UTF-8 JSON file contains a nonempty `tensors` array. List reference tensors
 
 - `name` must be unique and nonblank. Names are case-sensitive. The parser rejects duplicate JSON keys and duplicate tensor names.
 - `shape` is an array of nonnegative integers. Flatten the data in row-major order. Its length must equal the product of the dimensions. A scalar `[]` has one value. A shape with any dimension of size zero has no values. Shapes must match dimension by dimension.
-- `dtype` records the original precision and accepts `float16`, `bfloat16`, `float32`, or `float64`. Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
+- `dtype` records the original precision and accepts `float16`, `bfloat16`, `float32`, `float64` or `int32`. Integer values must fit the signed 32-bit range. Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
 - `data` contains finite JSON numbers. Encode special values as the strings `"NaN"`, `"Inf"`, or `"-Inf"`. The parser also accepts `"+Inf"`, `"Infinity"`, and `"-Infinity"`.
 
 ### Comparison rules and reports
@@ -385,6 +396,17 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 在内存中可调用 `@mtc.compare_metric(reference, actual, metric="snr", threshold=20)`。L2 默认上限是 1e-5，余弦相似度、PSNR 和 SNR 默认下限分别是 0.997、30 dB 和 20 dB。基准张量放在前面，匹配成功的输出在 `checks[].metric` 中给出分数、阈值和判定。[这些指标](docs/PORTING.md#scalar-metrics)使用独立阈值，请勿同时传入 `--atol` 等逐元素选项。
 
+### 检查分类排名
+
+第一批预测的前两名交换了位置。严格比较前三名时，`logits` 失败。允许名次偏移一位后通过。
+
+```sh
+moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking/actual.json --top-k 3
+moon run cmd/moontensorcheck -- examples/ranking/reference.json examples/ranking/actual.json --top-k 3 --index-tolerance 1 --json
+```
+
+用 `moon run cmd/moontensorcheck -- --top-k 3 examples/ranking/reference.json` 将索引导出为张量文档，再用 `--indices` 比较两份索引文件。Top‑K 对并列分数保留原顺序，可用 `--axis` 指定轴，默认是 −1。排名比较与 Polygraphy 一样按最后一维分行，容差为 N 时跳过每行基准的最后 N 个位置。要检查前 K 个位置，请取前 K + N 名。详见[排名比较规则](docs/PORTING.md#ranking)。
+
 ### 单文件校验
 
 ```sh
@@ -411,7 +433,7 @@ moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json --ch
 
 - `name` 非空、唯一，区分大小写。重复 JSON 键和重复张量名都会被拒绝。
 - `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，任一维长度为 0 时，数据数组为空。形状必须逐维相同。
-- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64`。它记录来源精度。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
+- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64` 和 `int32`。整数必须在有符号 32 位范围内。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
 - `data` 使用有限 JSON 数字。特殊值写作字符串 `"NaN"`、`"Inf"`、`"-Inf"`，也接受 `"+Inf"`、`"Infinity"`、`"-Infinity"`。
 
 ### 判定规则与报告

@@ -16,6 +16,11 @@ async fn run(args : ArrayView[String]) -> Int32 {
   }
   let reference = load(options.reference)
   guard options.actual is Some(path) else {
+    if options.ranking is Some(rank) {
+      let output = @mtc.top_k(reference, k?=rank.top_k, axis?=rank.axis)
+      println(@json.to_json(output).stringify())
+      return 0
+    }
     let report = @mtc.validate(
       reference,
       check_nan=options.check_nan,
@@ -29,14 +34,8 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return if report.passed { 0 } else { 1 }
   }
   let actual = load(path)
-  if options.metric is Some(metric) {
-    let result = @mtc.compare_metric(
-      reference,
-      actual,
-      metric~,
-      threshold?=options.threshold,
-      threshold_by_name=options.threshold_by_name,
-    )
+  if options.ranking is Some(_) || options.metric is Some(_) {
+    let result = options.compare_outputs(reference, actual)
     if options.json {
       println(@json.to_json(result).stringify())
     } else {
@@ -44,7 +43,54 @@ async fn run(args : ArrayView[String]) -> Int32 {
     }
     return if result.passed { 0 } else { 1 }
   }
-  let report = @mtc.compare_stat(
+  let report = options.compare_statistics(reference, actual)
+  if options.json {
+    println(@json.to_json(report).stringify())
+  } else {
+    show_comparison(report.comparison())
+  }
+  if report.passed {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn Options::compare_outputs(
+  options : Options,
+  reference : @mtc.Tensors,
+  actual : @mtc.Tensors,
+) -> @mtc.Comparison raise @mtc.InputError {
+  if options.ranking is Some(rank) {
+    return @mtc.compare_indices(
+      reference,
+      actual,
+      top_k?=rank.top_k,
+      axis?=rank.axis,
+      index_tolerance?=rank.tolerance,
+      index_tolerance_by_name=rank.tolerances,
+    )
+  }
+  if options.metric is Some(metric) {
+    return @mtc.compare_metric(
+      reference,
+      actual,
+      metric~,
+      threshold?=options.threshold,
+      threshold_by_name=options.threshold_by_name,
+    )
+  }
+  options.compare_statistics(reference, actual).comparison()
+}
+
+///|
+fn Options::compare_statistics(
+  options : Options,
+  reference : @mtc.Tensors,
+  actual : @mtc.Tensors,
+) -> @mtc.Report raise @mtc.InputError {
+  @mtc.compare_stat(
     reference,
     actual,
     check_error_stat=options.check_error_stat,
@@ -57,16 +103,6 @@ async fn run(args : ArrayView[String]) -> Int32 {
     rtol?=options.rtol,
     equal_inf=options.equal_inf,
   )
-  if options.json {
-    println(@json.to_json(report).stringify())
-  } else {
-    show_comparison(report.comparison())
-  }
-  if report.passed {
-    0
-  } else {
-    1
-  }
 }
 
 ///|

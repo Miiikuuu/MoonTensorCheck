@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/int",
   "moonbitlang/core/double",
   "moonbitlang/core/math",
+  "moonbitlang/core/json",
 }
 
 import {

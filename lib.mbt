@@ -12,6 +12,8 @@ pub using @comparator {
   type Check,
   type Comparison,
   type MetricDecision,
+  type IndexDecision,
+  type IndexSample,
   type Report,
   type ValidationReport,
   type ValidationCheck,
@@ -64,7 +66,7 @@ pub fn parse(text : String) -> Tensors raise InputError {
 
 ///|
 /// Validate in-memory tensors in execution order. This accepts the same
-/// names, dimensions and floating-point dtypes as the JSON reader.
+/// names, dimensions and dtypes as the JSON reader.
 pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
   @comparator.from_tensors(tensors) catch {
     e => raise input_error(e)

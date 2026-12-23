@@ -6,4 +6,4 @@ extend-exclude = [".local", "_build", ".mooncakes"]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
 [lint.isort]
-known-first-party = ["cli_support"]
+known-first-party = ["array_support", "cli_support"]

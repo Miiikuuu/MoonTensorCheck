@@ -132,6 +132,7 @@ fn run_comparison(
       actual: observed.map(t => t.info()),
       stats: None,
       metric: None,
+      indices: None,
       atol: None,
       rtol: None,
     }
@@ -146,6 +147,7 @@ fn run_comparison(
         actual: Some(t.info()),
         stats: None,
         metric: None,
+        indices: None,
         atol: None,
         rtol: None,
       })

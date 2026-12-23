@@ -22,6 +22,17 @@ fn show_comparison(report : @mtc.Comparison) -> Unit {
       let bound = if m.metric == "l2" { "maximum" } else { "minimum" }
       println("  \{m.metric}=\{m.value} \{bound}=\{m.threshold}")
     }
+    if c.indices is Some(r) {
+      println(
+        "  index_tolerance=\{r.index_tolerance} mismatches=\{r.mismatches}/\{r.checked}",
+      )
+      for s in r.samples {
+        let rank = s.observed_rank.map(i => i.to_string()).unwrap_or("absent")
+        println(
+          "  \{@json.to_json(s.index).stringify()} reference=\{s.reference} actual=\{s.actual} observed_rank=\{rank}",
+        )
+      }
+    }
     if c.stats is Some(s) {
       if s.decision is Some(d) {
         let q = d.error_quantile.map(x => " q=\{x}").unwrap_or("")

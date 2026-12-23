@@ -27,6 +27,7 @@ MODES = (
     "cosine",
     "psnr",
     "snr",
+    "topk",
 )
 SUITE = "float64-v1"
 
@@ -79,9 +80,13 @@ def compare(directory, size, repeats, mode, paths=()):
     native = measure([NATIVE, *args], directory)
     reference = measure([sys.executable, HERE / "reference.py", *args], directory)
     keys = ("score",) if "score" in reference else ("abs_diff", "rel_diff")
-    if native["passed"] != reference["passed"] or not all(
-        math.isclose(native[key], reference[key], rel_tol=2e-14) for key in keys
-    ):
+    if mode == "topk":
+        matches = native["indices"] == reference["indices"]
+    else:
+        matches = native["passed"] == reference["passed"] and all(
+            math.isclose(native[key], reference[key], rel_tol=2e-14) for key in keys
+        )
+    if not matches:
         raise ValueError(f"Benchmark results disagree for {args}\n{native}\n{reference}")
     return {
         "size": size,

@@ -10,6 +10,7 @@ pub(all) suberror InputError {
 ///|
 /// A named, row-major tensor. Data holds the values as computed by the
 /// producer. The dtype describes their origin and does not trigger rounding.
+#derive(ToJson)
 pub(all) struct Tensor {
   name : String
   shape : ReadOnlyArray[Int32]
@@ -25,6 +26,24 @@ struct Tensors {
 }
 
 ///|
+/// Return a snapshot in output order. Payloads and shapes are immutable.
+pub fn Tensors::tensors(self : Tensors) -> Array[Tensor] {
+  self.entries.values().collect()
+}
+
+///|
+/// Look up an output by its exact, case-sensitive name.
+pub fn Tensors::get(self : Tensors, name : String) -> Tensor? {
+  self.entries.get(name)
+}
+
+///|
+/// Encode the same tensor document accepted by the JSON reader.
+pub impl ToJson for Tensors with fn to_json(self) {
+  { "tensors": @json.to_json(self.tensors()) }
+}
+
+///|
 /// Build a comparison input from tensors in execution order. Reject empty
 /// sets, duplicate or blank names, unsupported dtypes and invalid shapes.
 pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
@@ -36,7 +55,8 @@ pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
     guard !entries.contains(name) else {
       raise InvalidInput("duplicate name: \{name}")
     }
-    guard tensor.dtype is ("float16" | "bfloat16" | "float32" | "float64") else {
+    guard tensor.dtype
+      is ("float16" | "bfloat16" | "float32" | "float64" | "int32") else {
       raise InvalidInput("\{name}: unsupported dtype \{tensor.dtype}")
     }
     let size = tensor.element_count()
@@ -44,6 +64,17 @@ pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
       raise InvalidInput(
         "\{name}: expected \{size} values, got \{tensor.data.length()}",
       )
+    }
+    if tensor.dtype == "int32" {
+      for i, x in tensor.data {
+        guard x >= -2147483648.0 &&
+          x <= 2147483647.0 &&
+          x.to_int().to_double() == x else {
+          raise InvalidInput(
+            "\{name}: data[\{i}] must be a signed 32-bit integer",
+          )
+        }
+      }
     }
     entries[name] = tensor
   }

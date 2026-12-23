@@ -46,6 +46,7 @@ pub struct Check {
   actual : TensorInfo?
   stats : Stats?
   metric : MetricDecision?
+  indices : IndexDecision?
   // Effective values for explicitly configured outputs only.
   atol : Double?
   rtol : Double?

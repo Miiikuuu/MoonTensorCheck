@@ -19,6 +19,7 @@ from polygraphy.comparator import (
 )
 from polygraphy.logger import G_LOGGER
 
+from array_support import tensor
 from cli_support import EXAMPLES, invoke
 
 METRICS = {
@@ -27,24 +28,6 @@ METRICS = {
     "psnr": (PsnrCompareFunc, "psnr", 30.0),
     "snr": (SnrCompareFunc, "snr", 20.0),
 }
-
-
-def tensor(name, values):
-    values = np.asarray(values, dtype=np.float64)
-
-    def encode(x):
-        if np.isnan(x):
-            return "NaN"
-        if np.isinf(x):
-            return "Inf" if x > 0 else "-Inf"
-        return float(x)
-
-    return {
-        "name": name,
-        "dtype": "float64",
-        "shape": list(values.shape),
-        "data": [encode(x) for x in values.flat],
-    }
 
 
 class MetricParity(unittest.TestCase):

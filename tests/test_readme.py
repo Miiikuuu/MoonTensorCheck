@@ -46,6 +46,8 @@ class ReadmeExamples(unittest.TestCase):
             None,
             None,
             "conv",
+            "logits",
+            None,
             "loss",
             "scores",
         ]

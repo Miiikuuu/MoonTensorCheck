@@ -1,6 +1,6 @@
 # Polygraphy porting guide
 
-MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics and single-set validation. Model execution, GPU backends, calibration, postprocessing and the other Polygraphy metrics are outside v0.1.
+MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four scalar metrics, Top-K, ranked indices and single-set validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries
 
@@ -92,6 +92,12 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 
 Both dB metrics return +∞ for zero MSE and NaN for empty inputs. A NaN score always fails. A zero vector can trigger cosine's zero-norm rule even when its partner contains nonfinite values. Use validation with `--check-inf` when inputs must be finite. The [metric tests](../tests/test_metrics.py) pass reference first to the upstream metric functions. This differs from the operand order needed by `SimpleCompareFunc`.
 
+## Ranking
+
+[`top_k`](../comparator/postprocess.mbt) adapts [TopKPostprocessFunc][topk] and the NumPy stable descending order. The original outputs stay available. `k_by_name` and `axis_by_name` override the global settings. Use a global `k=0` to keep unlisted outputs. Nonzero K is clamped to the axis length. Ties retain input order, including signed zeros. NaNs sort last. A bounded heap retains K indices using O(K) workspace per row. Output indices are signed int32 values, which fit every valid axis length. The JSON reader rejects fractions, nonfinite values and out-of-range int32 inputs.
+
+[`compare_indices`](../comparator/indices.mbt) follows [IndicesCompareFunc][indices]. Matching shapes are required before optional Top-K. Each final-axis row compares the first `max(0, width − tolerance)` reference positions. An exact hit at the same position wins. Otherwise, the first occurrence anywhere in the candidate row must be within tolerance. Rows are independent. Scalars have no rank axis and are rejected. `--index-tolerance-for NAME N` overrides the global integer tolerance. The report includes the compared shape, number checked and up to ten failures with the observed rank if present. [Tests](../tests/test_ranking.py) compare indices and verdicts against the pinned NumPy backend, including empty dimensions and repeated values.
+
 ## Single-set validation matrix
 
 Polygraphy 0.53.6 implements `check_inf` with `isfinite`. The table shows the verdict for a tensor containing only the indicated value. Finite values always pass.
@@ -130,3 +136,5 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [threshold]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L108-L139
 [aggregates]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L990-L1027
 [scalar]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1272-L1593
+[topk]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/postprocess.py#L36-L74
+[indices]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1162-L1271

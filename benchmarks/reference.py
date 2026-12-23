@@ -16,6 +16,7 @@ from polygraphy.comparator import (
     PsnrCompareFunc,
     SimpleCompareFunc,
     SnrCompareFunc,
+    TopKPostprocessFunc,
 )
 from polygraphy.logger import G_LOGGER
 
@@ -55,7 +56,30 @@ def compare_files(compare, ref_path, actual_path):
     return compare(actual, reference)
 
 
+def topk(size, repeats):
+    ref, _ = inputs(size)
+    transform = TopKPostprocessFunc(10)
+    samples = []
+    for i in range(repeats + 1):
+        # Polygraphy mutates the IterationResult. Wrap the original array
+        # outside the timed region on each iteration.
+        outputs = IterationResult({"x": ref["x"]})
+        start = time.perf_counter_ns()
+        result = transform(outputs)
+        elapsed = time.perf_counter_ns() - start
+        if i:
+            samples.append(elapsed / 1e6)
+    return {
+        "samples_ms": samples,
+        "indices": result["x"].tolist(),
+        "numpy": np.__version__,
+        "polygraphy": polygraphy.__version__,
+    }
+
+
 def run(size, repeats, mode, *paths):
+    if mode == "topk":
+        return topk(size, repeats)
     stat = "elemwise" if mode == "strict" else mode
     bound = 0.0 if mode == "strict" else 1e-5
     if mode in METRICS:

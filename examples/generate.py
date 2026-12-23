@@ -71,3 +71,7 @@ write("statistics/reference.json", spike=np.ones(4), mixed=np.array([1.0, 100.0]
 write(
     "statistics/actual.json", mixed=np.array([1.5, 102.0]), spike=np.array([1.0, 1.0, 1.0, 5.0])
 )
+
+# Two classifier batches. Only the two best labels in batch zero swap ranks.
+write("ranking/reference.json", logits=np.array([[9, 8, 5, 1], [1, 4, 4, 2]], dtype=np.float32))
+write("ranking/actual.json", logits=np.array([[8, 9, 5, 1], [1, 4, 4, 2]], dtype=np.float32))

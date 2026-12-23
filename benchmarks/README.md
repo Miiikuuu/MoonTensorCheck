@@ -55,6 +55,10 @@ The same machine and toolchain measured one million pairs with `--sizes 1000000 
 | PSNR | 0.728 | 6.365 | 18.3 | 62.7 |
 | SNR | 0.714 | 4.826 | 18.2 | 62.5 |
 
+### Top-K
+
+Use `--modes topk --skip-json --sizes 1000000 --repeats 9` to take the top ten indices of the reference vector. The driver checks the entire index list against Polygraphy. Both workers also allocate the unused candidate outside the timer to keep their input setup consistent with other cases. On the same CPU, one warm-up followed by nine samples gave medians of 0.940 ms for MoonTensorCheck and 40.290 ms for Polygraphy. Polygraphy's NumPy implementation performs a full stable sort. MoonTensorCheck maintains a heap of ten positions.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -70,3 +74,5 @@ The same machine and toolchain measured one million pairs with `--sizes 1000000 
 中位数和分位数现在按排名选值，最大误差复用诊断统计，均值直接用八个 float32 局部变量累加。输入顺序、文件格式、机器负载以及两个库额外执行的统计都会影响实际耗时。参见[全部测量数据](measurements.csv)和[解析及数值细节](../docs/PORTING.md#json-decoding)。
 
 [四项指标](#scalar-metrics)使用相同机器和工具链，分别预热一次后取 13 次运行的中位数。对百万对输入，MoonTensorCheck 单次遍历同时累加各项乘积，不分配与输入等大的中间数组。实测仅代表这组数据及运行环境。
+
+[Top-K](#top-k) 核对完整的前十名索引。对同一个百万元素向量，预热一次后取九次中位数，MoonTensorCheck 为 0.940 毫秒，Polygraphy 为 40.290 毫秒。前者只保留十个候选位置，后者的 NumPy 实现对整个向量做稳定排序。
