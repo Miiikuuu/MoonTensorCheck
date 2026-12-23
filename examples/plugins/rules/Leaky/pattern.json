@@ -1,0 +1,13 @@
+{
+  "name": "Leaky",
+  "op": "LeakyRelu",
+  "inputs": ["input"],
+  "outputs": ["result"],
+  "nodes": [
+    {"op": "Identity", "inputs": ["input"], "outputs": ["copied"]},
+    {"op": "LeakyRelu", "inputs": ["copied"], "outputs": ["result"]}
+  ],
+  "copy_attributes": {
+    "alpha": {"node": 1, "name": "alpha"}
+  }
+}

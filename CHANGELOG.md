@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- [Register CPU plugin references](docs/PLUGINREF.md) and compare three built-in operators against ONNX Runtime and Polygraphy. Include portable and vectorized normalization kernels.
+- [Match and replace ONNX subgraphs](docs/PLUGINS.md) with declarative rules or explicitly trusted Python hooks. Exchange Polygraphy configs and preserve values used in nested graphs.
+- Tune individual matches on TensorRT or ONNX Runtime, validate before and after timing and save the winning configuration in a machine-readable report. Keep the original graph on ties or failed trials.
+
 ## 0.8.0
 
 - Generate editable [ONNX GraphSurgeon and TensorRT scripts](docs/TEMPLATES.md). Exchange network and builder loaders with Polygraphy, including shape profiles and existing calibration caches.

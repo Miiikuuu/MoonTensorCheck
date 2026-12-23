@@ -69,6 +69,28 @@ fn hidden_inputs(
 }
 
 ///|
+/// Outer values read implicitly by control-flow subgraphs, keyed by the
+/// enclosing node's index. A value may be read by more than one branch.
+pub fn Model::captures(
+  self : Model,
+) -> Map[Int32, Array[String]] raise @mtc.InputError {
+  let result = Map([])
+  let mut wires = []
+  for node in self.info.nodes {
+    if node.attributes.any(a => a.kind is ("graph" | "graphs")) {
+      if wires.is_empty() {
+        wires = self.graph.all(1)
+      }
+      let reads = hidden_inputs(wires[node.index].message(), 0)
+      if !reads.is_empty() {
+        result[node.index] = reads
+      }
+    }
+  }
+  result
+}
+
+///|
 priv struct Dependencies {
   // Map value → defining node. Inputs and constant initializers have no
   // defining node. Reads contain both explicit and implicit references.
@@ -90,7 +112,7 @@ fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
   }
   let producer = Map([])
   let reads = []
-  let wires = self.graph.all(1)
+  let captures = self.captures()
   for n in self.info.nodes {
     let deps = []
     for name in n.inputs {
@@ -98,8 +120,8 @@ fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
         deps.push(name)
       }
     }
-    if n.attributes.any(a => a.kind is ("graph" | "graphs")) {
-      deps.append(hidden_inputs(wires[n.index].message(), 0))
+    if captures.get(n.index) is Some(implicit) {
+      deps.append(implicit)
     }
     reads.push(deps)
     for name in n.outputs {

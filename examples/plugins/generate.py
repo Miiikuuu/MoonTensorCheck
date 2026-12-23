@@ -43,12 +43,34 @@ def normalization():
     return model
 
 
+def activations():
+    port = helper.make_tensor_value_info
+    shape = ["batch", 32]
+    nodes = []
+    for i, (source, target, slope) in enumerate([("x", "h", 0.25), ("h", "y", 0.125)]):
+        middle = f"copy_{i}"
+        nodes.append(helper.make_node("Identity", [source], [middle], name=middle))
+        nodes.append(
+            helper.make_node("LeakyRelu", [middle], [target], name=f"act_{i}", alpha=slope)
+        )
+    graph = helper.make_graph(
+        nodes,
+        "activations",
+        [port("x", TensorProto.FLOAT, shape)],
+        [port(k, TensorProto.FLOAT, shape) for k in ["h", "y"]],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+    checker.check_model(model, full_check=True)
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     args.root.mkdir(parents=True, exist_ok=False)
     save_model(normalization(), args.root / "normalization.onnx")
+    save_model(activations(), args.root / "activations.onnx")
 
 
 if __name__ == "__main__":

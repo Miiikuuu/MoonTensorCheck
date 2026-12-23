@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn attribute_value(@json.Json) -> AttributeValue raise @moon_tensor_check.InputError
+
 pub fn load_failure(String) -> LintReport
 
 pub fn parse(BytesView) -> Model raise @moon_tensor_check.InputError
@@ -86,6 +88,7 @@ pub struct LintSummary {
 
 type Model
 pub fn Model::annotate(Self, ArrayView[@common.TensorSpec]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::captures(Self) -> Map[Int32, Array[String]] raise @moon_tensor_check.InputError
 pub fn Model::embed_external(Self, ArrayView[Bytes]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::external_data(Self) -> Array[ExternalData] raise @moon_tensor_check.InputError
 pub fn Model::externalize(Self, String, size_threshold? : Int32) -> ExternalModel raise @moon_tensor_check.InputError

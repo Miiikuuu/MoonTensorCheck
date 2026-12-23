@@ -4,6 +4,7 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
+  #|       moontensorcheck plugin list|match|replace|autotune MODEL.onnx [--plugin-dir DIR] [--config FILE]
   #|       moontensorcheck debug repeat|reduce|build|precision ... --check PROGRAM [ARGS...]
   #|       moontensorcheck template shard-hints MODEL.onnx -o HINTS.json
   #|       moontensorcheck multi-device shard MODEL.onnx --hint HINTS.json -o OUTPUT.onnx

@@ -1,4 +1,6 @@
 import {
+  "Miiikuuu/moon_tensor_check/tools/plugin",
+  "moonbitlang/core/async/process",
   "Miiikuuu/moon_tensor_check/tools/debug" @debugger,
   "Miiikuuu/moon_tensor_check/tools/template",
   "Miiikuuu/moon_tensor_check/tools/multi_device" @shard,

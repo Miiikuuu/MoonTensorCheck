@@ -1,0 +1,55 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/tools/plugin"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn encode_config(ArrayView[Replacement], json? : Bool) -> String raise @moon_tensor_check.InputError
+
+pub fn find(@onnx.Model, ArrayView[Pattern]) -> Array[Replacement] raise @moon_tensor_check.InputError
+
+pub fn parse_config(String) -> Array[Replacement] raise @moon_tensor_check.InputError
+
+pub fn pattern(String) -> Pattern raise @moon_tensor_check.InputError
+
+pub fn replace(@onnx.Model, ArrayView[Replacement]) -> @onnx.Model raise @moon_tensor_check.InputError
+
+pub fn search(ArrayView[Replacement], baseline_ms~ : Double, mode? : String, max_combinations? : Int32, threshold? : Double) -> Search raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+pub(all) struct Instance {
+  inputs : Array[String]
+  outputs : Array[String]
+  attributes : Map[String, @json.Json]
+}
+pub impl @json.ToJson for Instance
+
+type Pattern
+pub fn Pattern::name(Self) -> String
+
+pub(all) struct Replacement {
+  name : String
+  op : String
+  domain : String
+  opset : Int32
+  instances : Array[Instance]
+}
+pub impl @json.ToJson for Replacement
+
+type Search
+pub fn Search::best_ms(Self) -> Double
+pub fn Search::count(Self) -> Int32
+pub fn Search::improvement(Self) -> Double
+pub fn Search::next(Self) -> Array[Replacement]? raise @moon_tensor_check.InputError
+pub fn Search::record(Self, Double?) -> Bool raise @moon_tensor_check.InputError
+pub fn Search::selected(Self) -> Array[Replacement]
+
+// Type aliases
+
+// Traits

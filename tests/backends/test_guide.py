@@ -57,6 +57,13 @@ class ModelWalkthrough(unittest.TestCase):
         self.assertEqual(json.loads(results[0])["tensors"][0]["data"], [-1, 2, 3, -0.5])
         self.assertEqual(json.loads(results[-1])["pairs"][0]["matched"], 5)
 
+    def test_plugin_walkthrough(self):
+        results = self.run_guide("PLUGINS")
+        self.assertEqual(json.loads(results[1])["matches"], {"Leaky": 2})
+        self.assertEqual(json.loads(results[4])["pairs"][0]["matched"], 3)
+        self.assertTrue(json.loads(results[5])["trials"][0]["passed"])
+        self.assertEqual(json.loads(results[6])["pairs"][0]["matched"], 3)
+
     def test_template_walkthrough(self):
         results = self.run_guide("TEMPLATES")
         self.assertIn("foldable_updated.onnx", results[2])
@@ -99,6 +106,7 @@ class ModelWalkthrough(unittest.TestCase):
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",
                                 "python examples/plugins/generate.py target/pluginref-demo",
+                                "python examples/plugins/generate.py target/plugins-demo",
                             },
                         )
                         args = [sys.executable, *shlex.split(line)[1:]]

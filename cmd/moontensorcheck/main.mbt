@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["plugin", .. tail] {
+    return plugin_command(tail)
+  }
   if args is ["template", "shard-hints", .. tail] {
     return shard_command(tail, template=true)
   }
