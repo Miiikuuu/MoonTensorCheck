@@ -98,6 +98,8 @@ fn Replay::lookup(
           "debug replay mismatch for \{key} field \{name}",
         )
       }
+    } else if name is ("build" | "layers") {
+      raise @mtc.InvalidInput("missing precision state for \{key} in replay")
     } else if name == "num_nodes" {
       raise @mtc.InvalidInput("missing node count for \{key} in replay")
     }

@@ -48,3 +48,21 @@ class HardwareGuide(unittest.TestCase):
         first = json.loads(invoke(example).stdout)
         self.assertEqual(first["data"], [0, 2, 0, 4])
         self.assertEqual(json.loads(invoke(example, "--large").stdout), [131073, 2])
+
+    def test_debug_workflow(self):
+        text = (ROOT / "docs/ENGINE_DEBUG.md").read_text(encoding="utf8")
+        english, chinese = text.split("## 简体中文\n")
+        blocks = r"\x60{3}sh\n(.*?)\n\x60{3}"
+        commands = re.findall(blocks, english, re.DOTALL)
+        self.assertEqual(commands, re.findall(blocks, chinese, re.DOTALL))
+        lines = "\n".join(commands).splitlines()
+        self.assertEqual(lines[:2], ["moon build --release", f"cli={CLI.relative_to(ROOT)}"])
+        with tempfile.TemporaryDirectory() as work:
+            (Path(work) / "examples").symlink_to(EXAMPLES, target_is_directory=True)
+            results = []
+            for line in lines[2:]:
+                args = [CLI if arg == "$cli" else arg for arg in shlex.split(line)]
+                results.append(invoke(*args, directory=work).stdout)
+            self.assertEqual(json.loads(results[1])["passed"], 2)
+            self.assertEqual(json.loads(results[2])["layers"], ["add"])
+            self.assertTrue(json.loads(results[3])["passed"])

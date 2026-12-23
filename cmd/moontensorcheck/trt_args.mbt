@@ -254,11 +254,16 @@ fn TrtArgs::builder(
   self : TrtArgs,
   replay : @tactics.Replay?,
   sample : Map[String, ReadOnlyArray[Int32]],
+  overrides~ : Map[String, String] = {},
 ) -> @trt.Config raise @mtc.InputError {
   let workspace = if self.values.get("--memory-pool-limit") is Some(raw) {
     workspace_bytes(raw)
   } else {
     0L
+  }
+  let precisions = self.precisions.copy()
+  for name, dtype in overrides {
+    precisions[name] = dtype
   }
   @trt.config(
     profiles=self.profiles(sample),
@@ -271,7 +276,7 @@ fn TrtArgs::builder(
     refittable=self.flags.contains("--refittable"),
     sparse=self.flags.contains("--sparse-weights"),
     precision_constraints?=self.values.get("--precision-constraints"),
-    precisions=self.precisions,
+    precisions~,
     workspace~,
     optimization_level?=self.number("--builder-optimization-level"),
     timing_iterations?=self.number("--avg-timing-iters"),

@@ -4,8 +4,10 @@
 let debug_usage =
   #|Usage: moontensorcheck debug repeat --until COUNT|good|bad [options] --check PROGRAM [ARGS...]
   #|       moontensorcheck debug reduce MODEL.onnx -o BAD.onnx [--min-good GOOD.onnx] --check PROGRAM [ARGS...]
+  #|       moontensorcheck debug build MODEL.onnx --until COUNT|good|bad [--save-tactics FILE] --check PROGRAM [ARGS...]
+  #|       moontensorcheck debug precision MODEL.onnx --fp16 [-o PASS.engine] --check PROGRAM [ARGS...]
   #|  --check is last. Arguments are passed directly, without shell expansion.
-  #|  {iteration} is the zero-based iteration. {model} is the temporary ONNX path.
+  #|  {iteration} is the zero-based iteration. {model} is the temporary model or engine.
   #|  --interactive                 Read p/f verdicts instead of running a command
   #|  --fail-code CODE...           Count only these exit codes as failures
   #|  --ignore-fail-code CODE...    Always accept these exit codes
@@ -17,12 +19,16 @@ let debug_usage =
   #|  --iter-info FILE              Write the current iteration for the child
   #|  --load-debug-replay FILE      Reuse prior iteration results
   #|  --save-debug-replay FILE      Persist results and a _skip_current checkpoint
-  #|  --mode bisect|linear          Search for a failing subgraph (default bisect)
+  #|  --mode bisect|linear          Subgraph or precision search (default bisect)
+  #|  --direction forward|reverse   Mark eligible layers from the inputs or outputs
+  #|  --precision float32|float16   Target precision (default float32)
+  #|  build and precision accept TensorRT builder flags. See docs/TENSORRT.md.
+  #|  -o FILE                       Save the last build or the rechecked passing engine
   #|  --no-reduce-inputs | --no-reduce-outputs   Fix one graph boundary
   #|  --no-shape-inference          Use only the model's tensor annotations
   #|  --external-data-dir DIR       Read relative external weights from DIR
-  #|  --iter-artifact PATH          Temporary model (default polygraphy_debug.onnx)
-  #|  --no-remove-intermediate      Keep a final copy of the failing candidate
+  #|  --iter-artifact PATH          Temporary polygraphy_debug.onnx or .engine
+  #|  --no-remove-intermediate      Keep a final copy of the candidate
   #|  --json                        Print the iteration summary as JSON
 
 ///|
@@ -48,6 +54,8 @@ fn debug_alias(arg : String) -> String {
     "--intermediate-artifact" => "--iter-artifact"
     "--minimal-good" => "--min-good"
     "--output" => "-o"
+    "--dir" => "--direction"
+    "-p" => "--precision"
     _ => arg
   }
 }
@@ -55,7 +63,7 @@ fn debug_alias(arg : String) -> String {
 ///|
 fn parse_debug(
   argv : ArrayView[String],
-  reduce : Bool,
+  mode : String,
 ) -> DebugArgs raise @mtc.InputError {
   let flags = Map([])
   let values = Map([])
@@ -74,20 +82,22 @@ fn parse_debug(
       command = argv[i + 1:].to_owned()
       break
     }
-    if (reduce && arg is ("--until" | "--max-iterations")) ||
-      (
-        !reduce &&
-        arg
-        is ("--no-reduce-inputs"
-        | "--no-reduce-outputs"
-        | "--no-shape-inference"
-        | "--iter-artifact"
-        | "--no-remove-intermediate"
-        | "--mode"
-        | "--min-good"
-        | "-o"
-        | "--external-data-dir")
-      ) {
+    let allowed = match arg {
+      "--until" | "--max-iterations" => mode is ("repeat" | "build")
+      "--mode" => mode is ("reduce" | "precision")
+      "--no-reduce-inputs"
+      | "--no-reduce-outputs"
+      | "--no-shape-inference"
+      | "--min-good" => mode == "reduce"
+      "--direction" | "--precision" => mode == "precision"
+      "--iter-artifact"
+      | "--no-remove-intermediate"
+      | "-o"
+      | "--external-data-dir" => mode != "repeat"
+      "--save-debug-replay" | "--load-debug-replay" => mode != "build"
+      _ => true
+    }
+    if !allowed {
       raise @mtc.InvalidInput("unexpected option: \{arg}")
     }
     match arg {
@@ -101,6 +111,8 @@ fn parse_debug(
       | "--hide-fail-output" => flags[arg] = true
       "-o"
       | "--mode"
+      | "--direction"
+      | "--precision"
       | "--until"
       | "--max-iterations"
       | "--timeout-ms"
@@ -143,7 +155,7 @@ fn parse_debug(
         }
         continue end
       }
-      path if reduce && !path.has_prefix("-") && source is None =>
+      path if mode != "repeat" && !path.has_prefix("-") && source is None =>
         source = Some(path)
       _ => raise @mtc.InvalidInput("unexpected debug argument: \{arg}")
     }
@@ -270,11 +282,14 @@ async fn debug_command(args : ArrayView[String]) -> Int32 {
     println(debug_usage)
     return 0
   }
+  if args[0] is ("build" | "precision") {
+    return debug_trt(args[0], args[1:])
+  }
   guard args[0] is ("repeat" | "reduce") else {
     raise @mtc.InvalidInput(debug_usage)
   }
   let reduce = args[0] == "reduce"
-  let options = parse_debug(args[1:], reduce)
+  let options = parse_debug(args[1:], args[0])
   let summary = if reduce {
     options.reduce()
   } else {
@@ -285,12 +300,30 @@ async fn debug_command(args : ArrayView[String]) -> Int32 {
     .session(None)
     .repeat(until, limit?=options.integer("--max-iterations"))
   }
-  if options.flags.contains("--json") {
-    println(@json.to_json(summary).stringify())
+  options.display(summary)
+  0
+}
+
+///|
+fn DebugArgs::display(
+  self : DebugArgs,
+  summary : @debugger.Summary,
+  extra~ : Map[String, Json] = {},
+) -> Unit {
+  if self.flags.contains("--json") {
+    let result = @json.to_json(summary)
+    if result is Object(fields) {
+      for key, value in extra {
+        fields[key] = value
+      }
+    }
+    println(result.stringify())
   } else {
+    for key, value in extra {
+      println("\{key}=\{value.stringify()}")
+    }
     println(
       "iterations=\{summary.iterations} passed=\{summary.passed} failed=\{summary.failed} replayed=\{summary.replayed}",
     )
   }
-  0
 }

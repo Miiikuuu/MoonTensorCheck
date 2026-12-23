@@ -61,7 +61,8 @@ pub async fn session(
     }
     names[name] = true
   }
-  let paths = artifacts.to_owned()
+  // A generated candidate can itself be an artifact to archive.
+  let paths = artifacts.filter(p => Some(p) != candidate)
   for path in reserved {
     paths.push(path)
   }
@@ -128,11 +129,6 @@ async fn Session::run_check(
   index : Int32,
   key : String,
 ) -> (Bool, Int32?) {
-  for path in self.artifacts {
-    guard !@fs.exists(path) else {
-      raise @mtc.InvalidInput("artifact already exists: \{path}")
-    }
-  }
   if self.iter_info is Some(path) {
     let info : IterationInfo = { iteration: index, }
     @fs.write_text(path, @json.to_json(info).stringify(), create_mode=CreateNew)
@@ -148,7 +144,8 @@ async fn Session::run_check(
 }
 
 ///|
-fn signature(bytes : Bytes) -> String {
+/// Stable, non-cryptographic change detector for a debug replay.
+pub fn signature(bytes : Bytes) -> String {
   // Stable change detector for replay input, independent of process hash seeds.
   let mut n = 2166136261U
   for b in bytes {
@@ -168,6 +165,60 @@ pub async fn Session::step(
   num_nodes? : Int32,
   force~ : Bool = false,
 ) -> Step {
+  let state = Map([])
+  if model is Some(bytes) &&
+    (self.replay.save is Some(_) || !self.replay.entries.is_empty()) {
+    state["candidate"] = @json.to_json(signature(bytes))
+  }
+  let prepare : (() -> Trial raise @mtc.InputError)? = if model is Some(data) {
+    Some(() => { model: data, generated: {}, })
+  } else {
+    None
+  }
+  self.execute_step(index, phase, prepare, state, num_nodes?, force~).0
+}
+
+///|
+/// One candidate and any side products to archive after the check.
+pub(all) struct Trial {
+  model : Bytes
+  generated : Map[String, Bytes]
+}
+
+///|
+async fn Session::check_trial(
+  self : Session,
+  index : Int32,
+  key : String,
+  candidate : String,
+  trial : Trial,
+) -> (Bool, Int32?) {
+  let created = []
+  defer (for path in created {
+    @fs.remove(path, allow_missing=true)
+  })
+  @fs.write_binary(candidate, trial.model, create_mode=CreateNew)
+  created.push(candidate)
+  for path, data in trial.generated {
+    guard self.artifacts.contains(path) else {
+      raise @mtc.InvalidInput("undeclared debug artifact: \{path}")
+    }
+    @fs.write_binary(path, data, create_mode=CreateNew)
+    created.push(path)
+  }
+  self.run_check(index, key)
+}
+
+///|
+async fn Session::execute_step(
+  self : Session,
+  index : Int32,
+  phase : String,
+  prepare : (() -> Trial raise @mtc.InputError)?,
+  state : Map[String, Json],
+  num_nodes? : Int32,
+  force~ : Bool = false,
+) -> (Step, Bytes?) {
   guard index >= 0 &&
     (
       phase.is_empty() ||
@@ -177,19 +228,14 @@ pub async fn Session::step(
     ) else {
     raise @mtc.InvalidInput("invalid iteration index or phase")
   }
-  guard (model is None) == (self.candidate is None) else {
+  guard (prepare is None) == (self.candidate is None) else {
     raise @mtc.InvalidInput(
       "model candidate and --iter-artifact must be supplied together",
     )
   }
   let key = if phase.is_empty() { "_N\{index}" } else { "_N\{index}_\{phase}" }
-  let state = Map([])
   if num_nodes is Some(count) {
     state["num_nodes"] = @json.to_json(count)
-  }
-  if model is Some(bytes) &&
-    (self.replay.save is Some(_) || self.replay.entries.contains(key)) {
-    state["candidate"] = @json.to_json(signature(bytes))
   }
   let prior = self.replay.lookup(key, state)
   if !force && prior is Some(passed) {
@@ -205,17 +251,22 @@ pub async fn Session::step(
       num_nodes,
     }
     self.steps.push(record)
-    return record
+    return (record, None)
+  }
+  for path in self.artifacts {
+    guard !@fs.exists(path) else {
+      raise @mtc.InvalidInput("artifact already exists: \{path}")
+    }
   }
   self.replay.record(key, index, state, None)
-  let (success, exit_code) = if self.candidate is Some(path) &&
-    model is Some(data) {
-    @fs.write_binary(path, data, create_mode=CreateNew)
-    defer @fs.remove(path, allow_missing=true)
-    self.run_check(index, key)
+  let (verdict, data) = if self.candidate is Some(path) &&
+    prepare is Some(build) {
+    let trial = build()
+    (self.check_trial(index, key, path, trial), Some(trial.model))
   } else {
-    self.run_check(index, key)
+    (self.run_check(index, key), None)
   }
+  let (success, exit_code) = verdict
   self.replay.record(key, index, state, Some(success))
   let record : Step = {
     key,
@@ -226,7 +277,7 @@ pub async fn Session::step(
     num_nodes,
   }
   self.steps.push(record)
-  record
+  (record, data)
 }
 
 ///|
@@ -260,6 +311,35 @@ pub async fn Session::repeat(
   until : String,
   limit~ : Int32 = 100000,
 ) -> Summary {
+  ignore(self.repeat_checks(until, limit, None))
+  self.summary()
+}
+
+///|
+/// Rebuild and check every iteration. Return the last candidate even for
+/// a bad verdict. Cached decisions would hide intermittent build failures.
+pub async fn Session::build(
+  self : Session,
+  until : String,
+  prepare : () -> Trial raise @mtc.InputError,
+  limit~ : Int32 = 100000,
+) -> Bytes {
+  guard self.replay.entries.is_empty() && self.replay.save is None else {
+    raise @mtc.InvalidInput("debug build does not accept replays")
+  }
+  guard self.repeat_checks(until, limit, Some(prepare)) is Some(data) else {
+    raise @mtc.InvalidInput("no candidate built")
+  }
+  data
+}
+
+///|
+async fn Session::repeat_checks(
+  self : Session,
+  until : String,
+  limit : Int32,
+  prepare : (() -> Trial raise @mtc.InputError)?,
+) -> Bytes? {
   let count = if until is ("good" | "bad") {
     limit
   } else {
@@ -272,14 +352,14 @@ pub async fn Session::repeat(
     raise @mtc.InvalidInput("iteration count must be between 1 and \{limit}")
   }
   for i in 0..<count {
-    let verdict = self.step(i)
+    let (verdict, model) = self.execute_step(i, "", prepare, {})
     if (until == "good" && verdict.success) ||
       (until == "bad" && !verdict.success) {
-      return self.summary()
+      return model
+    }
+    if i == count - 1 && !(until is ("good" | "bad")) {
+      return model
     }
   }
-  if until is ("good" | "bad") {
-    raise @mtc.InvalidInput("iteration limit reached before \{until} verdict")
-  }
-  self.summary()
+  raise @mtc.InvalidInput("iteration limit reached before \{until} verdict")
 }

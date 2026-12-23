@@ -10,7 +10,11 @@ import {
 // Values
 pub fn check(ArrayView[String], fail_codes? : ArrayView[Int32], ignore_codes? : ArrayView[Int32], fail_regex? : ArrayView[String], show_output? : Bool, hide_failure? : Bool, timeout_ms? : Int32) -> Check raise @moon_tensor_check.InputError
 
+pub fn precision_search(ArrayView[String], linear? : Bool, reverse? : Bool) -> PrecisionSearch raise @moon_tensor_check.InputError
+
 pub async fn session(Check, load_replay? : String, save_replay? : String, iter_info? : String, candidate? : String, artifacts? : ArrayView[String], art_dir? : String, reserved? : ArrayView[String]) -> Session
+
+pub fn signature(Bytes) -> String
 
 // Errors
 
@@ -18,13 +22,25 @@ pub async fn session(Check, load_replay? : String, save_replay? : String, iter_i
 type Check
 pub fn Check::passed(Self, Int32, String) -> Bool
 
+type PrecisionSearch
+pub fn PrecisionSearch::advance(Self, Bool) -> Unit raise @moon_tensor_check.InputError
+pub fn PrecisionSearch::best(Self) -> Array[String]?
+pub fn PrecisionSearch::candidate(Self) -> Array[String]?
+
 pub struct Reduction {
   failing : @onnx.Model
   passing : @onnx.Model?
   summary : Summary
 }
 
+pub struct Selection {
+  layers : Array[String]
+  candidate : Bytes
+}
+
 type Session
+pub async fn Session::build(Self, String, () -> Trial raise @moon_tensor_check.InputError, limit? : Int32) -> Bytes
+pub async fn Session::precision(Self, PrecisionSearch, (Array[String]) -> Trial raise @moon_tensor_check.InputError, fingerprint~ : String) -> Selection
 pub async fn Session::reduce(Self, @onnx.Model, linear? : Bool, keep_inputs? : Bool, keep_outputs? : Bool, find_good? : Bool) -> Reduction
 pub async fn Session::repeat(Self, String, limit? : Int32) -> Summary
 pub async fn Session::step(Self, Int32, phase? : String, model? : Bytes, num_nodes? : Int32, force? : Bool) -> Step
@@ -47,6 +63,11 @@ pub struct Summary {
   failed : Int32
   replayed : Int32
   steps : ReadOnlyArray[Step]
+}
+
+pub(all) struct Trial {
+  model : Bytes
+  generated : Map[String, Bytes]
 }
 
 // Type aliases

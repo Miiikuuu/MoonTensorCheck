@@ -56,6 +56,8 @@ static Json network_info(INetworkDefinition &network) {
     auto *layer = network.getLayer(i);
     auto inputs = Json::array();
     auto outputs = Json::array();
+    bool eligible =
+        layer->getType() != LayerType::kCONSTANT && layer->getNbOutputs() > 0;
     for (int j = 0; j < layer->getNbInputs(); ++j) {
       auto *t = layer->getInput(j);
       if (t)
@@ -63,6 +65,11 @@ static Json network_info(INetworkDefinition &network) {
     }
     for (int j = 0; j < layer->getNbOutputs(); ++j) {
       auto *t = layer->getOutput(j);
+      eligible &=
+          t && t->isExecutionTensor() &&
+          (t->getType() == DataType::kFLOAT ||
+           t->getType() == DataType::kHALF || t->getType() == DataType::kBF16 ||
+           t->getType() == DataType::kINT8);
       if (t)
         outputs.push_back({{"name", t->getName()},
                            {"shape", dimensions(t->getDimensions())},
@@ -71,6 +78,7 @@ static Json network_info(INetworkDefinition &network) {
     layers.push_back({{"name", layer->getName()},
                       {"type", static_cast<int>(layer->getType())},
                       {"index", i},
+                      {"precision_eligible", eligible},
                       {"inputs", inputs},
                       {"outputs", outputs}});
   }
@@ -254,6 +262,10 @@ void Session::build(const Json &cfg, MtcTrtView source) {
   }
   plan.reset(builder->buildSerializedNetwork(*network, *config));
   const Json tactics = selector ? selector->finish() : Json(nullptr);
+  if (!plan && selector && options.at("optimization_level") == 0)
+    throw std::runtime_error(
+        "engine build failed with tactic selection at optimization level 0, "
+        "try omitting --builder-optimization-level");
   require(plan != nullptr && plan->size(), "engine build failed");
   if (options.at("collect_timing").get<bool>()) {
     timing.reset(cache->serialize());

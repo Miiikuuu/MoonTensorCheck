@@ -4,6 +4,8 @@
 
 ## English
 
+Use [TensorRT debugging](ENGINE_DEBUG.md#english) to isolate intermittent builds or find which layers to run in higher precision.
+
 Use `debug repeat` for intermittent failures and `debug reduce` to find a smaller model that triggers a reproducible problem. The [MoonBit package](../tools/debug) runs a command directly or accepts `p` and `f` with `--interactive`. Place `--check` last. All following arguments, including `--help`, go to the child. Only run checks you trust.
 
 ### Reproduce and resume a failure
@@ -39,6 +41,8 @@ Bisection assumes a monotonic failure along each boundary. `--mode linear` tries
 - `--save-debug-replay FILE` writes Polygraphy `IterationContext` records. The sibling `_skip_current` checkpoint treats the in-progress check as failed if the process is interrupted. Use `--load-debug-replay` only with the same model, command, search mode and environment. Use a different path to save a resumed run. Native reduction records include a change detector. Upstream records may only carry a node count, and branched graphs can visit different candidates.
 
 ## 简体中文
+
+排查偶发的构建问题或定位需要更高精度的层，见 [TensorRT 调试](ENGINE_DEBUG.md#简体中文)。
 
 用 `debug repeat` 复现偶发错误，用 `debug reduce` 把稳定复现的 ONNX 故障缩小到子图。[MoonBit 接口](../tools/debug)可以直接执行检查命令，也可以用 `--interactive` 输入 `p` 或 `f` 判定。请把 `--check` 放在最后，其后的所有参数都会原样传给子进程，包括 `--help`。只运行可信的检查程序。
 

@@ -209,6 +209,42 @@ sys.exit(i % 2)
                 self.assertEqual(sentinel.read_text(), "unrelated")
         self.call("--until", "2", status=2)
 
+    def test_engine_flags_are_validated_before_sdk_loading(self):
+        for mode, options, message in [
+            ("build", [], "--until"),
+            ("build", ["--until", "2", "--save-debug-replay", "r"], "unexpected"),
+            ("build", ["--until", "2", "-o", "./a", "--iter-artifact", "a"], "conflicts"),
+            (
+                "build",
+                ["--until", "2", "--save-tactics", "a", "--iter-artifact", "a"],
+                "conflicts",
+            ),
+            (
+                "build",
+                ["--until", "2", "--save-tactics", "a", "--save-timing-cache", "b"],
+                "mutually exclusive",
+            ),
+            ("precision", [], "--fp16"),
+            ("precision", ["--int8", "-p", "float16"], "--precision"),
+            ("precision", ["--fp16", "--direction", "up"], "--direction"),
+            ("precision", ["--fp16", "--mode", "sample"], "--mode"),
+            ("precision", ["--fp16", "--strongly-typed"], "strong typing"),
+            ("precision", ["--fp16", "--until", "2"], "unexpected"),
+            ("reduce", ["--precision", "float32"], "unexpected"),
+        ]:
+            with self.subTest(mode=mode, options=options):
+                res = subprocess.run(
+                    [CLI, "debug", mode, "m.onnx", *options, "--check", "never-run"],
+                    cwd=self.root,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 2)
+                self.assertIn(message, res.stderr)
+                self.assertEqual(list(self.root.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

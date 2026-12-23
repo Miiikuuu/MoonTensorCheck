@@ -66,6 +66,8 @@ The [hardware walkthrough](TENSORRT.md) covers SDK versions, profiles, precision
 
 ## Iterative debugging
 
+[Repeated builds][debug-build] and [precision search][debug-precision] share the [iteration engine](../tools/debug) and [TensorRT CLI](../cmd/moontensorcheck/debug_trt.mbt). [Hardware tests](../tests/accelerators/test_debug_trt.py) compare the selected layer with Polygraphy. The native search counts eligible layers only, starts by checking the unmodified precision settings and always revalidates with a fresh build. Engine creation errors stop the command. [Examples and constraints](ENGINE_DEBUG.md) include the supported options.
+
 [Repeat tests](../tests/test_debug.py) exchange `IterationContext` records in both directions with Polygraphy. [Reduction tests](../tests/backends/test_reduce.py) compare a numeric failure and load both linear and bisect replays. The native search preserves all live edges at a cut. Upstream selects the boundary node's ports, so only reuse matching candidates. An upstream record lacks the native change detector. Always use the same model and check.
 
 Bisection follows upstream midpoint rounding and uses extra keys to check the original model and the first output. Additional fresh checks confirm the failing and optional passing graphs before saving. Regex matching uses MoonBit syntax. Replay files are opt-in. The [walkthrough](DEBUG.md) covers limits and command arguments.
@@ -271,3 +273,5 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [algorithm]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/algorithm_selector.py
 [inspect-tactics]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/tactics.py
 [diff-tactics]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/diff_tactics.py
+[debug-build]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/build.py
+[debug-precision]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/precision.py
