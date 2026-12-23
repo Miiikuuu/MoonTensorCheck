@@ -125,7 +125,7 @@ fn element_name(code : Int32) -> String {
 ///|
 fn Message::sub(self : Message, tag : Int32) -> Message? raise @mtc.InputError {
   if self.one(tag) is Some(v) {
-    Some(decode(v.blob()))
+    Some(v.message())
   } else {
     None
   }

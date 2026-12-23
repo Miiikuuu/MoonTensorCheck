@@ -24,6 +24,7 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [SparsityPruner][sparse], [WeightStripper][weight-strip] and [WeightReconstructor][weight-reconstruct] | [Weight discovery](../backend/onnx/weight_paths.mbt), [pruning](../backend/onnx/sparse.mbt) and [proxy weights](../backend/onnx/weightless.mbt) | Dense initializers, 2:4 checks, exclusions, marked payloads and seeded reconstruction |
 | [Extract][extract], [insert][insert] and [sanitize][sanitize] | [Graph editor](../backend/onnx/edit.mbt), [dependency analysis](../backend/onnx/dependencies.mbt) and [CLI](../cmd/moontensorcheck/surgeon.mbt) | Immutable top-level edits, inferred or explicit ports, output selection, lexical dependencies and cleanup |
 | [FoldConstants][onnx-loader] | [Constant region analysis](../backend/onnx/fold.mbt) and [ONNX Runtime evaluator](../backend/onnxrt/shape.mbt) | Pure numeric operators, static Shape slices, size limits and repeated passes |
 | [ONNX loader][onnx-loader] and [inspect model][inspect-model] | [`backend/onnx`](../backend/onnx) | Top-level graph decoding, initializer storage and an offline HTML viewer |
@@ -52,6 +53,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
+
+## Structured sparsity and weightless graphs
+
+The [pruner](../backend/onnx/sparse.mbt) compares magnitude bits of float32, float16 and bfloat16. Equal magnitudes lose earlier positions first. Already sparse groups remain unchanged. Polygraphy 0.53.6 uses fixed positions for raw bfloat16, so the [tests](../tests/backends/test_sparse.py) use an independent stable sort for that format. The native implementation uses the actual ONNX permutation and batch rank and skips conflicting uses of a shared weight.
+
+Stripping removes both typed protobuf fields and raw bytes. It targets initializer operands of MatMul, Gemm, Conv and ConvTranspose, plus large data operands of Gather, Slice and custom-domain nodes. Cast, identity, transpose and quantization chains are followed. Unknown operators, small shape tensors and uint8 initializers may remain. The operation is unsuitable for sanitizing a model for disclosure. The `TRT_WEIGHTLESS/` and `TRT_WEIGHTLESS/SPARSE_2_4` markers replace the selected tensor docstrings. Reconstruction removes these markers and uses a seeded standard normal stream. The tests verify both directions of interchange with Polygraphy.
 
 ## JSON decoding
 
@@ -228,3 +235,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [extract]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/extract.py
 [insert]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/insert.py
 [sanitize]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/sanitize.py
+[sparse]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/sparse.py
+[weight-strip]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_strip.py
+[weight-reconstruct]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_reconstruct.py

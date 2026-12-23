@@ -4,6 +4,7 @@
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
   #|       moontensorcheck inspect runtime [--json]
+  #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
   #|  Inspect the first iteration of each runner. --all includes every sample.
   #|  --histogram shows ten bins over finite values. --show-values previews
@@ -25,6 +26,11 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
   }
   if args is ["model", .. tail] {
     return inspect_model(tail)
+  }
+  if args is ["sparsity", .. tail] &&
+    !args.contains("-h") &&
+    !args.contains("--help") {
+    return inspect_sparsity(tail)
   }
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(inspect_usage)

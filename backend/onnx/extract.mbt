@@ -25,7 +25,7 @@ fn renamed_node(
   if replacements.is_empty() {
     return data
   }
-  let node = decode(data.blob())
+  let node = data.message()
   let ports = node.all(tag)
   let mut changed = false
   for i, port in ports {
@@ -130,7 +130,7 @@ fn Model::extract_impl(
   }
   let annotations = []
   for raw in self.graph.all(14) {
-    let annotation = decode(raw.blob())
+    let annotation = raw.message()
     if used.contains(annotation.text(1)) {
       annotations.push(raw)
       for entry in annotation.messages(2) {
@@ -147,7 +147,7 @@ fn Model::extract_impl(
   }
   let sparse = []
   for raw in self.graph.all(15) {
-    guard decode(raw.blob()).sub(1) is Some(tensor) else {
+    guard raw.message().sub(1) is Some(tensor) else {
       raise @mtc.InvalidInput("missing sparse initializer values")
     }
     if used.contains(tensor.text(8)) {
@@ -164,7 +164,7 @@ fn Model::extract_impl(
   let values = []
   for tag in [13, 12] {
     for value in self.graph.all(tag) {
-      let name = decode(value.blob()).text(1)
+      let name = value.message().text(1)
       if used.contains(name) && !declared.contains(name) {
         values.push(value)
         declared[name] = true

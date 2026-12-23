@@ -99,7 +99,7 @@ fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
       }
     }
     if n.attributes.any(a => a.kind is ("graph" | "graphs")) {
-      deps.append(hidden_inputs(decode(wires[n.index].blob()), 0))
+      deps.append(hidden_inputs(wires[n.index].message(), 0))
     }
     reads.push(deps)
     for name in n.outputs {

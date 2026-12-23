@@ -81,9 +81,14 @@ pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : Array
 pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
 pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::prune(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::reconstruct_weights(Self, seed? : UInt32, max_bytes? : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::select_outputs(Self, names? : Array[String], types? : Array[String], exclude? : Array[String]) -> Array[String] raise @moon_tensor_check.InputError
 pub fn Model::serialize(Self) -> Bytes
 pub fn Model::shape_probe(Self) -> Self raise @moon_tensor_check.InputError
+pub fn Model::sparsity(Self) -> SparsityReport raise @moon_tensor_check.InputError
+pub fn Model::strip_weights(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::stripped_weights(Self) -> Array[String] raise @moon_tensor_check.InputError
 pub fn Model::toposort(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::visualize(Self) -> String
 pub fn Model::weight(Self, String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
@@ -105,6 +110,23 @@ pub fn Node::label(Self) -> String
 pub struct Opset {
   domain : String
   version : Int32
+}
+
+#derive(@json.ToJson)
+pub struct SparseWeight {
+  name : String
+  axis : Int32
+  groups : Int32
+  violations : Int32
+  sparse : Bool
+}
+
+#derive(@json.ToJson)
+pub struct SparsityReport {
+  weights : ReadOnlyArray[SparseWeight]
+  skipped : Map[String, String]
+  eligible : Int32
+  sparse : Int32
 }
 
 #derive(@json.ToJson)

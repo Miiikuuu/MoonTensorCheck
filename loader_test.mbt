@@ -201,3 +201,15 @@ test "zero-input feeds round trip without making empty comparisons valid" {
     }),
   )
 }
+
+///|
+test "normal sampler follows NumPy RandomState paired draw order" {
+  let sample = @moon_tensor_check.normal_sampler(seed=1U)
+  for
+    x in [
+      1.6243453636632417, -0.6117564136500754, -0.5281717522634557, -1.0729686221561705,
+      0.8654076293246785, -2.3015386968802827, 1.74481176421648, -0.7612069008951028,
+    ] {
+    assert_true((sample() - x).abs() < 1.0e-14)
+  }
+}

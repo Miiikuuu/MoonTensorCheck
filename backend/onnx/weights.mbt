@@ -78,7 +78,7 @@ pub fn Model::weight(
   for i, info in self.info.initializers {
     if info.name == name {
       let field = self.graph.all(5)[i]
-      return decode(field.blob()).tensor_data(info)
+      return field.message().tensor_data(info)
     }
   }
   raise @mtc.InvalidInput("unknown initializer: \{name}")
@@ -91,8 +91,44 @@ pub fn Model::weights(self : Model) -> Array[@mtc.Tensor] raise @mtc.InputError 
   let fields = self.graph.all(5)
   let results = []
   for i, info in self.info.initializers {
-    let tensor = decode(fields[i].blob()).tensor_data(info)
+    let tensor = fields[i].message().tensor_data(info)
     results.push(tensor.unpack())
   }
   results
+}
+
+///|
+// A checked raw initializer can be scanned without copying the model's
+// bytes. Convert repeated protobuf scalar fields only on demand.
+fn Message::payload(
+  self : Message,
+  info : Weight,
+) -> BytesView raise @mtc.InputError {
+  guard self.one(3) is None && info.external_data is None else {
+    raise @mtc.InvalidInput("\{info.name}: expected a dense inline initializer")
+  }
+  guard @mtc.DataType::parse(info.dtype) is Some(_) else {
+    raise @mtc.InvalidInput("\{info.name}: unsupported dtype \{info.dtype}")
+  }
+  if self.one(9) is Some(Blob(data)) {
+    check_initializer(self, info)
+    return data
+  }
+  self.tensor_data(info).data[:]
+}
+
+///|
+fn Message::without_data(self : Message) -> Message {
+  {
+    fields: self.fields.filter(f => {
+      !(f.tag is (3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 13 | 14))
+    }),
+  }
+}
+
+///|
+fn Message::with_data(self : Message, data : BytesView) -> Value {
+  let result = self.without_data()
+  result.fields.push({ tag: 9, value: Blob(data), })
+  result.nested()
 }

@@ -106,6 +106,25 @@ Follow [backend setup](../docs/BACKENDS.md#english), build in release mode and r
 
 The general runner converts between comparison doubles and FP32 each time. PackedSession starts with typed bytes and preserves the output dtype. For a million elements the pre-optimization byte writer path took 4,614 µs in a 51-repeat sample. Native float conversion removed two intermediate buffers. Large typed arrays remain faster in Polygraphy on this workload. Small, lightweight graphs primarily expose call overhead. These timings depend on the graph, provider, host and memory traffic.
 
+### ONNX graph edits
+
+Use the [model environment](../docs/BACKENDS.md#english) and run `moon build --release` first. The [benchmark](graph.py) measures parsing an in-memory ONNX model, editing it and serializing the result. It excludes I/O, imports and fixture generation. Each run checks the edited graph with ONNX and compares every initializer value, the node types and input/output metadata with Polygraphy.
+
+```sh
+taskset -c 6 python benchmarks/graph.py --sizes 65536 1048576 --repeats 9
+taskset -c 6 python benchmarks/graph.py --modes extract --sizes 8388608 --repeats 9
+```
+
+Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Polygraphy 0.53.6. The fixture is a 256-row float32 matrix multiplication followed by Relu. Extraction keeps the matrix multiplication. Pruning selects two values per group of four on axis 0. The upstream Python pruner processes groups in a Python loop. These times apply to graph transformations and say nothing about GPU inference speed.
+
+| Operation | Weight elements | MoonTensorCheck (ms) | Polygraphy (ms) |
+| --- | ---: | ---: | ---: |
+| Extract | 65,536 | 0.030 | 0.565 |
+| Prune | 65,536 | 0.389 | 76.356 |
+| Extract | 1,048,576 | 0.561 | 6.826 |
+| Prune | 1,048,576 | 6.583 | 1,188.387 |
+| Extract | 8,388,608 | 4.663 | 64.316 |
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -140,3 +159,9 @@ The general runner converts between comparison doubles and FP32 each time. Packe
 按[运行库说明](../docs/BACKENDS.md#简体中文)准备环境，在 Linux 上执行 `taskset -c 6 python benchmarks/runner.py --repeats 101`。上表按 3 次独立进程的中位数记录微秒耗时。CPU 单线程执行 Relu、Add 和行求和，先预热 5 次。计入输入校验、运行和输出生成，排除加载模型和准备输入的时间。
 
 普通接口每次在 Double 和 FP32 之间转换。PackedSession 接收已经准备好的原始字节，保留输出类型。100 万元素时两者分别为 1.48 和 0.64 毫秒，Polygraphy 为 0.61 毫秒。小模型更容易体现调用开销的差异。这组数据仅代表此模型和测试环境。
+
+### ONNX 计算图编辑
+
+准备[模型依赖](../docs/BACKENDS.md#简体中文)，运行 `moon build --release` 后执行[上方命令](#onnx-graph-edits)。测试在同一个逻辑核心上预热一次，计时九次取中位数。计入内存解析、编辑和序列化，排除读写文件、导入依赖和生成输入。每组都用 ONNX 检查模型并核对所有权重、节点类型和输入输出元数据。
+
+示例图由矩阵乘法和 Relu 组成。含 1,048,576 个 FP32 权重时，提取子图耗时 0.561 毫秒，Polygraphy 为 6.826 毫秒。沿第零轴剪枝耗时 6.583 毫秒，Polygraphy 的 Python 逐组实现为 1,188.387 毫秒。数据仅描述该模型的编辑耗时，不能据此推断 GPU 推理性能。

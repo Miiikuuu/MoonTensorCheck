@@ -155,3 +155,15 @@ pub fn compare_stat(
 ///|
 /// Canonical dtype metadata shared by in-memory and binary inputs.
 pub using @datatype {type DataType}
+
+///|
+/// Compute the element count of a tensor shape with overflow checks.
+/// A scalar contains one element and a zero-length axis gives zero.
+pub fn element_count(
+  name : String,
+  shape : ReadOnlyArray[Int32],
+) -> Int32 raise InputError {
+  @comparator.element_count(name, shape) catch {
+    e => raise input_error(e)
+  }
+}

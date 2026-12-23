@@ -53,6 +53,24 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 
 The editor folds an allowlist of deterministic numeric operators and known slices of Shape. It retains runtime inputs, overridable weights, random operations, control flow and custom operators. `--no-fold-shapes` disables shape folding. `--num-passes N` limits passes, otherwise folding stops when the node count stabilizes. `--fold-size-threshold` accepts a byte count or a binary K, M or G suffix. It limits each retained tensor. The evaluator may still allocate larger working buffers. [Graph edits](../tests/backends/test_surgeon.py) and [folding](../tests/backends/test_fold.py) are checked with the ONNX checker, Polygraphy and CPU execution.
 
+### Check sparsity and generate synthetic weights
+
+Use the 8 × 4 matrix generated above. Its eight groups of four initially violate the 2:4 pattern. After pruning, each group has at least two zeros. Strip the weight and generate a proxy with the same dimensions, storage type and sparsity. Both `--require-sparse` checks should pass.
+
+```sh
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/matrix.onnx --json
+moon run cmd/moontensorcheck -- surgeon prune target/graph-demo/matrix.onnx -o target/graph-demo/sparse.onnx --verify
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/sparse.onnx --require-sparse
+moon run cmd/moontensorcheck -- surgeon weight-strip target/graph-demo/sparse.onnx -o target/graph-demo/stripped.onnx
+moon run cmd/moontensorcheck -- surgeon weight-reconstruct target/graph-demo/stripped.onnx --seed 42 -o target/graph-demo/proxy.onnx --verify
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/proxy.onnx --require-sparse
+```
+
+- `inspect sparsity` reports the reduction axis and number of violating groups for each eligible weight. `--require-sparse` returns 1 if none qualify or any eligible weight fails. Look for skipped weights in `skipped`. The checker follows Conv, Gemm and MatMul through casts, Q/DQ and transposes. An ambiguous reduction axis prevents pruning.
+- `surgeon prune` keeps the largest absolute values in each group of four. It supports float32, float16 and bfloat16 and rejects nonfinite weights. Pruning can reduce accuracy. Use the result to test sparse execution.
+- `weight-strip` removes selected tensor payloads and marks the file `TRT_WEIGHTLESS`. This file needs reconstruction before inference. It may still contain other weights and identifying information. Pass `--exclude-list FILE` to pruning or stripping to skip specific initializer names, one per line.
+- `weight-reconstruct` generates synthetic values with NumPy RandomState draw order. Original values are lost. The default seed is 1 and the default total allocation limit for new payloads is 512 MiB. Set `--max-bytes 1G` to raise the limit. [Cross-tool tests](../tests/backends/test_sparse.py) exchange stripped files with Polygraphy.
+
 ## 简体中文
 
 ### 查看并检查计算图
@@ -103,3 +121,21 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 ```
 
 折叠范围为已支持的确定性数值算子和 Shape 中已知的维度切片。运行时输入、可覆盖权重、随机算子、控制流和自定义算子都会保留。`--no-fold-shapes` 禁止折叠 Shape，`--num-passes N` 限制轮数，默认在节点数稳定时停止。`--fold-size-threshold` 可使用字节数或二进制 K、M、G 后缀，限制每个写回张量的大小，求值时仍可能需要更大的临时内存。[图编辑](../tests/backends/test_surgeon.py)和[常量折叠](../tests/backends/test_fold.py)会经过 ONNX 检查器、Polygraphy 和 CPU 执行验证。
+
+### 检查稀疏性和生成替代权重
+
+示例中的 8 × 4 矩阵有 8 组权重，最初每组都不满足 2:4 规则。剪枝后每组 4 个元素里至少有 2 个为零。剥离这些权重后，可以生成形状、存储类型和稀疏规则相同的替代权重。下面两次 `--require-sparse` 检查都应通过。
+
+```sh
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/matrix.onnx --json
+moon run cmd/moontensorcheck -- surgeon prune target/graph-demo/matrix.onnx -o target/graph-demo/sparse.onnx --verify
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/sparse.onnx --require-sparse
+moon run cmd/moontensorcheck -- surgeon weight-strip target/graph-demo/sparse.onnx -o target/graph-demo/stripped.onnx
+moon run cmd/moontensorcheck -- surgeon weight-reconstruct target/graph-demo/stripped.onnx --seed 42 -o target/graph-demo/proxy.onnx --verify
+moon run cmd/moontensorcheck -- inspect sparsity target/graph-demo/proxy.onnx --require-sparse
+```
+
+- `inspect sparsity` 给出可检查权重对应的归约轴和不合格组数。没有可检查的权重或有任意一项不合格时，`--require-sparse` 返回 1。跳过原因在 `skipped` 中。支持从 Conv、Gemm、MatMul 经类型转换、量化、反量化和转置回溯权重。共用权重的归约轴冲突时会跳过。
+- `surgeon prune` 在每组四个值中保留绝对值最大的两个，支持 float32、float16 和 bfloat16，遇到非有限值报错。剪枝可能降低精度，适合验证稀疏执行流程。
+- `weight-strip` 移除选中的权重内容并标记 `TRT_WEIGHTLESS`。文件需要重建才能运行，仍可能包含其他权重和可识别的信息。剪枝和剥离均可传入 `--exclude-list FILE`，每行填写一个要保留的权重名称。
+- `weight-reconstruct` 按 NumPy RandomState 的取样顺序生成替代值，无法找回原值。种子默认为 1，新增权重的总大小上限为 512 MiB，可用 `--max-bytes 1G` 调整。[跨工具测试](../tests/backends/test_sparse.py)验证与 Polygraphy 双向交换剥离文件。

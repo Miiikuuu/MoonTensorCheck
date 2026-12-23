@@ -32,6 +32,22 @@ def build(delta, width=2):
     return model
 
 
+def matrix_model():
+    """An 8 by 4 weight matrix with eight dense groups of four."""
+    fp = TensorProto.FLOAT
+    port = helper.make_tensor_value_info
+    graph = helper.make_graph(
+        [helper.make_node("MatMul", ["x", "w"], ["y"], name="projection")],
+        "projection",
+        [port("x", fp, ["batch", 8])],
+        [port("y", fp, ["batch", 4])],
+        [helper.make_tensor("w", fp, [8, 4], range(1, 33))],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+    checker.check_model(model, full_check=True)
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new directory for the example graphs")
@@ -46,6 +62,7 @@ def main():
     )
     checker.check_model(foldable, full_check=True)
     save_model(foldable, args.out / "foldable.onnx")
+    save_model(matrix_model(), args.out / "matrix.onnx")
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ fn Message::replacing(
 
 ///|
 fn Message::nested(self : Message) -> Value {
-  Blob(self.encode()[:])
+  Nested(self, self.encoded_size())
 }
 
 ///|
@@ -85,7 +85,7 @@ fn Model::types(self : Model) -> Map[String, Value] raise @mtc.InputError {
   let entries = Map([])
   for tag in [13, 11, 12] {
     for data in self.graph.all(tag) {
-      let info = decode(data.blob())
+      let info = data.message()
       if info.one(2) is Some(_) {
         entries[info.text(1)] = data
       }
@@ -153,8 +153,8 @@ fn updated_port(
 ) -> Value raise @mtc.InputError {
   let value = port_value(spec)
   if original is Some(old) {
-    let changed = decode(value.blob())
-    return decode(old.blob()).replacing(2, changed.all(2)).nested()
+    let changed = value.message()
+    return old.message().replacing(2, changed.all(2)).nested()
   }
   value
 }
@@ -180,7 +180,7 @@ pub fn Model::annotate(
   for tag in [11, 12, 13] {
     let ports = []
     for value in self.graph.all(tag) {
-      let name = decode(value.blob()).text(1)
+      let name = value.message().text(1)
       if overrides.get(name) is Some(spec) {
         ports.push(updated_port(Some(value), spec))
         applied[name] = true
@@ -247,7 +247,7 @@ pub fn Model::mark_outputs(
   let values = []
   for tag in [13, 12] {
     for value in self.graph.all(tag) {
-      let name = decode(value.blob()).text(1)
+      let name = value.message().text(1)
       if !taken.contains(name) {
         values.push(value)
         taken[name] = true

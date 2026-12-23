@@ -59,13 +59,13 @@ fn static_shapes(
       node.inputs is [input] &&
       node.outputs is [output] &&
       known.get(input) is Some(port) &&
-      tensor_info(decode(port.blob())).shape is Some(dims) else {
+      tensor_info(port.message()).shape is Some(dims) else {
       continue
     }
     let rank = dims.length().to_int64()
     let mut start = 0L
     let mut end = rank
-    for attr in decode(messages[node.index].blob()).messages(5) {
+    for attr in messages[node.index].message().messages(5) {
       match attr.text(1) {
         "start" => start = attr.number(3)
         "end" => end = attr.number(3)

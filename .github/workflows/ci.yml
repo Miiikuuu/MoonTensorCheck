@@ -92,3 +92,4 @@ jobs:
           moon build --release --deny-warn
           python -m unittest discover -s tests/backends -v
           python benchmarks/runner.py --sizes 4096 --repeats 2
+          python benchmarks/graph.py --sizes 4096 --repeats 2

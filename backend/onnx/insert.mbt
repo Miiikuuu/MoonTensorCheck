@@ -161,7 +161,7 @@ pub fn Model::insert(
   for i, n in self.info.nodes {
     if !read_map.is_empty() &&
       n.attributes.any(a => a.kind is ("graph" | "graphs")) {
-      for capture in hidden_inputs(decode(raw[i].blob()), 0) {
+      for capture in hidden_inputs(raw[i].message(), 0) {
         guard !read_map.contains(capture) else {
           raise @mtc.InvalidInput(
             "cannot rewire captured tensor '\{capture}' inside a subgraph",

@@ -222,7 +222,7 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
     if g.ir_version < 4 && !known.contains(item.name) {
       d.add("initializer '\{item.name}' must be an input for IR < 4")
     }
-    check_initializer(decode(weights[i].blob()), item) catch {
+    check_initializer(weights[i].message(), item) catch {
       @mtc.InvalidInput(msg) => d.add(msg)
     }
     known[item.name] = true
@@ -266,7 +266,7 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
     }
     let reads = n.inputs[:].to_owned()
     if n.attributes.any(a => a.kind is ("graph" | "graphs")) {
-      reads.append(hidden_inputs(decode(wires[n.index].blob()), 0))
+      reads.append(hidden_inputs(wires[n.index].message(), 0))
     }
     for name in reads {
       if name.is_empty() {

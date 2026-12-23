@@ -6,6 +6,7 @@ let usage =
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
   #|       moontensorcheck inspect runtime [--json]
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json]
+  #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck data generate|metadata|check|adapt ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
@@ -13,6 +14,7 @@ let usage =
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
   #|       moontensorcheck surgeon extract|insert|sanitize MODEL.onnx -o OUTPUT.onnx
+  #|       moontensorcheck surgeon prune|weight-strip|weight-reconstruct MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck check lint MODEL.onnx [--static] [--output REPORT.json]
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy

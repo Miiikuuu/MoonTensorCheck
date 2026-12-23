@@ -126,3 +126,30 @@ fn Sampler::integers(
     (start + offset.reinterpret_as_int64()).to_double()
   })
 }
+
+///|
+/// A seeded standard normal sampler with NumPy RandomState's paired draw
+/// order. The second value of each accepted pair is reused on the next draw.
+pub fn normal_sampler(seed~ : UInt32 = 1U) -> () -> Double {
+  let source = Sampler::new(seed)
+  let mut cache = 0.0
+  let mut paired = false
+  () => {
+    if paired {
+      paired = false
+      return cache
+    }
+    let mut a = 0.0
+    let mut b = 0.0
+    let mut radius = 0.0
+    while radius == 0.0 || radius >= 1.0 {
+      a = source.uniform() * 2.0 - 1.0
+      b = source.uniform() * 2.0 - 1.0
+      radius = a * a + b * b
+    }
+    let scale = (-2.0 * @math.ln(radius) / radius).sqrt()
+    cache = a * scale
+    paired = true
+    b * scale
+  }
+}

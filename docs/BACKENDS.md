@@ -22,7 +22,7 @@ moon run examples/onnxrt -- --packed
 
 ### Create a baseline and replay it
 
-Generate the two regression models and a graph surgery example in a **new** directory. The regression models take `x` of shape `[batch, 2]` and return a rectified matrix `y` and the sum of each row. Inspection saves a contract usable by `data generate`. Run seven batches of three rows, with two unrecorded warm-ups. Replay exactly the saved inputs and compare the new outputs to the saved baseline. All seven comparisons should pass.
+Generate the two regression models and two graph surgery examples in a **new** directory. The regression models take `x` of shape `[batch, 2]` and return a rectified matrix `y` and the sum of each row. Inspection saves a contract usable by `data generate`. Run seven batches of three rows, with two unrecorded warm-ups. Replay exactly the saved inputs and compare the new outputs to the saved baseline. All seven comparisons should pass.
 
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
@@ -88,7 +88,7 @@ moon run examples/onnxrt -- --packed
 
 ### 生成并回放基准
 
-在**新目录**中生成两个用于回归测试的模型和一个计算图编辑示例。回归模型输入 `x` 形状为 `[batch, 2]`，输出分别是经过 Relu 的矩阵 `y` 和每行的和。检查命令保存的输入说明也可供 `data generate` 使用。先预热两次，再执行 7 轮，每轮 3 行。用保存的同一批输入重新运行，预期 7 轮都和基准相同。
+在**新目录**中生成两个用于回归测试的模型和两个计算图编辑示例。回归模型输入 `x` 形状为 `[batch, 2]`，输出分别是经过 Relu 的矩阵 `y` 和每行的和。检查命令保存的输入说明也可供 `data generate` 使用。先预热两次，再执行 7 轮，每轮 3 行。用保存的同一批输入重新运行，预期 7 轮都和基准相同。
 
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo

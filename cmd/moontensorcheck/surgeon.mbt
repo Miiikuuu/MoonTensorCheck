@@ -5,6 +5,11 @@ let surgeon_usage =
   #|Usage: moontensorcheck surgeon extract MODEL -o NEW [--inputs NAME...] [--outputs NAME...]
   #|       moontensorcheck surgeon insert MODEL -o NEW --op OP --inputs NAME... --outputs NAME...
   #|       moontensorcheck surgeon sanitize MODEL -o NEW [--cleanup] [--toposort]
+  #|       moontensorcheck surgeon prune MODEL -o NEW [--exclude-list FILE]
+  #|       moontensorcheck surgeon weight-strip MODEL -o NEW [--exclude-list FILE]
+  #|       moontensorcheck surgeon weight-reconstruct MODEL -o NEW [--seed N] [--max-bytes N]
+  #|  Pruning changes accuracy. Stripped models need synthetic weights for execution.
+  #|  Reconstruction creates proxy data. It cannot recover the original values.
   #|  --inputs X:[batch,2]:float32  Override an extracted input contract, or use X:auto:auto
   #|  --outputs Y:auto              Extract and infer a declared output type
   #|  --outputs-by-type OP...       Expose outputs of matching operator types
@@ -337,13 +342,22 @@ fn GraphEdit::apply(
   if self.fold is Some(options) {
     model = options.apply(model)
   }
+  validate_edit(model, verify=self.verify)
+  model
+}
+
+///|
+fn validate_edit(
+  model : @onnx.Model,
+  verify~ : Bool,
+) -> Unit raise @mtc.InputError {
   let report = model.lint()
   for issue in report.lint_entries {
     if issue.level == "exception" {
       raise @mtc.InvalidInput("invalid edited graph: \{issue.message}")
     }
   }
-  if self.verify {
+  if verify {
     ignore(
       @onnxrt.inspect(
         Memory(model.serialize()),
@@ -351,7 +365,6 @@ fn GraphEdit::apply(
       ),
     )
   }
-  model
 }
 
 ///|
@@ -359,6 +372,9 @@ async fn surgeon(args : ArrayView[String]) -> Int32 {
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(surgeon_usage)
     return 0
+  }
+  if args[0] is ("prune" | "weight-strip" | "weight-reconstruct") {
+    return edit_weights(args[0], args[1:])
   }
   let options = parse_graph_edit(args[0], args[1:])
   let input = read_model(options.source)

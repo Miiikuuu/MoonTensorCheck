@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/math",
   "Miiikuuu/moon_tensor_check/datatype",
   "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",

@@ -8,6 +8,9 @@ priv enum Value {
   Number(UInt64)
   Bits64(BytesView)
   Blob(BytesView)
+  // A materialized child and its encoded size. Payloads stay shared until
+  // the root is serialized, including large newly edited initializers.
+  Nested(Message, Int32)
   Bits32(BytesView)
 }
 
@@ -111,6 +114,7 @@ fn Field::encoded_size(self : Field) -> Int32 {
   (match self.value {
     Number(n) => varint_size(n)
     Blob(data) => varint_size(data.length().to_uint64()) + data.length()
+    Nested(_, length) => varint_size(length.to_uint64()) + length
     Bits32(_) => 4
     Bits64(_) => 8
   })
@@ -129,6 +133,11 @@ fn Field::write(self : Field, out : @buffer.Buffer) -> Unit {
       write_varint(out, key | 2UL)
       write_varint(out, data.length().to_uint64())
       out.write_bytesview(data)
+    }
+    Nested(child, length) => {
+      write_varint(out, key | 2UL)
+      write_varint(out, length.to_uint64())
+      child.write(out)
     }
     Bits32(data) => {
       write_varint(out, key | 5UL)
@@ -154,10 +163,11 @@ fn Message::write(self : Message, out : @buffer.Buffer) -> Unit {
 }
 
 ///|
-fn Message::encode(self : Message) -> Bytes {
-  let out = @buffer.Buffer(capacity=self.encoded_size())
-  self.write(out)
-  out.to_bytes()
+fn Value::message(self : Value) -> Message raise @mtc.InputError {
+  match self {
+    Nested(child, _) => child
+    _ => decode(self.blob())
+  }
 }
 
 ///|
@@ -256,7 +266,7 @@ fn Message::messages(
   self : Message,
   tag : Int32,
 ) -> Array[Message] raise @mtc.InputError {
-  self.all(tag).map(value => decode(value.blob()))
+  self.all(tag).map(value => value.message())
 }
 
 ///|

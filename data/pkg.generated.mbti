@@ -22,6 +22,8 @@ pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults ra
 
 pub fn merge(ArrayView[Dataset], overwrite? : Bool) -> Dataset raise @comparator.InputError
 
+pub fn normal_sampler(seed? : UInt32) -> () -> Double
+
 // Errors
 
 // Types and methods

@@ -95,3 +95,7 @@ pub fn inspect_data(
     e => raise input_error(e)
   }
 }
+
+///|
+/// Draw reproducible standard normal values for synthetic numeric tensors.
+pub using @data {normal_sampler}
