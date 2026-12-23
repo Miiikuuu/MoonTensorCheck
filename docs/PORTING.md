@@ -41,6 +41,19 @@ The links in the first column point to the pinned revision. A matching responsib
 | Empty tensors | Equal empty shapes pass. Polygraphy 0.53.6 returns zero maxima. MoonTensorCheck returns a zero mismatch ratio and omits extrema and coordinates. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
 
+## Single-set validation matrix
+
+Polygraphy 0.53.6 implements `check_inf` with `isfinite`. The table shows the verdict for a tensor containing only the indicated value. Finite values always pass.
+
+| `check_nan` | `check_inf` | NaN | +Inf or −Inf |
+| --- | --- | --- | --- |
+| false | false | Pass | Pass |
+| true (default) | false (default) | Fail | Pass |
+| false | true | Fail | Fail |
+| true | true | Fail | Fail |
+
+The [MoonBit regression test](../ecosystem_test.mbt) isolates a single NaN so that an infinity cannot mask the verdict. The [Polygraphy tests](../tests/test_polygraphy.py) compare all four flag combinations with real `RunResults` for NaN, infinity and mixed outputs.
+
 ## How to verify a change
 
 1. Add a small hand-computed case to [the comparator tests](../comparator/compare_test.mbt). Use exactly representable values for threshold boundaries.

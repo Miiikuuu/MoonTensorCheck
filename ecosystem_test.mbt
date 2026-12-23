@@ -114,3 +114,31 @@ test "validation limits samples without truncating counts or coordinates" {
   assert_true(c.nan_count == 6 && c.inf_count == 6 && c.invalid == 12)
   assert_true(c.samples.length() == 10 && c.samples[9].index == [2, 1])
 }
+
+///|
+test "a lone NaN fails the finiteness check even without the dedicated NaN check" {
+  let inputs = @moon_tensor_check.from_tensors([
+    { name: "loss", dtype: "float64", shape: [], data: [@double.not_a_number], },
+  ])
+  for
+    (check_nan, check_inf, passed) in [
+      (false, false, true),
+      (true, false, false),
+      (false, true, false),
+      (true, true, false),
+    ] {
+    let report = @moon_tensor_check.validate(inputs, check_nan~, check_inf~)
+    let check = report.checks[0]
+    assert_true(report.passed == passed)
+    assert_true(check.nan_count == 1 && check.inf_count == 0)
+    if passed {
+      assert_true(report.first_failure is None && check.invalid == 0)
+      assert_true(check.samples.is_empty())
+    } else {
+      assert_true(report.first_failure == Some("loss") && check.invalid == 1)
+      assert_true(
+        check.samples.length() == 1 && check.samples[0].value.is_nan(),
+      )
+    }
+  }
+}
