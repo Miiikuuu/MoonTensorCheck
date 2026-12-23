@@ -9,7 +9,9 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-Version 0.1 reads JSON only. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
+JSON is the only file format in v0.1. MoonBit callers can also pass tensors directly in memory. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
+
+[Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md)
 
 ### Quick start
 
@@ -131,33 +133,51 @@ pub fn check(baseline : String, candidate : String) -> Bool raise @mtc.InputErro
 }
 ```
 
+If your tensors are already in memory, use `from_tensors` with read-only arrays. It applies the same validation as the JSON reader. Here `scores` fails at index `[1]` with an absolute error of 0.5.
+
+```moonbit
+pub fn compare_in_memory() -> @mtc.Report raise @mtc.InputError {
+  let baseline : @mtc.Tensor = {
+    name: "scores",
+    shape: [2],
+    dtype: "float32",
+    data: [1.0, 2.0],
+  }
+  let candidate = { ..baseline, data: [1.0, 2.5] }
+  @mtc.compare(@mtc.from_tensors([baseline]), @mtc.from_tensors([candidate]))
+}
+```
+
 ### Development and testing
+
+The JavaScript tests require Node.js. The CLI checks use only the Python standard library.
 
 ```sh
 moon fmt --check
 moon check --deny-warn
 moon test
 moon test --release
-moon test . --target wasm-gc
-moon test . --target js
+moon test --target wasm-gc
+moon test --target js
 moon build --release
+python3 tests/test_cli.py
 ```
 
-To regenerate the example data and run the [Polygraphy comparison tests](tests/test_cli.py) on Linux, use Python 3.14. These Python dependencies are only needed for development and verification.
+To regenerate the example data and run the [Polygraphy comparison tests](tests/test_polygraphy.py) on Linux, use Python 3.14. These Python dependencies are only needed for development and verification.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
-.venv/bin/python tests/test_cli.py
+.venv/bin/python tests/test_polygraphy.py
 ```
 
 The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareFunc` with the actual values first and the reference second. They check the overall verdict and available maximum errors, then compare each element separately to verify mismatch counts and indices. Independent tests cover strict name matching, exit codes, and input validation.
 
 ### Attribution and license
 
-MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/main/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. See also the [project overview in Chinese](项目简介.md).
+MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](comparator/compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. See also the [project overview in Chinese](项目简介.md).
 
 ---
 
@@ -165,7 +185,9 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-v0.1 只读取 JSON。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
+v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内存中的张量。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
+
+[贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md)
 
 ### 快速开始
 
@@ -287,32 +309,50 @@ pub fn check(baseline : String, candidate : String) -> Bool raise @mtc.InputErro
 }
 ```
 
+已有内存数据时，可用只读数组构造张量并传给 `from_tensors`。它与 JSON 入口共用同一套校验规则。下例中 `scores` 在索引 `[1]` 处超差，绝对误差为 0.5。
+
+```moonbit
+pub fn compare_in_memory() -> @mtc.Report raise @mtc.InputError {
+  let baseline : @mtc.Tensor = {
+    name: "scores",
+    shape: [2],
+    dtype: "float32",
+    data: [1.0, 2.0],
+  }
+  let candidate = { ..baseline, data: [1.0, 2.5] }
+  @mtc.compare(@mtc.from_tensors([baseline]), @mtc.from_tensors([candidate]))
+}
+```
+
 ### 开发与验证
+
+JavaScript 测试需要 Node.js，CLI 测试只使用 Python 标准库。
 
 ```sh
 moon fmt --check
 moon check --deny-warn
 moon test
 moon test --release
-moon test . --target wasm-gc
-moon test . --target js
+moon test --target wasm-gc
+moon test --target js
 moon build --release
+python3 tests/test_cli.py
 ```
 
-以下步骤在 Linux 上用 Python 3.14 复现测试数据并执行 [Polygraphy 对照测试](tests/test_cli.py)。仅开发验证需要这些 Python 依赖。
+以下步骤在 Linux 上用 Python 3.14 复现测试数据并执行 [Polygraphy 对照测试](tests/test_polygraphy.py)。仅开发验证需要这些 Python 依赖。
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
-.venv/bin/python tests/test_cli.py
+.venv/bin/python tests/test_polygraphy.py
 ```
 
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。
 
 ### 来源与许可
 
-MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/main/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。另见[项目简介](项目简介.md)。
+MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](comparator/compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。另见[项目简介](项目简介.md)。
 
 [Back to English](#english) · [返回中文开头](#简体中文)

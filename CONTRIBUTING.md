@@ -1,0 +1,67 @@
+# Contributing to MoonTensorCheck
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+Start with the [three runnable examples](README.md#three-reproducible-examples) and the [Polygraphy source map](docs/PORTING.md). For a bug report, include a small synthetic input pair, the command, expected behavior, actual output and `moon version --all`. Remove private model outputs and credentials before posting.
+
+### Where changes belong
+
+| Change | Implementation | Useful first test |
+| --- | --- | --- |
+| Public API and error handling | `lib.mbt` | `moon test .` |
+| Name matching, shapes, tolerance rules and statistics | `comparator/` | `moon test comparator` |
+| Document decoding and special values | `json/` | `moon test json` |
+| Arguments, files, output and exit codes | `cmd/moontensorcheck/` | `moon test cmd/moontensorcheck` |
+| End-to-end behavior and reference comparisons | `tests/` | [Full checks](#full-checks) |
+
+### Code conventions
+
+- Keep filesystem and process operations in the CLI. Put format-specific decoding in the reader and shared input validation in `comparator/tensor.mbt`.
+- Follow `moon fmt` and the repository’s [EditorConfig](.editorconfig). Use descriptive names and document public APIs, units, ordering and error conditions. Keep internal helpers private.
+- Cover public behavior in `*_test.mbt`. Use `*_wbtest.mbt` for private implementation details. Include a regression test for each bug fix.
+- Regenerate public interfaces with `moon info` and review the `.mbti` diff. Keep both README languages and their code blocks in sync.
+- For a change to numerical behavior, include a hand-computed case and a Polygraphy comparison where applicable. Document intended differences and retain upstream notices.
+
+### Full checks
+
+Use a MoonBit toolchain, a C compiler, Node.js and Python 3.14. Run from a clean checkout. The example generator rewrites the checked-in sample JSON files.
+
+```sh
+moon fmt --check
+moon check --deny-warn
+moon info
+moon doc
+moon test --deny-warn
+moon test --release --deny-warn
+moon test --target wasm-gc --deny-warn
+moon test --target js --deny-warn
+moon build --release --deny-warn
+python3 tests/test_cli.py
+python3 tests/test_readme.py
+```
+
+Use an isolated environment for the optional reference and style checks.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r tests/requirements.txt
+.venv/bin/ruff check tests examples
+.venv/bin/ruff format --check tests examples
+.venv/bin/python examples/generate.py
+git diff --exit-code -- examples
+.venv/bin/python tests/test_polygraphy.py
+```
+
+Open a focused pull request describing the observed problem, the change, verification and any compatibility impact. If you could only run part of the suite, list the checks you ran. The [CI workflow](.github/workflows/ci.yml) runs the full suite on Linux.
+
+## 简体中文
+
+建议先运行 [三个示例](README.md#三个可复现的场景)，再查阅 [Polygraphy 移植映射](docs/PORTING.md)。报告问题时，请提供最小的模拟输入、执行命令、预期结果、实际输出及 `moon version --all`。公开提交前请移除私有模型输出和凭据。
+
+- 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，文件和进程操作放在 `cmd/moontensorcheck/`。
+- 使用 `moon fmt` 格式化，公开接口应说明参数含义、顺序及错误条件。使用 `moon info` 生成并检查 `.mbti`，同步更新中英文 README 和示例。
+- 优先在 `*_test.mbt` 中验证公共行为，需要访问私有实现时使用 `*_wbtest.mbt`。修复问题时补回归测试。修改数值规则时加入手算用例和适用的上游对照，说明有意保留的差异，并保留上游许可声明。
+- 可以先用 `moon test comparator` 或 `moon test json` 运行单包测试，再按[完整检查步骤](#full-checks)验证。样例生成脚本会重写仓库中的 JSON 文件。
+- 每个 PR 聚焦一个问题，写明改动、兼容性影响、已运行的测试和未验证的部分。Linux CI 会执行全套检查。

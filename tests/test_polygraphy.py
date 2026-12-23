@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Cross-check numeric behavior against the pinned NVIDIA Polygraphy release."""
+
+import json
+import math
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+
+import numpy as np
+from polygraphy.comparator import IterationResult, SimpleCompareFunc
+from polygraphy.logger import G_LOGGER
+
+from cli_support import EXAMPLES, invoke
+
+
+def read_tensors(path):
+    return {
+        t["name"]: np.asarray(t["data"], dtype=np.float64).reshape(t["shape"])
+        for t in json.loads(path.read_text(encoding="utf8"))["tensors"]
+    }
+
+
+def oracle(compare, name, actual, reference):
+    # Polygraphy uses its second argument as the relative-error denominator.
+    with G_LOGGER.verbosity(G_LOGGER.CRITICAL), np.errstate(all="ignore"):
+        return compare(
+            IterationResult({name: actual}, runner_name="actual"),
+            IterationResult({name: reference}, runner_name="reference"),
+        )[name]
+
+
+class PolygraphyParity(unittest.TestCase):
+    def check_pair(self, reference, actual, *, atol=1e-5, rtol=1e-5, equal_inf=False):
+        args = [reference, actual, "--json", "--atol", str(atol), "--rtol", str(rtol)]
+        if equal_inf:
+            args.append("--equal-inf")
+        result = invoke(*args)
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout, parse_constant=self.fail)
+        self.assertEqual(result.returncode, 0 if report["passed"] else 1)
+        self.assertEqual((report["atol"], report["rtol"]), (atol, rtol))
+        self.assertEqual(report["equal_inf"], equal_inf)
+        expected, observed = read_tensors(reference), read_tensors(actual)
+        names = list(expected) + [name for name in observed if name not in expected]
+        self.assertEqual([c["name"] for c in report["checks"]], names)
+        compare = SimpleCompareFunc(
+            check_shapes=True,
+            atol=atol,
+            rtol=rtol,
+            check_error_stat="elemwise",
+            infinities_compare_equal=equal_inf,
+        )
+        for check in report["checks"]:
+            name = check["name"]
+            with self.subTest(name=name):
+                if name not in expected or name not in observed:
+                    # Strict name matching is a MoonTensorCheck contract.
+                    status = "missing" if name in expected else "unexpected"
+                    self.assertEqual(check["status"], status)
+                    self.assertNotIn("stats", check)
+                    continue
+                self.check_values(compare, check, observed[name], expected[name])
+        failures = [c["name"] for c in report["checks"] if c["status"] != "pass"]
+        self.assertEqual(report["passed"], not failures)
+        self.assertEqual(report.get("first_failure"), failures[0] if failures else None)
+        return report
+
+    def check_values(self, compare, check, actual, reference):
+        name = check["name"]
+        verdict = oracle(compare, name, actual, reference)
+        if actual.shape != reference.shape:
+            self.assertFalse(verdict)
+            self.assertEqual(check["status"], "shape_mismatch")
+            self.assertNotIn("stats", check)
+            return
+        self.assertEqual(check["status"], "pass" if verdict else "mismatch")
+        stats = check["stats"]
+        self.assertEqual(stats["count"], actual.size)
+        if actual.size == 0:
+            # The oracle supplies a zero maximum for empty tensors. Our
+            # report omits extrema when there is no corresponding sample.
+            self.assertEqual(stats["mismatches"], 0)
+            self.assertEqual(stats["mismatch_ratio"], 0)
+            self.assertNotIn("max_abs_diff", stats)
+            self.assertNotIn("max_rel_diff", stats)
+            return
+        # SimpleCompareFunc returns a verdict without a mismatch mask.
+        # Ask it about each pair independently to check counts and positions.
+        failed = [
+            i
+            for i, (x, y) in enumerate(zip(actual.flat, reference.flat, strict=True))
+            if not oracle(compare, name, np.array([x]), np.array([y]))
+        ]
+        self.assertEqual(stats["mismatches"], len(failed))
+        self.assertEqual(stats["mismatch_ratio"], len(failed) / actual.size)
+        self.assertEqual(
+            [s["index"] for s in stats["samples"]],
+            [list(np.unravel_index(i, actual.shape)) for i in failed[:10]],
+        )
+        for key, value in [
+            ("max_abs_diff", verdict.max_absdiff),
+            ("max_rel_diff", verdict.max_reldiff),
+        ]:
+            if not math.isnan(value):
+                self.assertTrue(math.isclose(float(stats[key]), value, rel_tol=1e-12))
+
+    def test_empty_tensor(self):
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message="Mean of empty slice", category=RuntimeWarning
+            )
+            self.check_vectors([], [])
+
+    def test_example_pairs(self):
+        for directory, ref, actual, atol, rtol in [
+            ("matmul", "reference", "actual", 0.001, 0),
+            ("layers", "fp32", "fp16", 0.001, 0),
+            ("regression", "reference", "pass", 1e-5, 1e-5),
+            ("regression", "reference", "fail", 1e-5, 1e-5),
+        ]:
+            with self.subTest(directory=directory, candidate=actual):
+                base = EXAMPLES / directory
+                self.check_pair(
+                    base / f"{ref}.json", base / f"{actual}.json", atol=atol, rtol=rtol
+                )
+
+    def check_vectors(self, expected, observed, **options):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ("reference.json", "actual.json")]
+            for path, values in zip(paths, [expected, observed], strict=True):
+                tensor = dict(name="x", shape=[len(values)], dtype="float64", data=values)
+                path.write_text(
+                    json.dumps({"tensors": [tensor]}, allow_nan=False), encoding="utf8"
+                )
+            return self.check_pair(*paths, **options)["checks"][0]["stats"]
+
+    def test_tolerance_boundaries_and_random_values(self):
+        self.check_vectors(
+            [0, 0, 1, -8, 7, 8], [0, 2**-53, 1.2, -9, 8, 7], atol=0.125, rtol=0.125
+        )
+        self.check_vectors([0, 0, 1e-300], [2**-52, 2**-51, 3e-300], atol=0, rtol=1)
+        rng = np.random.default_rng(42)
+        for scale in [1e-5, 1.0, 1e4]:
+            a = scale * rng.normal(size=48)
+            b = a + rng.normal(size=a.size) * (abs(a) * 1e-3 + 1e-6)
+            self.check_vectors(a.tolist(), b.tolist(), atol=1e-6, rtol=1e-3)
+
+    def test_nonfinite(self):
+        for equal_inf in [True, False]:
+            stats = self.check_vectors(
+                ["NaN", "Inf", "-Inf", "Inf", 1, 3],
+                ["NaN", "Inf", "-Inf", "-Inf", "Inf", 3],
+                equal_inf=equal_inf,
+            )
+            self.assertEqual(stats["mismatches"], 3 if equal_inf else 5)
+            self.assertEqual((stats["nan_pairs"], stats["inf_pairs"]), (1, 4))
+            self.assertEqual(stats["samples"][0]["actual"], "NaN")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
