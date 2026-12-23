@@ -29,6 +29,8 @@ jobs:
         run: |
           moon test --deny-warn
           moon test --release --deny-warn
+          moon test . --target wasm-gc --deny-warn
+          moon test . --target js --deny-warn
           moon build --release --deny-warn
       - name: Check sample outputs against baseline
         run: |
