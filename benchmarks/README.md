@@ -63,6 +63,16 @@ Use `--modes topk --skip-json --sizes 1000000 --repeats 9` to take the top ten i
 
 `--modes runs --skip-json --sizes 1000000 --repeats 9` compares two runners across three in-memory iterations using mean L2 as the verdict. Both workers reuse the same two input buffers, with a perfect match in the middle iteration. On the same machine and logical CPU the medians were 1.693 ms and 165.481 ms respectively for MoonTensorCheck and Polygraphy. This includes each public API’s orchestration and diagnostic work. The single-vector L2 row above isolates the algorithm more closely.
 
+### NumPy files
+
+Run `--files-only --formats npy npz compressed --sizes 1000000 --repeats 7` on the same core. This includes loading two warm float64 arrays and comparing elementwise. The Python worker uses `numpy.load` and Polygraphy. Medians are milliseconds and peak process memory is in MiB. Compressed results depend on the data and decompressor.
+
+| Format | MoonTensorCheck ms | Polygraphy ms | MoonTensorCheck MiB | Polygraphy MiB |
+| --- | ---: | ---: | ---: | ---: |
+| NPY | 10.547 | 86.125 | 26.2 | 95.9 |
+| Stored NPZ | 18.501 | 78.270 | 49.2 | 95.8 |
+| DEFLATE NPZ | 112.455 | 136.083 | 39.0 | 96.1 |
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -82,3 +92,5 @@ Use `--modes topk --skip-json --sizes 1000000 --repeats 9` to take the top ten i
 [Top-K](#top-k) 核对完整的前十名索引。对同一个百万元素向量，预热一次后取九次中位数，MoonTensorCheck 为 0.940 毫秒，Polygraphy 为 40.290 毫秒。前者只保留十个候选位置，后者的 NumPy 实现对整个向量做稳定排序。
 
 [多轮比较](#multiple-iterations)复用两组百万元素输入，三轮的中间一轮完全相同，最终根据平均 L2 判定。九次运行的中位数分别为 1.693 和 165.481 毫秒，包含各自的多轮调度和诊断工作。若只关心 L2 计算，请看单向量指标表。
+
+[NumPy 文件](#numpy-files)测试包含两份百万元素文件的读取、解码和逐元素比较。七次运行的中位数分别为 10.547 毫秒（NPY）、18.501 毫秒（未压缩 NPZ）和 112.455 毫秒（压缩 NPZ）。Python 端使用 NumPy 加载再交给 Polygraphy。压缩文件的耗时受数据分布和解压实现影响。

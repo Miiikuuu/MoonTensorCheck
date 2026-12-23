@@ -1,0 +1,40 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/datatype"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_float16(UInt16) -> Double
+
+pub fn encode_float16(Double) -> UInt16
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum DataType {
+  Boolean
+  I8
+  I16
+  I32
+  I64
+  U8
+  U16
+  U32
+  U64
+  F16
+  BF16
+  F32
+  F64
+}
+pub fn DataType::accepts(Self, Double) -> Bool
+pub fn DataType::is_floating(Self) -> Bool
+pub fn DataType::itemsize(Self) -> Int32
+pub fn DataType::name(Self) -> String
+pub fn DataType::parse(String) -> Self?
+
+// Type aliases
+
+// Traits

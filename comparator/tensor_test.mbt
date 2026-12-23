@@ -13,7 +13,7 @@ test "validate named tensors before indexing" {
       [],
       [x, x],
       [{ ..x, name: " ", }],
-      [{ ..x, dtype: "int8", }],
+      [{ ..x, dtype: "complex64", }],
       [{ ..x, shape: [-1], }],
       [{ ..x, shape: [3], }],
     ] {

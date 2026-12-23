@@ -45,6 +45,11 @@ def inputs(size):
 
 
 def load(path, name):
+    if Path(path).suffix == ".npy":
+        return IterationResult({"x": np.load(path, allow_pickle=False)}, runner_name=name)
+    if Path(path).suffix == ".npz":
+        with np.load(path, allow_pickle=False) as archive:
+            return IterationResult({"x": archive["x"]}, runner_name=name)
     # Adapter for the MoonTensorCheck schema used by this benchmark.
     with Path(path).open(encoding="utf8") as f:
         (x,) = json.load(f)["tensors"]

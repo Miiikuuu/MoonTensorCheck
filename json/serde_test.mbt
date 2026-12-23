@@ -18,7 +18,7 @@ test "reject invalid documents, duplicate keys, blank names and duplicate names"
     "{\"tensors\":[],\"tensors\":[\{x}]}",
     "{\"tensors\":[\{x},\{x}]}",
     "{\"tensors\":[\{x.replace(old="\"x\"",new="\" \"")}]}",
-    "{\"tensors\":[\{x.replace(old="float32",new="int8")}]}",
+    "{\"tensors\":[\{x.replace(old="float32",new="complex64")}]}",
     "{\"tensors\":[{\"name\":\"x\",\"shape\":[],\"data\":[1]}]}",
   ]
   for doc in invalid {

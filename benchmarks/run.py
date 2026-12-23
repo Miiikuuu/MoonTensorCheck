@@ -39,7 +39,20 @@ def positive(value):
     return int(value)
 
 
-def write_inputs(directory, size):
+def write_inputs(directory, size, fmt):
+    if fmt != "json":
+        import numpy as np
+        from reference import inputs
+
+        suffix = "npy" if fmt == "npy" else "npz"
+        paths = [directory / f"{name}.{suffix}" for name in ("reference", "actual")]
+        for path, tensors in zip(paths, inputs(size), strict=True):
+            if fmt == "npy":
+                np.save(path, tensors["x"], allow_pickle=False)
+            else:
+                save = np.savez_compressed if fmt == "compressed" else np.savez
+                save(path, x=tensors["x"])
+        return paths
     paths = [directory / name for name in ("reference.json", "actual.json")]
     for side, path in enumerate(paths):
         with path.open("w", encoding="utf8") as f:
@@ -76,7 +89,7 @@ def measure(command, directory):
     return result
 
 
-def compare(directory, size, repeats, mode, paths=()):
+def compare(directory, size, repeats, mode, paths=(), fmt="json"):
     args = [str(size), str(repeats), mode, *paths]
     native = measure([NATIVE, *args], directory)
     reference = measure([sys.executable, HERE / "reference.py", *args], directory)
@@ -91,8 +104,9 @@ def compare(directory, size, repeats, mode, paths=()):
         raise ValueError(f"Benchmark results disagree for {args}\n{native}\n{reference}")
     return {
         "size": size,
-        "case": "json+elemwise" if paths else mode,
-        "json_bytes": sum(path.stat().st_size for path in paths),
+        "case": f"{fmt}+elemwise" if paths else mode,
+        "json_bytes": sum(path.stat().st_size for path in paths) if fmt == "json" else 0,
+        "file_bytes": sum(path.stat().st_size for path in paths),
         "native": native,
         "reference": reference,
     }
@@ -146,9 +160,17 @@ def main():
     parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
     parser.add_argument("--repeats", type=positive, default=7)
     parser.add_argument("--skip-json", action="store_true")
+    parser.add_argument(
+        "--formats", nargs="+", choices=("json", "npy", "npz", "compressed"), default=["json"]
+    )
+    parser.add_argument("--files-only", action="store_true")
     parser.add_argument("--output", type=Path, help="Write samples and environment as JSON")
     parser.add_argument("--baseline", type=Path, help="Report changes from a prior JSON file")
     options = parser.parse_args()
+    if options.skip_json:
+        options.formats = [fmt for fmt in options.formats if fmt != "json"]
+    if options.files_only and not options.formats:
+        parser.error("choose at least one file format")
     previous = {}
     if options.baseline:
         if options.output and options.output.resolve() == options.baseline.resolve():
@@ -167,13 +189,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         for size in options.sizes:
-            for mode in options.modes:
+            for mode in [] if options.files_only else options.modes:
                 row = compare(directory, size, options.repeats, mode)
                 rows.append(row)
                 display(row, previous)
-            if not options.skip_json:
-                paths = write_inputs(directory, size)
-                row = compare(directory, size, options.repeats, "elemwise", paths)
+            for fmt in options.formats:
+                paths = write_inputs(directory, size, fmt)
+                row = compare(directory, size, options.repeats, "elemwise", paths, fmt)
                 rows.append(row)
                 display(row, previous)
     if options.output:

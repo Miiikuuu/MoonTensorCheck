@@ -1,0 +1,23 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/numpy"
+
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub fn load_npy(BytesView, name? : String) -> @comparator.Tensors raise @comparator.InputError
+
+pub fn load_npz(BytesView, max_uncompressed_bytes? : Int32, max_entries? : Int32) -> @comparator.Tensors raise @comparator.InputError
+
+pub fn save_npy(@comparator.Tensor) -> Bytes raise @comparator.InputError
+
+pub fn save_npz(@comparator.Tensors, compressed? : Bool) -> Bytes raise @comparator.InputError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

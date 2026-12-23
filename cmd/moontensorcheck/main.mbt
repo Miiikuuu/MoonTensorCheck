@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-async fn load(path : String) -> @mtc.Tensors {
-  @mtc.parse(@fs.read_text(path)) catch {
-    @mtc.InvalidInput(reason) => raise @mtc.InvalidInput("\{path}: \{reason}")
-    e => raise @mtc.InvalidInput("\{path}: \{e}")
-  }
-}
-
-///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["convert", .. tail] {
+    return convert(tail)
+  }
   guard parse_args(args) is Some(options) else {
     println(usage)
     return 0

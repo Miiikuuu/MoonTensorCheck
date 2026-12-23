@@ -3,6 +3,7 @@ package "Miiikuuu/moon_tensor_check"
 
 import {
   "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/datatype",
 }
 
 // Values
@@ -24,11 +25,19 @@ pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults
 
 pub fn from_tensors(ArrayView[@comparator.Tensor]) -> @comparator.Tensors raise InputError
 
+pub fn load_npy(BytesView, name? : String) -> @comparator.Tensors raise InputError
+
+pub fn load_npz(BytesView, max_uncompressed_bytes? : Int32, max_entries? : Int32) -> @comparator.Tensors raise InputError
+
 pub fn parse(String) -> @comparator.Tensors raise InputError
 
 pub fn parse_runs(String) -> @comparator.RunResults raise InputError
 
 pub fn postprocess(@comparator.RunResults, (@comparator.Tensors) -> @comparator.Tensors raise InputError) -> @comparator.RunResults raise InputError
+
+pub fn save_npy(@comparator.Tensor) -> Bytes raise InputError
+
+pub fn save_npz(@comparator.Tensors, compressed? : Bool) -> Bytes raise InputError
 
 pub fn top_k(@comparator.Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32], axis_by_name? : Map[String, Int32]) -> @comparator.Tensors raise InputError
 
@@ -51,6 +60,8 @@ pub using @comparator {type Average}
 pub using @comparator {type Check}
 
 pub using @comparator {type Comparison}
+
+pub using @datatype {type DataType}
 
 pub using @comparator {type Decision}
 

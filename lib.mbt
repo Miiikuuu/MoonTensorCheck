@@ -147,3 +147,7 @@ pub fn compare_stat(
     e => raise input_error(e)
   }
 }
+
+///|
+/// Canonical dtype metadata shared by in-memory and binary inputs.
+pub using @datatype {type DataType}

@@ -16,10 +16,21 @@ fn values(n : Int32, candidate : Bool) -> @mtc.Tensors raise @mtc.InputError {
 }
 
 ///|
+async fn load_tensor(path : String) -> @mtc.Tensors {
+  if path.has_suffix(".npy") {
+    @mtc.load_npy(@fs.read_binary(path), name="x")
+  } else if path.has_suffix(".npz") {
+    @mtc.load_npz(@fs.read_binary(path))
+  } else {
+    @mtc.parse(@fs.read_text(path))
+  }
+}
+
+///|
 // Separate function so that each iteration releases both parsed documents.
 async fn compare_files(reference : String, actual : String) -> @mtc.Report {
-  let a = @mtc.parse(@fs.read_text(reference))
-  let b = @mtc.parse(@fs.read_text(actual))
+  let a = load_tensor(reference)
+  let b = load_tensor(actual)
   @mtc.compare(a, b)
 }
 
@@ -141,7 +152,7 @@ async fn run(args : ArrayView[String]) -> Unit {
   let repeats = @string.parse_int(args[1])
   let mode = args[2]
   guard n > 0 && repeats > 0 && (args.length() == 3 || mode == "elemwise") else {
-    fail("expected positive sizes and repeats, JSON benchmarks use elemwise")
+    fail("expected positive sizes and repeats, file benchmarks use elemwise")
   }
   let inputs = if args.length() == 3 {
     Some((values(n, false), values(n, true)))

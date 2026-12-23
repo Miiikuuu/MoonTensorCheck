@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (in development)
+
+- Add numeric NPY and NPZ import, export and conversion. Support checked integer and boolean dtypes, endian conversion, Fortran arrays and compressed archives.
+
 ## 0.1.0
 
 - Compare in-memory and JSON tensors by exact name and shape. Diagnose the first failure, report bounded samples and validate NaN and infinity independently.

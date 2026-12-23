@@ -20,6 +20,8 @@ pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, error_quantile
 
 pub fn concat_runs(ArrayView[RunResults]) -> RunResults raise InputError
 
+pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
+
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError

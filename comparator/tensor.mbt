@@ -55,23 +55,20 @@ pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
     guard !entries.contains(name) else {
       raise InvalidInput("duplicate name: \{name}")
     }
-    guard tensor.dtype
-      is ("float16" | "bfloat16" | "float32" | "float64" | "int32") else {
+    guard @datatype.DataType::parse(tensor.dtype) is Some(dtype) else {
       raise InvalidInput("\{name}: unsupported dtype \{tensor.dtype}")
     }
-    let size = tensor.element_count()
+    let size = element_count(name, tensor.shape)
     guard tensor.data.length() == size else {
       raise InvalidInput(
         "\{name}: expected \{size} values, got \{tensor.data.length()}",
       )
     }
-    if tensor.dtype == "int32" {
+    if !dtype.is_floating() {
       for i, x in tensor.data {
-        guard x >= -2147483648.0 &&
-          x <= 2147483647.0 &&
-          x.to_int().to_double() == x else {
+        guard dtype.accepts(x) else {
           raise InvalidInput(
-            "\{name}: data[\{i}] must be a signed 32-bit integer",
+            "\{name}: data[\{i}] is not an exact \{tensor.dtype} value",
           )
         }
       }
@@ -82,21 +79,23 @@ pub fn from_tensors(tensors : ArrayView[Tensor]) -> Tensors raise InputError {
 }
 
 ///|
-fn Tensor::element_count(self : Tensor) -> Int32 raise InputError {
+/// Return the checked element count for a tensor shape before allocation.
+pub fn element_count(
+  name : String,
+  shape : ReadOnlyArray[Int32],
+) -> Int32 raise InputError {
   // Check every dimension before handling empty tensors. A zero anywhere
   // makes the product zero even when an earlier partial product overflows.
-  for d in self.shape {
-    guard d >= 0 else {
-      raise InvalidInput("\{self.name}: negative dimension \{d}")
-    }
+  for d in shape {
+    guard d >= 0 else { raise InvalidInput("\{name}: negative dimension \{d}") }
   }
-  if self.shape.contains(0) {
+  if shape.contains(0) {
     return 0
   }
   let mut count = 1
-  for d in self.shape {
+  for d in shape {
     guard count <= @int.MAX_VALUE / d else {
-      raise InvalidInput("\{self.name}: shape product exceeds Int32")
+      raise InvalidInput("\{name}: shape product exceeds Int32")
     }
     count = count * d
   }

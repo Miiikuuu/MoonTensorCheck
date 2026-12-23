@@ -9,7 +9,7 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-JSON is the only file format in v0.1. MoonBit callers can also pass tensors directly in memory. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
+The v0.2 development version reads JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. Export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
 [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
@@ -136,6 +136,19 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 
 Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
 
+### Read and write NumPy files
+
+Compare `.npy` or `.npz` files directly, or mix formats when tensor names agree. This example creates two new files in the current directory. Choose unused filenames. The converter never overwrites a file.
+
+```sh
+moon run cmd/moontensorcheck -- convert examples/ranking/reference.json scores.npz
+moon run cmd/moontensorcheck -- examples/ranking/reference.json scores.npz
+moon run cmd/moontensorcheck -- convert scores.npz logits.npy --name logits
+moon run cmd/moontensorcheck -- --validate logits.npy --json
+```
+
+A standalone NPY uses the name `array`. Use `convert --name` to name it or to select an output from a tensor set. NPZ preserves member names and uses DEFLATE unless you pass `--store`. See [supported dtypes and limits](docs/PORTING.md#numpy-arrays).
+
 ### Validate one file
 
 ```sh
@@ -162,7 +175,7 @@ Each UTF-8 JSON file contains a nonempty `tensors` array. List reference tensors
 
 - `name` must be unique and nonblank. Names are case-sensitive. The parser rejects duplicate JSON keys and duplicate tensor names.
 - `shape` is an array of nonnegative integers. Flatten the data in row-major order. Its length must equal the product of the dimensions. A scalar `[]` has one value. A shape with any dimension of size zero has no values. Shapes must match dimension by dimension.
-- `dtype` records the original precision and accepts `float16`, `bfloat16`, `float32`, `float64` or `int32`. Integer values must fit the signed 32-bit range. Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
+- `dtype` accepts `float16`, `bfloat16`, `float32`, `float64`, `bool` (0 or 1) and signed or unsigned 8/16/32/64-bit integers (`int8` through `uint64`). Integers must fit their type and the safe range ±(2⁵³ − 1). Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
 - `data` contains finite JSON numbers. Encode special values as the strings `"NaN"`, `"Inf"`, or `"-Inf"`. The parser also accepts `"+Inf"`, `"Infinity"`, and `"-Infinity"`.
 
 ### Comparison rules and reports
@@ -188,13 +201,13 @@ The JSON report lists `checks` in reference order, followed by unexpected output
 | `nan_pairs` / `inf_pairs` | Separate counts of element pairs with NaN or infinity on either side |
 | `samples` | Indices, values, and errors for the first 10 mismatches. Statistics cover every element. |
 
-The report encodes nonfinite values as strings. Version 0.1 loads both files into memory. For large models, export and compare layers in batches.
+The report encodes nonfinite values as strings. Pair comparison loads both files into memory. For large models, export and compare layers in batches.
 
 ### Use the MoonBit library
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.1.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.2.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -302,7 +315,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内存中的张量。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
+v0.2 开发版支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。
 
 [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 
@@ -429,6 +442,19 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 
 重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
 
+### 读写 NumPy 文件
+
+可以直接比较 `.npy` 和 `.npz`，名称一致时也可以混合格式。下例会在当前目录创建两个新文件。请使用未占用的文件名，转换命令会拒绝覆盖已有文件。
+
+```sh
+moon run cmd/moontensorcheck -- convert examples/ranking/reference.json scores.npz
+moon run cmd/moontensorcheck -- examples/ranking/reference.json scores.npz
+moon run cmd/moontensorcheck -- convert scores.npz logits.npy --name logits
+moon run cmd/moontensorcheck -- --validate logits.npy --json
+```
+
+单个 NPY 的默认名称是 `array`。用 `convert --name` 为它命名，或从多张量输入中选择一个输出。NPZ 保留成员名称，默认使用 DEFLATE 压缩，指定 `--store` 可以不压缩。详见[支持的数据类型与限制](docs/PORTING.md#numpy-arrays)。
+
 ### 单文件校验
 
 ```sh
@@ -455,7 +481,7 @@ moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json --ch
 
 - `name` 非空、唯一，区分大小写。重复 JSON 键和重复张量名都会被拒绝。
 - `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，任一维长度为 0 时，数据数组为空。形状必须逐维相同。
-- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64` 和 `int32`。整数必须在有符号 32 位范围内。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
+- `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64`、`bool`（用 0 或 1）以及 8/16/32/64 位有符号或无符号整数（`int8` 至 `uint64`）。整数必须在类型范围及 ±(2⁵³ − 1) 内。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
 - `data` 使用有限 JSON 数字。特殊值写作字符串 `"NaN"`、`"Inf"`、`"-Inf"`，也接受 `"+Inf"`、`"Infinity"`、`"-Infinity"`。
 
 ### 判定规则与报告
@@ -481,13 +507,13 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 | `nan_pairs` / `inf_pairs` | 任一侧含 NaN 或无穷值的元素对数，分别计数 |
 | `samples` | 前 10 个超差元素的坐标、两侧数值与误差，统计仍覆盖所有元素 |
 
-报告中的非有限浮点数编码为字符串。v0.1 将两份输入读入内存，建议大模型按层导出、分批校验。
+报告中的非有限浮点数编码为字符串。成对比较会将两份输入读入内存，建议大模型按层导出、分批校验。
 
 ### 从 MoonBit 调用
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.1.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.2.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

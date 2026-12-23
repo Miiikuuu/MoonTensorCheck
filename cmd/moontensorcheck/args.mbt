@@ -2,13 +2,15 @@
 
 ///|
 let usage =
-  #|Usage: moontensorcheck REFERENCE.json ACTUAL.json [options]
+  #|Usage: moontensorcheck REFERENCE ACTUAL [options]
+  #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
+  #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs RUNS.json [--validate | comparison options]
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
   #|  --fail-fast      Stop after the first failed pair or validation in a run
   #|  --check-average  Check mean scores across all iterations of a run
-  #|       moontensorcheck --top-k K FILE.json [--axis N]
-  #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
+  #|       moontensorcheck --top-k K FILE [--axis N]
+  #|       moontensorcheck --validate FILE [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
   #|  --metric MODE  l2, cosine, psnr or snr (exclusive with error statistics)

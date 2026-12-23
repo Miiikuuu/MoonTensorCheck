@@ -1,4 +1,6 @@
 import {
+  "Miiikuuu/moon_tensor_check/numpy",
+  "Miiikuuu/moon_tensor_check/datatype",
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/json" @tensor_json,
 }

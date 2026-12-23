@@ -50,18 +50,29 @@ class ReadmeExamples(unittest.TestCase):
             None,
             "scores",
             None,
+            None,
+            None,
+            None,
+            None,
             "loss",
             "scores",
         ]
         self.assertEqual(len(commands), len(failures))
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
         for command, failure in zip(commands, failures, strict=True):
             with self.subTest(command=command):
                 args = shlex.split(command)
                 args = [ROOT / x if x.startswith("examples/") else x for x in args]
+                args = [
+                    Path(temp.name, x) if x in ("scores.npz", "logits.npy") else x for x in args
+                ]
                 result = invoke(*args)
                 self.assertEqual(result.returncode, int(failure is not None), result.stderr)
                 self.assertEqual(result.stderr, "")
-                if "--json" in args:
+                if args[0] == "convert":
+                    self.assertTrue(Path(args[2]).is_file())
+                elif "--json" in args:
                     report = json.loads(result.stdout, parse_constant=self.fail)
                     self.assertEqual(report.get("first_failure"), failure)
                     self.assertIs(report["passed"], failure is None)
@@ -78,9 +89,13 @@ class ReadmeExamples(unittest.TestCase):
             work = Path(temp)
             consumer = work / "consumer"
             consumer.mkdir()
+            version = re.search(
+                r'^version = "([^"]+)"', (ROOT / "moon.mod").read_text(encoding="utf8"), re.M
+            )[1]
+            self.assertIn(f'"Miiikuuu/moon_tensor_check@{version}"', english)
             (consumer / "moon.mod").write_text(
                 'name = "examples/consumer"\nversion = "0.1.0"\n'
-                'import { "Miiikuuu/moon_tensor_check@0.1.0", }\n',
+                f'import {{ "Miiikuuu/moon_tensor_check@{version}", }}\n',
                 encoding="utf8",
             )
             (consumer / "moon.pkg").write_text(package, encoding="utf8")
