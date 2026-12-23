@@ -1,0 +1,7 @@
+{
+  "tensors": [
+    {"name": "normalize", "dtype": "float16", "shape": [2, 2], "data": [0.333251953125, 0.501953125, 0.0, 1.0]},
+    {"name": "conv", "dtype": "float16", "shape": [2, 2], "data": [21.328125, 32.125, 0.0, 64.0]},
+    {"name": "pool", "dtype": "float16", "shape": [], "data": [29.359375]}
+  ]
+}

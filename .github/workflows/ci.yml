@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Check MoonBit code and public API
+        run: |
+          moon version --all
+          moon fmt --check
+          moon check --deny-warn
+          moon info
+          git diff --exit-code -- '*.mbti'
+      - name: Run unit tests and build native CLI
+        run: |
+          moon test --deny-warn
+          moon test --release --deny-warn
+          moon build --release --deny-warn
+      - name: Check sample outputs against baseline
+        run: |
+          _build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe \
+            examples/regression/reference.json examples/regression/pass.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Reproduce fixtures and compare with Polygraphy
+        run: |
+          python -m pip install -r tests/requirements.txt
+          python examples/generate.py
+          git diff --exit-code -- examples
+          python tests/test_cli.py

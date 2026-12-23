@@ -1,0 +1,44 @@
+"""Rebuild the checked-in samples. The MoonBit CLI itself needs no Python."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+
+def write(path, **outputs):
+    tensors = [
+        dict(name=name, dtype=str(x.dtype), shape=list(x.shape), data=x.ravel().tolist())
+        for name, x in outputs.items()
+    ]
+    dest = Path(__file__).parent / path
+    dest.parent.mkdir(exist_ok=True)
+    rows = ",\n".join("    " + json.dumps(t, allow_nan=False) for t in tensors)
+    dest.write_text('{\n  "tensors": [\n' + rows + "\n  ]\n}\n", encoding="utf8")
+
+
+# 1. Inject a known error into the last element of a 2 x 3 matrix product.
+a = np.array([[1., 2.], [2., -1.]])
+b = np.array([[1., 0., 1.], [0., 1., 1.]])
+product = a @ b
+write("matmul/reference.json", product=product)
+candidate = product.copy()
+candidate[1, 2] += 0.004
+write("matmul/actual.json", product=candidate)
+
+# 2. Run a tiny grayscale model at two precisions on the same 2 x 2 image.
+image = np.array([[85, 128], [0, 255]], dtype=np.uint8)
+for dtype, label in [(np.float32, "fp32"), (np.float16, "fp16")]:
+    normalize = image.astype(dtype) / dtype(255)
+    conv = normalize * dtype(64)  # A single 1 x 1 convolution kernel.
+    pool = conv.mean(dtype=dtype)
+    write(f"layers/{label}.json", normalize=normalize, conv=conv, pool=pool)
+
+# 3. Reorder outputs for a passing run, then inject independent regressions.
+features = np.array([[1., -2.]], dtype=np.float32)
+scores = features @ np.array([[1., 1.], [1., -1.]], dtype=np.float32)
+label = scores.argmax(axis=1).astype(np.float32)
+write("regression/reference.json", features=features, scores=scores, label=label)
+write("regression/pass.json", label=label, scores=scores, features=features)
+write("regression/fail.json", scores=scores + np.float32(0.25),
+      features=features.ravel(), debug=label)
