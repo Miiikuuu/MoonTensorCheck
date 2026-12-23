@@ -6,9 +6,9 @@
 // The first argument supplies the reference peak and signal power.
 
 ///|
-/// One scalar score. L2 uses a maximum, all other metrics use a minimum.
+/// L2 and saved LPIPS values use maxima. Other scalar metrics use minima.
 /// PSNR and SNR values and their thresholds are expressed in decibels.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct MetricDecision {
   metric : String
   threshold : Double
@@ -36,6 +36,17 @@ fn Metric::check(self : Metric, x : Double) -> Unit raise InputError {
 }
 
 ///|
+fn parse_metric(metric : String) -> (Metric, Double) raise InputError {
+  match metric {
+    "l2" => (L2, 1.0e-5)
+    "cosine" => (Cosine, 0.997)
+    "psnr" => (Psnr, 30.0)
+    "snr" => (Snr, 20.0)
+    _ => raise InvalidInput("unknown metric: \{metric}")
+  }
+}
+
+///|
 /// Compare each tensor with one metric. Use an inclusive maximum for l2
 /// (1e-5) and inclusive minima for cosine (0.997), psnr (30) and snr (20).
 /// Thresholds are finite and may be overridden by exact reference name.
@@ -46,13 +57,7 @@ pub fn compare_metric(
   threshold? : Double,
   threshold_by_name~ : Map[String, Double] = Map([]),
 ) -> Comparison raise InputError {
-  let (kind, fallback) : (Metric, Double) = match metric {
-    "l2" => (L2, 1.0e-5)
-    "cosine" => (Cosine, 0.997)
-    "psnr" => (Psnr, 30.0)
-    "snr" => (Snr, 20.0)
-    _ => raise InvalidInput("unknown metric: \{metric}")
-  }
+  let (kind, fallback) = parse_metric(metric)
   let base = threshold.unwrap_or(fallback)
   kind.check(base)
   for name, x in threshold_by_name {
@@ -76,7 +81,7 @@ pub fn compare_metric(
 
 ///|
 fn metric_passed(metric : String, value : Double, threshold : Double) -> Bool {
-  if metric == "l2" {
+  if metric == "l2" || metric == "lpips" {
     value <= threshold
   } else {
     value >= threshold

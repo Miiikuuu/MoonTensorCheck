@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn accuracy_json(ArrayView[@comparator.AccuracyResult]) -> String raise InputError
+
 pub fn accuracy_stream(compare_func? : (@comparator.Tensors, @comparator.Tensors) -> @comparator.Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[@comparator.AccuracyResult] raise InputError
 
 pub fn as_runs(@data.Dataset, String) -> @comparator.RunResults raise InputError
@@ -22,7 +24,7 @@ pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String
 
 pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
-pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
+pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
 pub fn concat_data(ArrayView[@data.Dataset]) -> @data.Dataset raise InputError
 
@@ -46,6 +48,8 @@ pub fn merge_data(ArrayView[@data.Dataset], overwrite? : Bool) -> @data.Dataset 
 
 pub fn parse(String) -> @comparator.Tensors raise InputError
 
+pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise InputError
+
 pub fn parse_data(String) -> @data.Dataset raise InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise InputError
@@ -58,11 +62,15 @@ pub fn polygraphy_json(@comparator.RunResults) -> String raise InputError
 
 pub fn postprocess(@comparator.RunResults, (@comparator.Tensors) -> @comparator.Tensors raise InputError) -> @comparator.RunResults raise InputError
 
+pub fn reevaluate(ArrayView[@comparator.SavedAccuracy], metric? : String, threshold? : Double, threshold_by_name? : Map[String, Double], check_error_stat? : String, check_error_stat_by_name? : Map[String, String], atol? : Double, rtol? : Double, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], check_average? : Bool) -> @comparator.AccuracyResult raise InputError
+
 pub fn samples(@data.Dataset, runner? : Int32) -> ReadOnlyArray[@comparator.Tensors] raise InputError
 
 pub fn save_npy(@comparator.Tensor) -> Bytes raise InputError
 
 pub fn save_npz(@comparator.Tensors, compressed? : Bool) -> Bytes raise InputError
+
+pub fn saved_accuracy(@comparator.AccuracyResult) -> @comparator.SavedAccuracy raise InputError
 
 pub fn top_k(@comparator.Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32], axis_by_name? : Map[String, Int32]) -> @comparator.Tensors raise InputError
 
@@ -99,6 +107,8 @@ pub using @data {type Dataset}
 
 pub using @comparator {type Decision}
 
+pub using @comparator {type ErrorSummary}
+
 pub using @comparator {type IndexDecision}
 
 pub using @comparator {type IndexSample}
@@ -124,6 +134,12 @@ pub using @comparator {type RunValidation}
 pub using @comparator {type RunnerResults}
 
 pub using @comparator {type Sample}
+
+pub using @comparator {type SavedAccuracy}
+
+pub using @comparator {type SavedPair}
+
+pub using @comparator {type SavedScore}
 
 pub using @comparator {type Stats}
 

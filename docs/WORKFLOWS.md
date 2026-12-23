@@ -23,6 +23,21 @@ The example creates three JSON files starting at `0000000000.json`. Runner 1 pas
 
 The [streaming API](../runs.mbt) accepts aligned batches from any source. Call `accuracy_stream` or `validation_stream`, pass each batch to `push` and stop if it returns false. Pass `more=true` when later batches are pending. Call `finish` once for the combined report. On error, discard the stream. [Peak memory](../benchmarks/README.md#iteration-directories) depends on the largest file plus paths and accumulated diagnostics.
 
+### Change thresholds without loading tensors
+
+Save scores for runners 0 and 1. Initially both pass in every iteration under a maximum L2 of 0.3. Then lower the limit to 0.1 and evaluate the average across samples.
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.3 --save-accuracy-results l2.json --json
+moon run cmd/moontensorcheck -- check accuracy l2.json --metric l2 --threshold 0.1 --check-average --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --atol 0.3 --save-accuracy-results errors.json
+moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat median --atol-for scores 0.15 --json
+```
+
+One iteration now exceeds 0.1, but the average of about 0.0833 passes. Use `--per-sample` to switch back. The last two commands save elementwise results and recheck the median for `scores`. The overlay keeps the previous settings for other outputs.
+
+`--save-accuracy-results` creates a Polygraphy `AccuracyResults` file. `check accuracy` also reads the native `--runs ... --json` report. Use `--metric` or `--check-error-stat` to select a comparison from a multi-metric file. Raw outputs are still required to change quantile levels, rerank predictions or recover elementwise mismatches. See the [format notes](PORTING.md#saved-accuracy).
+
 ## 简体中文
 
 在仓库根目录用[原生命令行](../README.md#简体中文)运行以下示例。每次运行请选择新的输出路径。
@@ -43,3 +58,18 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 `--runs` 可按传参顺序接收多个文件和目录。每个目录下按文件名字典序读取非隐藏的 `*.json` 文件。各文件中的运行器名称和位置要一致，每个文件可包含一轮或多轮，每轮权重相同。`--fail-fast` 在首次失败后跳过后续文件，不能与 `--check-average` 同用。
 
 在 MoonBit 中用 `accuracy_stream` 或 `validation_stream` 创建[流式比较器](../runs.mbt)，按批调用 `push`，返回 false 时停止。还有后续批次时传入 `more=true`。最后调用一次 `finish` 生成总报告。发生错误后应丢弃当前流。[峰值内存](../benchmarks/README.md#iteration-directories)取决于最大文件、路径列表和累计诊断信息。
+
+### 不读原始张量，重新设阈值
+
+先按 L2 上限 0.3 比较运行器 0 和 1，三轮都通过。保存比较报告后，把上限收紧到 0.1，再按全部样本的平均 L2 复查。
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.3 --save-accuracy-results l2.json --json
+moon run cmd/moontensorcheck -- check accuracy l2.json --metric l2 --threshold 0.1 --check-average --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --atol 0.3 --save-accuracy-results errors.json
+moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat median --atol-for scores 0.15 --json
+```
+
+现在有一轮超过 0.1，平均 L2 约为 0.0833，仍然通过。用 `--per-sample` 可以切回逐轮判定。最后两条命令先保存逐元素比较结果，再按中位数复查并单独调整 `scores` 的绝对容差。其他输出沿用原有容差。
+
+`--save-accuracy-results` 创建 Polygraphy 的 `AccuracyResults` 文件。`check accuracy` 也能读取 `--runs ... --json` 输出的原生报告。多指标文件用 `--metric` 或 `--check-error-stat` 选择其中一种。更换分位点、重新排序或重算逐元素超差情况时需要原始张量。详见[格式说明](PORTING.md#saved-accuracy)。

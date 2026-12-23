@@ -130,6 +130,16 @@ A default run compares each adjacent pair in each iteration. An explicit pair pl
 
 [Iteration directories](WORKFLOWS.md#compare-a-directory-of-saved-iterations) follow [IterationWriter][serde] and [RunResults.load_streaming][struct]. The [MoonBit evaluator](../comparator/stream.mbt) retains paths and diagnostics across batches. Files can contain multiple iterations. The CLI decodes each file in full, and skips unread files after a fail-fast verdict. Python sorts path names by Unicode scalar value, so the CLI explicitly uses that order for variable-width and supplementary characters. [The tests](../tests/test_streaming.py) exercise both directions using the upstream reader and writer.
 
+## Saved accuracy
+
+The [library API](../accuracy.mbt) and [check accuracy command](WORKFLOWS.md#change-thresholds-without-loading-tensors) adapt [AccuracyResults.reevaluate][struct] and [the upstream check tool][accuracy-tool]. `saved_accuracy` strips tensor metadata and examples from an in-memory report. `parse_accuracy` accepts a native report or an upstream `AccuracyResult` or `AccuracyResults` object. `reevaluate` builds a new report, recomputes each decision and then aggregates the selected scores. It keeps unspecified thresholds and the saved aggregation mode. Select one criterion at a time from a multi-criterion file. Unknown names and ambiguous selections are errors.
+
+`--save-accuracy-results` creates a new [Polygraphy document](../json/accuracy_writer.mbt). This format identifies runners by unique names. Re-import assigns indices in order of first appearance. Use a native report to preserve numeric positions and duplicate runner names. As in Python, the Polygraphy encoding may contain bare `NaN` and `Infinity`. Native reports use quoted values. The [reader](../json/accuracy.mbt) only recognizes explicit result types and preserves escaped names.
+
+For simple comparisons, `--save-accuracy-results` enables `collect_stats=true`. Max, mean and median are computed from the same errors, plus the requested quantile if selected. This needs two temporary arrays per output for rank selection. A default native report contains only the requested statistic and diagnostics. Its maxima are reused when they determine the exact scalar maximum. Polygraphy records a quantile's value without its level. A new level requires raw outputs.
+
+Saved numeric L2, cosine similarity, PSNR, SNR and LPIPS values can be rechecked. A missing metric, shape failure, rank verdict, incomplete run or elementwise criterion cannot be re-thresholded. A saved elementwise report can still be evaluated using a recorded scalar statistic. Rechecks omit element counts and samples because these depend on the original raw data. [Differential tests](../tests/test_accuracy.py) exercise upstream serialization, the real CLI, nonfinite values and reduction boundaries.
+
 ## Data commands
 
 `parse_runs` accepts native run documents and [Polygraphy RunResults][struct] backed by NumPy arrays. `polygraphy_json` produces a file readable by `RunResults.load`. The adapter handles IterationResult, LazyArray and ndarray records with Base64 NPY payloads. It validates runner names and preserves missing runtimes as JSON null in Polygraphy files. It does not deserialize Python objects, torch archives, or legacy Latin-1 payloads. Converting to Polygraphy applies the declared storage dtype. Original JSON may contain more precision.
@@ -178,6 +188,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [criterion]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L965-L990
 [mask]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1022-L1027
 [stats]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/util.py
+[accuracy-tool]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/accuracy.py
 [serde]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/json/serde.py
 [names]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L55-L77
 [bounds]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L147

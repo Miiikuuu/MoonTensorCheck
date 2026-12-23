@@ -8,7 +8,7 @@
 ///|
 /// All evaluated samples for one ordered runner pair. Counts always refer
 /// to individual comparisons, even when averages determine the verdict.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct PairResult {
   reference_index : Int32
   actual_index : Int32
@@ -25,7 +25,7 @@ pub struct PairResult {
 ///|
 /// Comparisons in requested pair order. first_pair indexes this list.
 /// A failed average has no single first_iteration.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct AccuracyResult {
   passed : Bool
   aggregation : String

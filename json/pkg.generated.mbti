@@ -7,9 +7,13 @@ import {
 }
 
 // Values
+pub fn accuracy_json(ArrayView[@comparator.AccuracyResult]) -> String raise @comparator.InputError
+
 pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise @comparator.InputError
 
 pub fn parse(String) -> @comparator.Tensors raise @comparator.InputError
+
+pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise @comparator.InputError
 
 pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
 

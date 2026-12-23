@@ -11,7 +11,13 @@ async fn run(args : ArrayView[String]) -> Int32 {
   if args is ["convert", .. tail] {
     return convert(tail)
   }
-  guard parse_args(args) is Some(options) else {
+  let parsed = match args {
+    ["check", "accuracy", .. tail] => parse_args(tail, recheck=true)
+    ["check", ..] =>
+      raise @mtc.InvalidInput("expected check accuracy REPORT.json")
+    _ => parse_args(args)
+  }
+  guard parsed is Some(options) else {
     println(usage)
     return 0
   }
@@ -97,7 +103,8 @@ fn Options::compare_statistics(
   @mtc.compare_stat(
     reference,
     actual,
-    check_error_stat=options.check_error_stat,
+    check_error_stat?=options.check_error_stat,
+    collect_stats=options.runs is Some(mode) && mode.save_accuracy is Some(_),
     error_quantile?=options.error_quantile,
     check_error_stat_by_name=options.check_error_stat_by_name,
     error_quantile_by_name=options.error_quantile_by_name,

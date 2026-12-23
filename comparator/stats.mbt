@@ -22,7 +22,8 @@ fn measure(
   actual : Tensor,
   tolerance : Tolerance,
   mode : Mode,
-) -> Stats {
+  collect_stats : Bool,
+) -> (Stats, ErrorSummary?) {
   let count = reference.data.length()
   let mut mismatches = 0
   let mut nan_pairs = 0
@@ -34,8 +35,10 @@ fn measure(
   let mut nan_rel = false
   let mut worst = -1
   let samples = []
-  let mean = mode is Mean
-  let reducers = if mode is (Elemwise | Maximum) {
+  let mean = !collect_stats && mode is Mean
+  let reducers = if collect_stats {
+    Some((Reducer::new(Median, count), Reducer::new(Median, count)))
+  } else if mode is (Elemwise | Maximum) {
     None
   } else {
     Some((Reducer::new(mode, count), Reducer::new(mode, count)))
@@ -79,7 +82,56 @@ fn measure(
       }
     }
   }
-  {
+  let maximum = (
+    decision_maximum(max_abs, nan_abs),
+    decision_maximum(max_rel, nan_rel),
+  )
+  let (decision, summary) = if collect_stats && reducers is Some((a, r)) {
+    // Compute the mean before selection reorders the sample buffers.
+    let values = Map([])
+    values["max"] = maximum
+    values["mean"] = (a.finish(Mean, count), r.finish(Mean, count))
+    values["median"] = (a.finish(Median, count), r.finish(Median, count))
+    let stat = match mode {
+      Maximum => "max"
+      Mean => "mean"
+      Median => "median"
+      Quantile(_) => {
+        values["quantile"] = (a.finish(mode, count), r.finish(mode, count))
+        "quantile"
+      }
+      Elemwise => "elemwise"
+    }
+    let decision = match values.get(stat) {
+      None => None
+      Some((a, r)) => mode.decide(a, r, tolerance)
+    }
+    let summary : ErrorSummary = {
+      values,
+      error_quantile: if mode is Quantile(q) {
+        Some(q)
+      } else {
+        None
+      },
+      check_error_stat: stat,
+      atol: tolerance.atol,
+      rtol: tolerance.rtol,
+      passed: if decision is Some(d) {
+        d.passed
+      } else {
+        mismatches == 0
+      },
+    }
+    (decision, Some(summary))
+  } else {
+    let decision = match reducers {
+      None => mode.decide(maximum.0, maximum.1, tolerance)
+      Some((a, b)) =>
+        mode.decide(a.finish(mode, count), b.finish(mode, count), tolerance)
+    }
+    (decision, None)
+  }
+  let stats : Stats = {
     count,
     mismatches,
     mismatch_ratio: if count == 0 {
@@ -105,16 +157,7 @@ fn measure(
       Some(coordinates(worst, reference.shape))
     },
     samples,
-    decision: match reducers {
-      None if mode is Maximum =>
-        mode.decide(
-          decision_maximum(max_abs, nan_abs),
-          decision_maximum(max_rel, nan_rel),
-          tolerance,
-        )
-      None => None
-      Some((a, b)) =>
-        mode.decide(a.finish(mode, count), b.finish(mode, count), tolerance)
-    },
+    decision,
   }
+  (stats, summary)
 }

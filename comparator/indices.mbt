@@ -8,7 +8,7 @@
 ///|
 /// An index at the wrong position or absent from the candidate row.
 /// observed_rank is the first location of the expected value, if present.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct IndexSample {
   index : Array[Int32]
   reference : Double
@@ -25,6 +25,28 @@ pub struct IndexDecision {
   checked : Int32
   mismatches : Int32
   samples : Array[IndexSample]
+}
+
+///|
+#derive(FromJson)
+priv struct DecodedIndices {
+  shape : Array[Int32]
+  index_tolerance : Int32
+  checked : Int32
+  mismatches : Int32
+  samples : Array[IndexSample]
+}
+
+///|
+pub impl @json.FromJson for IndexDecision with fn from_json(value, path) {
+  let data : DecodedIndices = @json.from_json(value, path~)
+  {
+    shape: ReadOnlyArray::from_array(data.shape),
+    index_tolerance: data.index_tolerance,
+    checked: data.checked,
+    mismatches: data.mismatches,
+    samples: data.samples,
+  }
 }
 
 ///|

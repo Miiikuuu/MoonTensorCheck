@@ -8,6 +8,9 @@ let usage =
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
   #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
+  #|       moontensorcheck check accuracy REPORT.json [comparison options]
+  #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy
+  #|  --per-sample   Restore per-sample verdicts when rechecking saved averages
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
   #|  --fail-fast      Stop after the first failed pair or validation in a run
   #|  --check-average  Check mean scores across all iterations of a run
@@ -45,7 +48,7 @@ priv struct Options {
   ranking : Ranking?
   threshold : Double?
   threshold_by_name : Map[String, Double]
-  check_error_stat : String
+  check_error_stat : String?
   error_quantile : Double?
   check_error_stat_by_name : Map[String, String]
   error_quantile_by_name : Map[String, Double]
@@ -61,11 +64,15 @@ priv struct Options {
 
 ///|
 /// Parse user arguments without the executable name. None requests help.
-fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
+fn parse_args(
+  args : ArrayView[String],
+  recheck~ : Bool = false,
+) -> Options? raise @mtc.InputError {
   let paths = []
-  let mut runs = false
+  let mut runs = recheck
+  let mut save_accuracy = None
   let mut fail_fast = false
-  let mut check_average = false
+  let mut check_average = None
   let pairs = []
   let mut indices = false
   let mut top_k = None
@@ -92,9 +99,27 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
-      "--runs" => runs = true
+      "--runs" if !recheck => runs = true
+      "--save-accuracy-results" => {
+        guard save_accuracy is None &&
+          i + 1 < args.length() &&
+          !args[i + 1].has_prefix("-") else {
+          raise @mtc.InvalidInput(
+            "--save-accuracy-results expects one new file",
+          )
+        }
+        save_accuracy = Some(args[i + 1])
+        continue i + 2
+      }
       "--fail-fast" => fail_fast = true
-      "--check-average" => check_average = true
+      "--check-average" | "--per-sample" => {
+        guard check_average is None && (arg == "--check-average" || recheck) else {
+          raise @mtc.InvalidInput(
+            "choose one aggregation mode for check accuracy",
+          )
+        }
+        check_average = Some(arg == "--check-average")
+      }
       "--pair" => {
         let first = integer_option(args, i, None)
         let second = integer_option(args, i, None, offset=2)
@@ -215,22 +240,45 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     atol_by_name.is_empty() &&
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  if save_accuracy is Some(_) && (!runs || validate || fail_fast) {
+    raise @mtc.InvalidInput(
+      "--save-accuracy-results requires a complete run comparison",
+    )
+  }
+  if recheck &&
+    (
+      paths.length() != 1 ||
+      validate ||
+      fail_fast ||
+      !pairs.is_empty() ||
+      equal_inf ||
+      error_quantile is Some(_) ||
+      !error_quantile_by_name.is_empty() ||
+      indices ||
+      top_k is Some(_)
+    ) {
+    raise @mtc.InvalidInput(
+      "check accuracy expects one file and only saved-score options",
+    )
+  }
   let run_options = if runs {
     guard !paths.is_empty() else {
       raise @mtc.InvalidInput("--runs expects a file or iteration directory")
     }
-    if validate && (!pairs.is_empty() || check_average) {
+    if validate && (!pairs.is_empty() || check_average is Some(_)) {
       raise @mtc.InvalidInput("--pair and --check-average require a comparison")
     }
     Some(RunOptions::{
       sources: paths,
+      recheck,
+      save_accuracy,
       validate,
       pairs,
       fail_fast,
       check_average,
     })
   } else {
-    guard !fail_fast && !check_average && pairs.is_empty() else {
+    guard !fail_fast && check_average is None && pairs.is_empty() else {
       raise @mtc.InvalidInput(
         "--fail-fast, --check-average and --pair require --runs",
       )
@@ -261,7 +309,7 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
         "--metric cannot be combined with error statistics or tolerances",
       )
     }
-    if metric is None && !no_thresholds {
+    if !recheck && metric is None && !no_thresholds {
       raise @mtc.InvalidInput("metric thresholds require --metric")
     }
     guard !check_inf && check_nan else {
@@ -283,7 +331,7 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     ranking,
     threshold,
     threshold_by_name,
-    check_error_stat: stat.unwrap_or("elemwise"),
+    check_error_stat: stat,
     error_quantile,
     check_error_stat_by_name,
     error_quantile_by_name,

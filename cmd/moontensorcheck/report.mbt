@@ -18,14 +18,22 @@ fn show_comparison(report : @mtc.Comparison) -> Unit {
 fn show_checks(report : @mtc.Comparison) -> Unit {
   for c in report.checks {
     let name = @json.to_json(c.name).stringify()
-    println(
-      "\{c.status} \{name}  \{describe(c.reference)} -> \{describe(c.actual)}",
-    )
+    if c.reference is None && c.actual is None {
+      println("\{c.status} \{name}")
+    } else {
+      println(
+        "\{c.status} \{name}  \{describe(c.reference)} -> \{describe(c.actual)}",
+      )
+    }
     if c.atol is Some(a) && c.rtol is Some(r) {
       println("  atol=\{a} rtol=\{r}")
     }
     if c.metric is Some(m) {
-      let bound = if m.metric == "l2" { "maximum" } else { "minimum" }
+      let bound = if m.metric == "l2" || m.metric == "lpips" {
+        "maximum"
+      } else {
+        "minimum"
+      }
       println("  \{m.metric}=\{m.value} \{bound}=\{m.threshold}")
     }
     if c.indices is Some(r) {
@@ -39,12 +47,14 @@ fn show_checks(report : @mtc.Comparison) -> Unit {
         )
       }
     }
+    if c.decision() is Some(d) {
+      let q = d.error_quantile.map(x => " q=\{x}").unwrap_or("")
+      println(
+        "  decision=\{d.check_error_stat}\{q} abs=\{d.abs_diff} rel=\{d.rel_diff}",
+      )
+    }
     if c.stats is Some(s) {
-      if s.decision is Some(d) {
-        let q = d.error_quantile.map(x => " q=\{x}").unwrap_or("")
-        println(
-          "  decision=\{d.check_error_stat}\{q} abs=\{d.abs_diff} rel=\{d.rel_diff}",
-        )
+      if s.decision is Some(_) {
         println("  Elementwise diagnostics:")
       }
       let max_error = s.max_abs_diff.map(x => x.to_string()).unwrap_or("n/a")

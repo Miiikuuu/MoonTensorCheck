@@ -3,7 +3,7 @@
 ///|
 /// Scalar decision used instead of the elementwise verdict. The separate
 /// mismatch count and samples always describe individual pairs.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Decision {
   check_error_stat : String
   error_quantile : Double?
@@ -124,7 +124,15 @@ fn Reducer::finish(self : Reducer, mode : Mode, count : Int32) -> Double {
       if count == 0 {
         return @double.not_a_number
       }
-      let total = self.sum + sum32(xs[:])
+      // When retaining values for both mean and median, use the same
+      // chunk boundaries as the bounded-memory mean reducer.
+      let mut total = self.sum
+      let mut start = 0
+      while start < xs.length() {
+        let end = start + (xs.length() - start).min(MEAN_CHUNK)
+        total += sum32(xs[start:end])
+        start = end
+      }
       Float::from_double(total.to_double() / count.to_double()).to_double()
     }
     Median => {

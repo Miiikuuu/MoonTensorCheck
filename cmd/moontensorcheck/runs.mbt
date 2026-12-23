@@ -6,7 +6,9 @@ priv struct RunOptions {
   validate : Bool
   pairs : Array[(Int32, Int32)]
   fail_fast : Bool
-  check_average : Bool
+  check_average : Bool?
+  save_accuracy : String?
+  recheck : Bool
 }
 
 ///|
@@ -98,14 +100,46 @@ async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
     }
     return if report.passed { 0 } else { 1 }
   }
-  let comparisons = if mode.pairs.is_empty() { None } else { Some(mode.pairs) }
-  let stream = @mtc.accuracy_stream(
-    compare_func=(a, b) => options.compare_outputs(a, b),
-    comparisons?,
-    fail_fast=mode.fail_fast,
-    check_average=mode.check_average,
-  )
-  let report = read_runs(mode.sources, stream)
+  let report = if mode.recheck {
+    let saved = @mtc.parse_accuracy(@fs.read_text(options.reference)) catch {
+      @mtc.InvalidInput(msg) =>
+        raise @mtc.InvalidInput("\{options.reference}: \{msg}")
+      e => raise @mtc.InvalidInput("\{options.reference}: \{e}")
+    }
+    @mtc.reevaluate(
+      saved,
+      metric?=options.metric,
+      threshold?=options.threshold,
+      threshold_by_name=options.threshold_by_name,
+      check_error_stat?=options.check_error_stat,
+      check_error_stat_by_name=options.check_error_stat_by_name,
+      atol?=options.atol,
+      rtol?=options.rtol,
+      atol_by_name=options.atol_by_name,
+      rtol_by_name=options.rtol_by_name,
+      check_average?=mode.check_average,
+    )
+  } else {
+    let comparisons = if mode.pairs.is_empty() {
+      None
+    } else {
+      Some(mode.pairs)
+    }
+    let stream = @mtc.accuracy_stream(
+      compare_func=(a, b) => options.compare_outputs(a, b),
+      comparisons?,
+      fail_fast=mode.fail_fast,
+      check_average?=mode.check_average,
+    )
+    read_runs(mode.sources, stream)
+  }
+  if mode.save_accuracy is Some(path) {
+    @fs.write_text(
+      path,
+      @mtc.accuracy_json([report]) + "\n",
+      create_mode=CreateNew,
+    )
+  }
   if options.json {
     println(@json.to_json(report).stringify())
   } else {

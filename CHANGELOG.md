@@ -5,6 +5,7 @@
 - Add numeric NPY and NPZ import, export and conversion. Support checked integer and boolean dtypes, endian conversion, Fortran arrays and compressed archives.
 - Read and write NumPy-backed Polygraphy run and input JSON. Add sample selection, concatenation, joining, merging and finite-value inspection.
 - Stream comparisons and validation across ordered files and iteration directories. Add `data split` and stop reading after a fail-fast verdict.
+- Export Polygraphy accuracy files and recheck saved scalar scores with new thresholds, per-output settings and aggregation modes.
 
 ## 0.1.0
 

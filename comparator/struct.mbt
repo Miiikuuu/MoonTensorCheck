@@ -2,7 +2,7 @@
 
 ///|
 /// One failing pair and its zero-based row-major coordinates.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Sample {
   index : Array[Int32]
   reference : Double
@@ -14,7 +14,7 @@ pub struct Sample {
 ///|
 /// NaN differences are excluded from maxima. Counts cover the entire tensor,
 /// while samples are limited to the first ten mismatches in row-major order.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Stats {
   count : Int32
   mismatches : Int32
@@ -30,7 +30,7 @@ pub struct Stats {
 
 ///|
 /// A detached copy of tensor metadata for the report.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct TensorInfo {
   dtype : String
   shape : Array[Int32]
@@ -38,13 +38,15 @@ pub struct TensorInfo {
 
 ///|
 /// The outcome for one name. Only equal-shape pairs have measurements.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Check {
   name : String
   status : String
   reference : TensorInfo?
   actual : TensorInfo?
   stats : Stats?
+  // Re-evaluations have scalar errors without element counts or samples.
+  summary : ErrorSummary?
   metric : MetricDecision?
   indices : IndexDecision?
   // Effective values for explicitly configured outputs only.
@@ -54,7 +56,7 @@ pub struct Check {
 
 ///|
 /// Verdict and ordered checks shared by the supported comparison strategies.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Comparison {
   passed : Bool
   first_failure : String?

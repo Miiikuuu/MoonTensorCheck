@@ -1,0 +1,227 @@
+// SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// Adapted from Polygraphy comparator/struct.py and compare.py encoders.
+// Only the explicitly listed result types are decoded.
+
+///|
+#derive(FromJson)
+priv struct PolyAccuracy {
+  lst : Array[((String, String), Array[Map[String, Json]])]
+  aggregation : String
+  polygraphy_class : String
+}
+
+///|
+fn score_kind(
+  metric : String,
+) -> (String, String, String) raise @comparator.InputError {
+  match metric {
+    "l2" => ("L2Result", "L2Threshold", "l2_norm")
+    "cosine" =>
+      (
+        "CosineSimilarityResult", "CosineSimilarityThreshold", "cosine_similarity",
+      )
+    "psnr" => ("PsnrResult", "PsnrThreshold", "psnr")
+    "snr" => ("SnrResult", "SnrThreshold", "snr")
+    "lpips" => ("PerceptualMetricsResult", "LpipsThreshold", "lpips")
+    _ => raise @comparator.InvalidInput("unknown saved metric: \{metric}")
+  }
+}
+
+///|
+fn score_number(value : Json?) -> Double raise @comparator.InputError {
+  match value {
+    Some(Number(x, ..)) if x.is_finite() => x
+    Some(String(s)) if special_value(s) is Some(x) => x
+    _ => raise @comparator.InvalidInput("missing or invalid score")
+  }
+}
+
+///|
+fn parse_errors(
+  fields : Map[String, Json],
+  bounds : Map[String, Json],
+) -> @comparator.SavedScore raise @comparator.InputError {
+  guard bounds.get("polygraphy_class") is Some(String("SimpleThreshold")) &&
+    bounds.get("check_error_stat") is Some(String(stat)) else {
+    raise @comparator.InvalidInput("invalid saved error thresholds")
+  }
+  let atol = score_number(bounds.get("atol"))
+  let rtol = score_number(bounds.get("rtol"))
+  let values = Map([])
+  for mode in ["max", "mean", "median", "quantile"] {
+    let a = fields.get("\{mode}_absdiff")
+    let r = fields.get("\{mode}_reldiff")
+    if a is (None | Some(Null)) && r is (None | Some(Null)) {
+      continue
+    }
+    values[mode] = (score_number(a), score_number(r))
+  }
+  let passed = if stat == "elemwise" {
+    match fields.get("passed") {
+      Some(True) => true
+      Some(False) => false
+      _ => raise @comparator.InvalidInput("missing elementwise verdict")
+    }
+  } else {
+    guard values.get(stat) is Some((a, r)) else {
+      raise @comparator.InvalidInput("missing saved statistic \{stat}")
+    }
+    a <= atol || r <= rtol
+  }
+  Errors({
+    values,
+    error_quantile: None,
+    check_error_stat: stat,
+    atol,
+    rtol,
+    passed,
+  })
+}
+
+///|
+fn parse_score(
+  value : Json,
+) -> @comparator.SavedScore raise @comparator.InputError {
+  if value is (True | False) {
+    return Verdict(value is True)
+  }
+  guard value is Object(fields) &&
+    fields.get("polygraphy_class") is Some(String(kind)) &&
+    fields.get("thresholds") is Some(Object(bounds)) else {
+    raise @comparator.InvalidInput("invalid saved output")
+  }
+  if kind == "OutputCompareResult" {
+    return parse_errors(fields, bounds)
+  }
+  for metric in ["l2", "cosine", "psnr", "snr", "lpips"] {
+    let (tag, threshold_tag, field) = score_kind(metric)
+    if kind == tag {
+      guard bounds.get("polygraphy_class") == Some(Json::string(threshold_tag)) else {
+        raise @comparator.InvalidInput("invalid threshold for \{tag}")
+      }
+      let score = score_number(fields.get(field))
+      return Scalar(metric, score, score_number(bounds.get("threshold")))
+    }
+  }
+  raise @comparator.InvalidInput("unsupported saved comparison: \{kind}")
+}
+
+///|
+fn parse_poly_accuracy(
+  value : Json,
+) -> @comparator.SavedAccuracy raise @comparator.InputError {
+  let doc : PolyAccuracy = @core_json.from_json(value) catch {
+    e =>
+      raise @comparator.InvalidInput("invalid Polygraphy accuracy record: \{e}")
+  }
+  guard doc.polygraphy_class == "AccuracyResult" else {
+    raise @comparator.InvalidInput("expected AccuracyResult")
+  }
+  // Polygraphy serializes runner names, without the original integer positions.
+  let indices = Map([])
+  fn index(name : String) -> Int32 {
+    if !indices.contains(name) {
+      indices[name] = indices.length()
+    }
+    indices[name]
+  }
+  let pairs = doc.lst.map(entry => {
+    let ((reference, actual), rows) = entry
+    let reference_index = index(reference)
+    let actual_index = index(actual)
+    let iterations = rows.map(row => {
+      let scores = Map([])
+      for name, field in row {
+        scores[name] = parse_score(field) catch {
+          @comparator.InvalidInput(msg) =>
+            raise @comparator.InvalidInput("\{name}: \{msg}")
+        }
+      }
+      scores
+    })
+    @comparator.SavedPair::{
+      reference,
+      actual,
+      reference_index,
+      actual_index,
+      iterations,
+    }
+  })
+  let saved : @comparator.SavedAccuracy = {
+    aggregation: doc.aggregation,
+    pairs,
+  }
+  saved.validate()
+  saved
+}
+
+///|
+// Python's JSON writer emits bare nonfinite tokens. Only change scalar
+// values after an object colon and never touch keys or quoted content.
+fn quote_special_scores(text : String) -> String {
+  let scanner = @lexbuf.StringScanner(text)
+  let output = StringBuilder()
+  let mut start = 0
+  while scanner.cursor < text.length() {
+    let pos = scanner.cursor
+    lexscan scanner with longest {
+      re"^\"([^\"\\]|\\.)*\"" => ()
+      re"^:[ \t\r\n]*(NaN|-?Infinity)" => {
+        let token = text[pos + 1:scanner.cursor].trim()
+        output.write_view(text[start:pos + 1])
+        output.write_char('"')
+        output.write_view(token)
+        output.write_char('"')
+        start = scanner.cursor
+      }
+      re"^[^\":]+" => ()
+      re"^:" => ()
+      _ => return text
+    }
+  }
+  if start == 0 {
+    return text
+  }
+  output.write_view(text[start:])
+  output.to_string()
+}
+
+///|
+/// Read a native accuracy report or Polygraphy AccuracyResult(s). Keep
+/// available metrics for subsequent re-evaluation, never trust pass counts.
+pub fn parse_accuracy(
+  text : String,
+) -> Array[@comparator.SavedAccuracy] raise @comparator.InputError {
+  let value = @core_json.parse(text, reject_duplicate_keys=true) catch {
+    cause => {
+      guard text.contains("AccuracyResult") else {
+        raise @comparator.InvalidInput("invalid accuracy document: \{cause}")
+      }
+      @core_json.parse(quote_special_scores(text), reject_duplicate_keys=true) catch {
+        e => raise @comparator.InvalidInput("invalid accuracy document: \{e}")
+      }
+    }
+  }
+  guard value is Object(fields) else {
+    raise @comparator.InvalidInput("expected accuracy report object")
+  }
+  match fields.get("polygraphy_class") {
+    Some(String("AccuracyResults")) => {
+      guard fields.get("lst") is Some(Array(results)) && !results.is_empty() else {
+        raise @comparator.InvalidInput("expected nonempty saved comparisons")
+      }
+      results.map(parse_poly_accuracy)
+    }
+    Some(String("AccuracyResult")) => [parse_poly_accuracy(value)]
+    None => {
+      let report : @comparator.AccuracyResult = @core_json.from_json(value) catch {
+        e =>
+          raise @comparator.InvalidInput("invalid native accuracy report: \{e}")
+      }
+      [@comparator.saved_accuracy(report)]
+    }
+    _ => raise @comparator.InvalidInput("unsupported accuracy document")
+  }
+}

@@ -118,10 +118,12 @@ pub fn compare_named(
 /// Named modes, quantiles and tolerances override defaults independently.
 /// Quantile defaults to 0.99. A named quantile requires quantile mode for
 /// that reference output. Elementwise diagnostics remain available.
+/// Set collect_stats to retain max, mean and median scores in one pass.
 pub fn compare_stat(
   reference : Tensors,
   actual : Tensors,
   check_error_stat? : String,
+  collect_stats? : Bool,
   error_quantile? : Double,
   check_error_stat_by_name? : Map[String, String],
   error_quantile_by_name? : Map[String, Double],
@@ -135,6 +137,7 @@ pub fn compare_stat(
     reference,
     actual,
     check_error_stat?,
+    collect_stats?,
     error_quantile?,
     check_error_stat_by_name?,
     error_quantile_by_name?,

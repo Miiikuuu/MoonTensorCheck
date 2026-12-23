@@ -7,7 +7,7 @@
 ///|
 /// Per-output score or independent absolute and relative averages. Each
 /// iteration that includes this output has the same weight.
-#derive(ToJson)
+#derive(ToJson, FromJson)
 pub struct Average {
   name : String
   count : Int32
@@ -65,10 +65,7 @@ fn average_results(rows : Array[Comparison]) -> Array[Average] raise InputError 
   for row in rows {
     for check in row.checks {
       let name = check.name
-      let decision = match check.stats {
-        Some(s) => s.decision
-        None => None
-      }
+      let decision = check.decision()
       let atol = effective(check.atol, row.atol)
       let rtol = effective(check.rtol, row.rtol)
       if !outputs.contains(name) {

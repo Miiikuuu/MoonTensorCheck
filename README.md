@@ -134,7 +134,7 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-Pass a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) to `--runs` to process one file at a time. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
+Pass a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) to `--runs` to process one file at a time. [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
 
 ### Read and write NumPy files
 
@@ -453,7 +453,7 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-给 `--runs` 传入[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)可逐个文件读取。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
+给 `--runs` 传入[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)可逐个文件读取。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
 
 ### 读写 NumPy 文件
 

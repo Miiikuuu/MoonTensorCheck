@@ -45,6 +45,14 @@ class Workflows(unittest.TestCase):
                         self.assertEqual(len(reports), 2)
                         self.assertEqual(reports[0], reports[1])
                         self.assertEqual(reports[0]["pairs"][0]["matched"], 2)
+                    elif i == 1:
+                        original, updated, median = reports
+                        self.assertEqual(original["pairs"][0]["matched"], 3)
+                        self.assertEqual(updated["pairs"][0]["matched"], 2)
+                        self.assertEqual(updated["aggregation"], "average")
+                        summary = median["pairs"][0]["iterations"][1]["checks"][0]["summary"]
+                        self.assertEqual(summary["check_error_stat"], "median")
+                        self.assertEqual(summary["atol"], 0.15)
 
 
 if __name__ == "__main__":

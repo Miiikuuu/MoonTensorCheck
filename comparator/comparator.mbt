@@ -44,10 +44,12 @@ pub fn compare_named(
 /// Compare using elemwise (default), max, mean, median or quantile.
 /// Per-output modes, quantiles and bounds override defaults independently.
 /// Named quantiles require an effective quantile mode for that output.
+/// collect_stats retains max, mean and median scores for re-evaluation.
 pub fn compare_stat(
   reference : Tensors,
   actual : Tensors,
   check_error_stat~ : String = "elemwise",
+  collect_stats~ : Bool = false,
   error_quantile? : Double,
   check_error_stat_by_name~ : Map[String, String] = Map([]),
   error_quantile_by_name~ : Map[String, Double] = Map([]),
@@ -82,12 +84,14 @@ pub fn compare_stat(
       check
     }
     guard t is Some(observed) else { return bounded }
-    let stats = measure(expected, observed, tolerance, mode)
+    let (stats, summary) = measure(
+      expected, observed, tolerance, mode, collect_stats,
+    )
     let passed = match stats.decision {
       None => stats.mismatches == 0
       Some(d) => d.passed
     }
-    { ..bounded, status: verdict(passed), stats: Some(stats), }
+    { ..bounded, status: verdict(passed), stats: Some(stats), summary, }
   })
   {
     passed: comparison.passed,
@@ -131,6 +135,7 @@ fn run_comparison(
       reference: Some(expected.info()),
       actual: observed.map(t => t.info()),
       stats: None,
+      summary: None,
       metric: None,
       indices: None,
       atol: None,
@@ -146,6 +151,7 @@ fn run_comparison(
         reference: None,
         actual: Some(t.info()),
         stats: None,
+        summary: None,
         metric: None,
         indices: None,
         atol: None,
@@ -153,6 +159,11 @@ fn run_comparison(
       })
     }
   }
+  comparison_from_checks(checks)
+}
+
+///|
+fn comparison_from_checks(checks : Array[Check]) -> Comparison {
   let first_failure = for c in checks {
     if c.status != PASS {
       break Some(c.name)
