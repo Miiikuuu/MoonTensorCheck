@@ -11,7 +11,7 @@ MoonTensorCheck compares two sets of model or operator outputs by tensor name. I
 
 JSON is the only file format in v0.1. MoonBit callers can also pass tensors directly in memory. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
 
-[Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
+[Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
 ### Quick start
 
@@ -177,7 +177,7 @@ pass     = abs_diff <= atol OR rel_diff <= rtol
 
 In elementwise mode, NaN always fails. Infinities fail by default. With `--equal-inf`, infinities of the same sign have zero error. Empty tensors of the same shape pass with a mismatch ratio of 0.
 
-The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Only pairs with matching shapes have `stats`.
+The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Error-statistic comparisons include `stats` only for matching shapes. Scalar metrics and ranking checks use `metric` and `indices` respectively.
 
 | Field | Meaning |
 | --- | --- |
@@ -304,7 +304,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内存中的张量。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
 
-[贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
+[迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 
 ### 快速开始
 

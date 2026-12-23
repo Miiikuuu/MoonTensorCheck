@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+- Compare in-memory and JSON tensors by exact name and shape. Diagnose the first failure, report bounded samples and validate NaN and infinity independently.
+- Configure per-output absolute and relative tolerances, error statistics, quantiles and scalar metric thresholds. Compare L2 distance, cosine similarity, PSNR and SNR.
+- Export stable Top-K indices or compare precomputed rankings. Compare multiple runners and iterations, including per-sample summaries and average verdicts.
+- Reproduce the three [proposal](项目简介.md) scenarios. Verify the public MoonBit library, native CLI and [Polygraphy parity tests](tests). See the [benchmark methodology](benchmarks/README.md).
+- The initial file interface uses JSON. Run models separately and export their outputs. See the [migration plan](docs/MIGRATION.md) for later stages.

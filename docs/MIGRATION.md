@@ -1,0 +1,31 @@
+# Polygraphy migration
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/TensorRT/tree/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy). The [porting guide](PORTING.md) maps implemented behavior to specific upstream files. Each stage keeps the MoonBit comparison library usable without a model runtime. The original [review proposal](../项目简介.md) covers the narrower first milestone.
+
+| Stage | Scope | Verification |
+| --- | --- | --- |
+| v0.1, comparison | Ordered named tensors, JSON, strict shape checks, validation, five error modes, four scalar metrics, Top-K, index comparisons, aligned iterations and average verdicts | [Examples](../examples), [CLI and Polygraphy tests](../tests), [timing and memory](../benchmarks/README.md) |
+| v0.2, interchange | Planned support for numeric NPY and NPZ, saved Polygraphy results, metadata, streaming, data inspection, concatenation, merging and threshold changes | Round trips with NumPy and Polygraphy, malformed files, cross-target tests and large inputs |
+| Runners | Planned input generation and reuse, loader and runner lifecycle, ONNX Runtime and optional model backends | Execute the same small models and compare each output and iteration with the upstream runner |
+| Model tools | Planned model inspection, validation, conversion, extraction, insertion, simplification, reduction, debugging and weight utilities | Check transformed graphs, compare outputs where semantics should be preserved and reproduce known failures |
+| Accelerator tools | Planned CUDA, TensorRT and TensorRT RTX integration, profiles, calibration, tactic inspection, precision debugging, plugins and multi-device workflows | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
+
+The scope also includes PyTorch, TensorFlow, reference plugin execution and perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
+
+## 简体中文
+
+迁移目标是固定版本的 Polygraphy 0.53.6。[源码映射](PORTING.md)记录实现位置、数值语义和差异。[申报书](../项目简介.md)只描述首版目标。各阶段都保持核心比较库可独立使用。
+
+| 阶段 | 范围与验证 |
+| --- | --- |
+| v0.1 比较 | JSON、严格名称与形状检查、五种误差模式、四项指标、Top-K、索引比较和多轮汇总。用手算样例、Polygraphy 对照和性能基准验证。 |
+| v0.2 数据交换 | 计划支持 NPY、NPZ、Polygraphy 保存结果、张量元数据、流式读写、检查、拼接、合并和重新设阈值。验证跨工具往返、错误输入和大文件。 |
+| 推理运行器 | 计划实现输入生成与复用、加载与执行接口、ONNX Runtime 及可选模型后端。用同一个小模型逐轮比较输出。 |
+| 模型工具 | 计划覆盖模型检查、转换、提取、插入、简化、故障定位和权重工具。对保留语义的变换同时验证图结构和执行结果。 |
+| 加速器 | 计划覆盖 CUDA、TensorRT、TensorRT RTX、优化配置、校准、策略与精度排查、插件和多设备流程。依赖设备的项目单独记录实测与未测范围。 |
+
+PyTorch、TensorFlow、参考插件和感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。
