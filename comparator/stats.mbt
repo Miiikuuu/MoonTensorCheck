@@ -17,7 +17,12 @@ const SAMPLE_LIMIT = 10
 ///|
 /// Both tensors have already been validated and have equal shapes. Keep
 /// running totals even after the sample limit has been reached.
-fn measure(reference : Tensor, actual : Tensor, tolerance : Tolerance) -> Stats {
+fn measure(
+  reference : Tensor,
+  actual : Tensor,
+  tolerance : Tolerance,
+  mode : Mode,
+) -> Stats {
   let count = reference.data.length()
   let mut mismatches = 0
   let mut nan_pairs = 0
@@ -27,6 +32,11 @@ fn measure(reference : Tensor, actual : Tensor, tolerance : Tolerance) -> Stats 
   let mut max_rel = -1.0
   let mut worst = -1
   let samples = []
+  let reducers = if mode is Elemwise {
+    None
+  } else {
+    Some((Reducer::new(), Reducer::new()))
+  }
   for i, expected in reference.data {
     let observed = actual.data[i]
     if expected.is_nan() || observed.is_nan() {
@@ -36,6 +46,10 @@ fn measure(reference : Tensor, actual : Tensor, tolerance : Tolerance) -> Stats 
       inf_pairs += 1
     }
     let diff = tolerance.evaluate(expected, observed)
+    if reducers is Some((absolute, relative)) {
+      absolute.push(mode, diff.absolute)
+      relative.push(mode, diff.relative)
+    }
     if diff.absolute > max_abs {
       max_abs = diff.absolute
       worst = i
@@ -82,5 +96,9 @@ fn measure(reference : Tensor, actual : Tensor, tolerance : Tolerance) -> Stats 
       Some(coordinates(worst, reference.shape))
     },
     samples,
+    decision: match reducers {
+      None => None
+      Some((a, b)) => mode.decide(a, b, count, tolerance)
+    },
   }
 }

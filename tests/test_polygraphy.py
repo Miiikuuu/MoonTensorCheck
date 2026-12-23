@@ -173,6 +173,133 @@ class PolygraphyParity(unittest.TestCase):
                                 json.loads(result.stdout)["passed"], bool(expected)
                             )
 
+    def check_stat(
+        self, actual, reference, mode, q=None, *, equal_inf=False, atol=0.5, rtol=0.02
+    ):
+        a = np.asarray(actual, dtype=np.float64)
+        b = np.asarray(reference, dtype=np.float64)
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("ref.json", "candidate.json")]
+            for path, values in zip(paths, [reference, actual], strict=True):
+                tensor = dict(name="x", shape=[len(values)], data=values, dtype="float64")
+                path.write_text(
+                    json.dumps({"tensors": [tensor]}, allow_nan=False), encoding="utf8"
+                )
+            args = [
+                *paths,
+                "--json",
+                "--check-error-stat",
+                mode,
+                "--atol",
+                "0",
+                "--rtol",
+                str(rtol),
+                "--atol-for",
+                "x",
+                str(atol),
+            ]
+            if q is not None:
+                args.extend(["--error-quantile", str(q)])
+            if equal_inf:
+                args.append("--equal-inf")
+            result = invoke(*args)
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout, parse_constant=self.fail)
+        stats = report["checks"][0]["stats"]
+        d = stats["decision"]
+        compare = SimpleCompareFunc(
+            check_error_stat=mode,
+            error_quantile=q,
+            atol={"": 0.0, "x": atol},
+            rtol=rtol,
+            infinities_compare_equal=equal_inf,
+        )
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message="Mean of empty slice", category=RuntimeWarning
+            )
+            expected = oracle(compare, "x", a, b)
+        self.assertEqual(result.returncode, 0 if expected else 1)
+        self.assertEqual(report["passed"], bool(expected))
+        self.assertEqual(d["passed"], bool(expected))
+        self.assertEqual(d["check_error_stat"], mode)
+        if mode == "quantile":
+            self.assertEqual(d["error_quantile"], 0.99 if q is None else q)
+        for key in ("abs", "rel"):
+            measured = float(d[key + "_diff"])
+            target = getattr(expected, mode + "_" + key + "diff")
+            if math.isnan(target):
+                self.assertTrue(math.isnan(measured))
+            else:
+                self.assertEqual(measured, target)
+        return stats
+
+    def test_scalar_statistics(self):
+        for a, b in [
+            ([], []),
+            ([1.5, 102], [1, 100]),
+            ([1, 1, 1, 2], [1, 1, 1, 1]),
+            ([0, 0, 1, 2], [0, 0, 0, 0]),
+            (["NaN", 0], [1, 1]),
+            (["Inf"], [1]),
+            ([1, "Inf"], [1, 1]),
+            ([1, 2, "Inf"], [1, 1, 1]),
+            ([1, 2, 3, "Inf"], [1, 1, 1, 1]),
+            ([1, 2, 3, 4], [1, 2, 3, "Inf"]),
+            ([1e308, 1e308], [0, 0]),
+        ]:
+            for mode in ["max", "mean", "median", "quantile"]:
+                for q in [None, 0.0, 0.25, 0.5, 0.75, 1.0] if mode == "quantile" else [None]:
+                    with self.subTest(mode=mode, q=q, actual=a, reference=b):
+                        self.check_stat(a, b, mode, q)
+        for mode in ["max", "mean", "median", "quantile"]:
+            for equal in [True, False]:
+                with self.subTest(mode=mode, equal_inf=equal):
+                    self.check_stat(["Inf", "-Inf"], ["Inf", "-Inf"], mode, equal_inf=equal)
+
+    def test_statistics_with_named_bounds(self):
+        base = EXAMPLES / "statistics"
+        ref, actual = base / "reference.json", base / "actual.json"
+        for mode in ["elemwise", "max", "mean", "median", "quantile"]:
+            with self.subTest(mode=mode), G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+                compare = SimpleCompareFunc(
+                    check_error_stat=mode,
+                    atol={"": 0.5, "spike": 1.0},
+                    rtol={"": 0.02, "mixed": 0.01},
+                )
+                expected = compare(
+                    IterationResult(read_tensors(actual)), IterationResult(read_tensors(ref))
+                )
+                result = invoke(
+                    ref,
+                    actual,
+                    "--check-error-stat",
+                    mode,
+                    "--atol",
+                    "0.5",
+                    "--rtol",
+                    "0.02",
+                    "--atol-for",
+                    "spike",
+                    "1",
+                    "--rtol-for",
+                    "mixed",
+                    "0.01",
+                    "--json",
+                )
+                for item in json.loads(result.stdout)["checks"]:
+                    self.assertEqual(item["status"] == "pass", bool(expected[item["name"]]))
+                self.assertEqual(result.returncode, 0 if all(expected.values()) else 1)
+
+    def test_float32_reduction_boundaries(self):
+        rng = np.random.default_rng(68)
+        for size in [1, 3, 7, 8, 9, 127, 128, 129, 8191, 8192, 8193, 17411]:
+            with self.subTest(size=size):
+                values = np.exp(rng.normal(0, 4, size=size)).tolist()
+                self.check_stat(values, [1.0] * size, "mean")
+        for bound in (1 / 3, float(np.float32(1 / 3))):
+            self.check_stat([1, 1, 2], [1, 1, 1], "mean", atol=bound, rtol=0)
+
     def test_empty_tensor(self):
         with warnings.catch_warnings():
             warnings.filterwarnings(

@@ -48,6 +48,10 @@ class ReadmeExamples(unittest.TestCase):
     {name: "pool", shape: [], dtype: "float32", data: [2.0]},
   ])
   assert_true(check_layers(layers, layers))
+  let spike : @mtc.Tensor = {name:"spike", shape:[4], dtype:"float64", data:[1,1,1,1]}
+  let p75 = compare_p75(@mtc.from_tensors([spike]), @mtc.from_tensors([{..spike, data:[1,1,1,5]}]))
+  let decision : @mtc.Decision = p75.checks[0].stats.unwrap().decision.unwrap()
+  assert_true(p75.passed && decision.abs_diff == 1.0)
   let report = compare_in_memory()
   assert_true(report.first_failure == Some("scores"))
   let sample = report.checks[0].stats.unwrap().samples[0]

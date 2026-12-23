@@ -25,6 +25,7 @@ pub struct Stats {
   max_rel_diff : Double?
   max_abs_index : Array[Int32]?
   samples : Array[Sample]
+  decision : Decision?
 }
 
 ///|

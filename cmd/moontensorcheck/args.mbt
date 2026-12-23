@@ -6,6 +6,8 @@ let usage =
   #|       moontensorcheck --validate FILE.json [--check-inf] [--no-check-nan] [--json]
   #|  --check-inf   Require finite values, including rejection of NaN
   #|  --no-check-nan  Disable the default NaN check (does not affect --check-inf)
+  #|  --check-error-stat MODE   elemwise (default), max, mean, median or quantile
+  #|  --error-quantile Q        Quantile in [0, 1] (default 0.99, quantile mode only)
   #|  --atol-for NAME N   Override absolute tolerance for one reference output
   #|  --rtol-for NAME N   Override relative tolerance for one reference output
   #|  --atol N      Absolute tolerance (default 1e-5)
@@ -19,6 +21,8 @@ let usage =
 priv struct Options {
   reference : String
   actual : String?
+  check_error_stat : String
+  error_quantile : Double?
   check_nan : Bool
   check_inf : Bool
   atol_by_name : Map[String, Double]
@@ -33,6 +37,8 @@ priv struct Options {
 /// Parse user arguments without the executable name. None requests help.
 fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   let paths = []
+  let mut stat = None
+  let mut error_quantile = None
   let mut validate = false
   let mut check_inf = false
   let mut check_nan = true
@@ -46,6 +52,20 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     let arg = args[i]
     match arg {
       "--help" | "-h" => return None
+      "--check-error-stat" => {
+        guard stat is None && i + 1 < args.length() else {
+          raise @mtc.InvalidInput("expected one --check-error-stat MODE")
+        }
+        stat = Some(args[i + 1])
+        continue i + 2
+      }
+      "--error-quantile" => {
+        guard error_quantile is None else {
+          raise @mtc.InvalidInput("duplicate --error-quantile")
+        }
+        error_quantile = Some(parse_bound(args, i + 1, arg))
+        continue i + 2
+      }
       "--validate" => validate = true
       "--check-inf" => check_inf = true
       "--no-check-nan" => check_nan = false
@@ -83,6 +103,8 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   }
   if validate {
     guard paths.length() == 1 &&
+      stat is None &&
+      error_quantile is None &&
       atol is None &&
       rtol is None &&
       !equal_inf &&
@@ -101,6 +123,8 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
   Some({
     reference: paths[0],
     actual: paths.get(1),
+    check_error_stat: stat.unwrap_or("elemwise"),
+    error_quantile,
     check_nan,
     check_inf,
     atol_by_name,

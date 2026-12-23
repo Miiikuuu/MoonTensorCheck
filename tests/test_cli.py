@@ -126,6 +126,56 @@ class TensorCLI(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("error:", result.stderr)
 
+    def test_scalar_decisions_are_separate_from_diagnostics(self):
+        base = EXAMPLES / "statistics"
+        args = [
+            base / "reference.json",
+            base / "actual.json",
+            "--atol",
+            "0.5",
+            "--rtol",
+            "0.02",
+            "--atol-for",
+            "spike",
+            "1",
+        ]
+        plain = invoke(*args, "--json")
+        explicit = invoke(*args, "--check-error-stat", "elemwise", "--json")
+        self.assertEqual(plain.stdout, explicit.stdout)
+        self.assertEqual(plain.returncode, 1)
+        self.assertNotIn("decision", plain.stdout)
+        for mode, value in [("max", 4), ("mean", 1), ("median", 0), ("quantile", 1)]:
+            options = ["--check-error-stat", mode]
+            if mode == "quantile":
+                options.extend(["--error-quantile", "0.75"])
+            report = self.report(*args, *options, code=1)
+            spike, mixed = report["checks"]
+            self.assertEqual(spike["stats"]["decision"]["abs_diff"], value)
+            self.assertEqual(spike["stats"]["mismatches"], 1)
+            self.assertEqual(mixed["stats"]["mismatches"], 0)
+            self.assertEqual(mixed["status"], "mismatch")
+            self.assertEqual(report["first_failure"], "spike" if mode == "max" else "mixed")
+            text = invoke(*args, *options)
+            self.assertIn("decision=" + mode, text.stdout)
+            self.assertIn("Elementwise diagnostics", text.stdout)
+
+    def test_bad_statistic_options(self):
+        path = EXAMPLES / "statistics/reference.json"
+        for options in [
+            ["--check-error-stat"],
+            ["--check-error-stat", "unknown"],
+            ["--check-error-stat", "mean", "--error-quantile", "0.95"],
+            ["--check-error-stat", "quantile", "--error-quantile", "-1"],
+            ["--check-error-stat", "quantile", "--error-quantile", "1.001"],
+            ["--check-error-stat", "quantile", "--error-quantile", "NaN"],
+            ["--check-error-stat", "max", "--check-error-stat", "max"],
+        ]:
+            with self.subTest(options=options):
+                result = invoke(path, path, *options)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+        self.assertEqual(invoke("--validate", path, "--check-error-stat", "mean").returncode, 2)
+
     def test_invalid_cli_and_input(self):
         path = EXAMPLES / "matmul/reference.json"
         for args in [

@@ -65,3 +65,9 @@ write(
     scores=np.array([0.25, np.inf], dtype=np.float32),
     loss=np.array(np.nan, dtype=np.float32),
 )
+
+# One isolated spike and two values that pass different tolerance branches.
+write("statistics/reference.json", spike=np.ones(4), mixed=np.array([1.0, 100.0]))
+write(
+    "statistics/actual.json", mixed=np.array([1.5, 102.0]), spike=np.array([1.0, 1.0, 1.0, 5.0])
+)

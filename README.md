@@ -75,6 +75,26 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 Repeat `--atol-for NAME N` or `--rtol-for NAME N` for different reference names. Each bound falls back independently. Names are exact and case-sensitive. Duplicate settings for the same bound and name, unknown names and negative or nonfinite tolerances are input errors (exit `2`). Only explicitly configured checks add the effective `atol` and `rtol` to the report.
 
+### Choose an error statistic
+
+The default `--check-error-stat elemwise` preserves the original report. With `max`, `mean`, `median` or `quantile`, the comparator reduces absolute and relative errors separately for each output. The output passes if either statistic is at or below its effective tolerance. The mode applies to all outputs. Named tolerance overrides still apply.
+
+```sh
+moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat quantile --error-quantile 0.75 --json
+```
+
+This example exits with `1`. For `spike`, errors of 0, 0, 0 and 4 give a linearly interpolated 75th percentile of 1. It passes at equality despite one elementwise mismatch. Each element of `mixed` passes a different bound, but its absolute and relative 75th percentiles (1.625 and 0.38) both exceed their limits. Thus `first_failure` is `mixed`.
+
+| Mode | `spike` absolute statistic | First failing output |
+| --- | --- | --- |
+| `elemwise` | per element | `spike` |
+| `max` | 4 | `spike` |
+| `mean` | 1 | `mixed` |
+| `median` | 0 | `mixed` |
+| `quantile` at 0.75 | 1 | `mixed` |
+
+Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Only quantile mode accepts `--error-quantile` (inclusive range 0–1, default 0.99). Mean uses float32 accumulation. Median and quantile sort two arrays of differences in memory. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
+
 ### Validate one file
 
 ```sh
@@ -114,7 +134,7 @@ rel_diff = abs_diff / (reference == 0 ? 2.220446049250313e-16 : |reference|)
 pass     = abs_diff <= atol OR rel_diff <= rtol
 ```
 
-NaN always fails. Infinities fail by default. With `--equal-inf`, infinities of the same sign have zero error. Empty tensors of the same shape pass with a mismatch ratio of 0.
+In elementwise mode, NaN always fails. Infinities fail by default. With `--equal-inf`, infinities of the same sign have zero error. Empty tensors of the same shape pass with a mismatch ratio of 0.
 
 The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Only pairs with matching shapes have `stats`.
 
@@ -180,6 +200,18 @@ pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool rai
     atol_by_name={"conv": 0.006},
     rtol_by_name={"pool": 0.0002},
   ).passed
+}
+```
+
+Use `compare_stat` for the same percentile check from MoonBit.
+
+```moonbit
+pub fn compare_p75(reference : @mtc.Tensors, actual : @mtc.Tensors) -> @mtc.Report raise @mtc.InputError {
+  @mtc.compare_stat(
+    reference, actual,
+    check_error_stat="quantile", error_quantile=0.75,
+    atol=0.5, rtol=0.02, atol_by_name={"spike": 1.0},
+  )
 }
 ```
 
@@ -286,6 +318,26 @@ moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.j
 
 可重复使用 `--atol-for NAME N` 和 `--rtol-for NAME N` 指定不同基准张量，未指定的界限分别回退到全局值。名称精确匹配、区分大小写。未知名称、重复设置同一张量的同一界限、负数或非有限容差均返回 `2`。仅显式配置的检查项会在报告中附上实际生效的 `atol` 和 `rtol`。
 
+### 选择误差统计量
+
+默认 `--check-error-stat elemwise` 保留原报告。选择 `max`、`mean`、`median` 或 `quantile` 时，工具对每个输出的绝对误差和相对误差分别做统计，任一统计量小于等于对应容差即通过。所有输出使用同一模式，仍可按名称覆盖容差。
+
+```sh
+moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/statistics/actual.json --atol 0.5 --rtol 0.02 --atol-for spike 1 --check-error-stat quantile --error-quantile 0.75 --json
+```
+
+该示例返回 `1`。`spike` 的绝对误差为 0、0、0、4，线性插值得到第 75 百分位数 1，恰好等于容差。虽然有一个元素超差，这个张量仍通过。`mixed` 的两个元素分别满足不同的容差，逐元素超差数为 0，但绝对和相对误差的第 75 百分位数分别为 1.625 和 0.38，均超过相应界限，因此 `first_failure` 是 `mixed`。
+
+| 模式 | `spike` 的绝对误差统计量 | 首个失败输出 |
+| --- | --- | --- |
+| `elemwise` | 逐元素判定 | `spike` |
+| `max` | 4 | `spike` |
+| `mean` | 1 | `mixed` |
+| `median` | 0 | `mixed` |
+| `quantile` 取 0.75 | 1 | `mixed` |
+
+统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。仅分位数模式接受 `--error-quantile`，范围为闭区间 [0, 1]，默认 0.99。均值采用 float32 累加，中位数和分位数需要在内存中排序两组误差。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
+
 ### 单文件校验
 
 ```sh
@@ -325,7 +377,7 @@ rel_diff = abs_diff / (reference == 0 ? 2.220446049250313e-16 : |reference|)
 pass     = abs_diff <= atol OR rel_diff <= rtol
 ```
 
-NaN 总是失败。无穷值默认失败，启用 `--equal-inf` 后同号无穷值按零误差处理。空张量在形状相同时通过，超差比例为 0。
+逐元素模式下，NaN 总是失败。无穷值默认失败，启用 `--equal-inf` 后同号无穷值按零误差处理。空张量在形状相同时通过，超差比例为 0。
 
 JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输出。失败时 `first_failure` 给出首个失败名称。只有形状匹配的项才含 `stats`。
 
@@ -391,6 +443,18 @@ pub fn check_layers(reference : @mtc.Tensors, actual : @mtc.Tensors) -> Bool rai
     atol_by_name={"conv": 0.006},
     rtol_by_name={"pool": 0.0002},
   ).passed
+}
+```
+
+用 `compare_stat` 在 MoonBit 中复现上面的分位数判定。
+
+```moonbit
+pub fn compare_p75(reference : @mtc.Tensors, actual : @mtc.Tensors) -> @mtc.Report raise @mtc.InputError {
+  @mtc.compare_stat(
+    reference, actual,
+    check_error_stat="quantile", error_quantile=0.75,
+    atol=0.5, rtol=0.02, atol_by_name={"spike": 1.0},
+  )
 }
 ```
 

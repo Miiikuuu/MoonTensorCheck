@@ -29,9 +29,11 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return if report.passed { 0 } else { 1 }
   }
   let actual = load(path)
-  let report = @mtc.compare_named(
+  let report = @mtc.compare_stat(
     reference,
     actual,
+    check_error_stat=options.check_error_stat,
+    error_quantile?=options.error_quantile,
     atol_by_name=options.atol_by_name,
     rtol_by_name=options.rtol_by_name,
     atol?=options.atol,

@@ -19,6 +19,13 @@ fn show_report(report : @mtc.Report) -> Unit {
       println("  atol=\{a} rtol=\{r}")
     }
     if c.stats is Some(s) {
+      if s.decision is Some(d) {
+        let q = d.error_quantile.map(x => " q=\{x}").unwrap_or("")
+        println(
+          "  decision=\{d.check_error_stat}\{q} abs=\{d.abs_diff} rel=\{d.rel_diff}",
+        )
+        println("  Elementwise diagnostics:")
+      }
       let max_error = s.max_abs_diff.map(x => x.to_string()).unwrap_or("n/a")
       let index = s.max_abs_index
         .map(x => @json.to_json(x).stringify())

@@ -1,0 +1,6 @@
+{
+  "tensors": [
+    {"name": "spike", "dtype": "float64", "shape": [4], "data": [1.0, 1.0, 1.0, 1.0]},
+    {"name": "mixed", "dtype": "float64", "shape": [2], "data": [1.0, 100.0]}
+  ]
+}

@@ -8,6 +8,7 @@ pub using @comparator {
   type TensorInfo,
   type Sample,
   type Stats,
+  type Decision,
   type Check,
   type Report,
   type ValidationReport,
@@ -77,6 +78,35 @@ pub fn compare_named(
   @comparator.compare_named(
     reference,
     actual,
+    atol_by_name?,
+    rtol_by_name?,
+    atol?,
+    rtol?,
+    equal_inf?,
+  ) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Apply an aggregate error statistic with optional per-output tolerances.
+/// The default quantile is 0.99. Elementwise diagnostics remain available.
+pub fn compare_stat(
+  reference : Tensors,
+  actual : Tensors,
+  check_error_stat~ : String,
+  error_quantile? : Double,
+  atol_by_name? : Map[String, Double],
+  rtol_by_name? : Map[String, Double],
+  atol? : Double,
+  rtol? : Double,
+  equal_inf? : Bool,
+) -> Report raise InputError {
+  @comparator.compare_stat(
+    reference,
+    actual,
+    check_error_stat~,
+    error_quantile?,
     atol_by_name?,
     rtol_by_name?,
     atol?,

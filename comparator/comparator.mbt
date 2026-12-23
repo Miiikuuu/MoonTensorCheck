@@ -44,6 +44,33 @@ pub fn compare_named(
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
 ) -> Report raise InputError {
+  compare_stat(
+    reference,
+    actual,
+    check_error_stat="elemwise",
+    atol_by_name~,
+    rtol_by_name~,
+    atol~,
+    rtol~,
+    equal_inf~,
+  )
+}
+
+///|
+/// Compare using elemwise, max, mean, median or quantile. Quantile uses
+/// linear interpolation and defaults to 0.99. Named bounds take priority.
+pub fn compare_stat(
+  reference : Tensors,
+  actual : Tensors,
+  check_error_stat~ : String,
+  error_quantile? : Double,
+  atol_by_name~ : Map[String, Double] = Map([]),
+  rtol_by_name~ : Map[String, Double] = Map([]),
+  atol~ : Double = 1.0e-5,
+  rtol~ : Double = 1.0e-5,
+  equal_inf~ : Bool = false,
+) -> Report raise InputError {
+  let mode = Mode::parse(check_error_stat, error_quantile)
   let global = Tolerance::new(atol~, rtol~, equal_inf~)
   check_overrides(reference, atol_by_name, "atol")
   check_overrides(reference, rtol_by_name, "rtol")
@@ -60,7 +87,7 @@ pub fn compare_named(
       global
     }
     checks.push(
-      check_output(expected, actual.entries.get(name), tolerance, named~),
+      check_output(expected, actual.entries.get(name), tolerance, mode, named~),
     )
   }
   for name, t in actual.entries {
@@ -99,14 +126,19 @@ fn check_output(
   expected : Tensor,
   observed : Tensor?,
   tolerance : Tolerance,
+  mode : Mode,
   named~ : Bool,
 ) -> Check {
   let (status, stats) = match observed {
     None => ("missing", None)
     Some(t) if t.shape != expected.shape => ("shape_mismatch", None)
     Some(t) => {
-      let stats = measure(expected, t, tolerance)
-      let status = if stats.mismatches == 0 { PASS } else { "mismatch" }
+      let stats = measure(expected, t, tolerance, mode)
+      let passed = match stats.decision {
+        None => stats.mismatches == 0
+        Some(d) => d.passed
+      }
+      let status = if passed { PASS } else { "mismatch" }
       (status, Some(stats))
     }
   }

@@ -93,3 +93,120 @@ test "reject invalid tolerances" {
     )
   }
 }
+
+///|
+test "max fails when different bounds pass different elements" {
+  let baseline = one([2], [1, 100])
+  let actual = one([2], [1.5, 102])
+  let legacy = @comparator.compare(baseline, actual, atol=0.5, rtol=0.02)
+  assert_true(legacy.passed && legacy.checks[0].stats.unwrap().decision is None)
+  let report = @comparator.compare_stat(
+    baseline,
+    actual,
+    check_error_stat="max",
+    atol=0.5,
+    rtol=0.02,
+  )
+  let stats = report.checks[0].stats.unwrap()
+  assert_true(stats.mismatches == 0 && !report.passed)
+  assert_true(stats.decision.unwrap().abs_diff == 2.0)
+  assert_true(stats.decision.unwrap().rel_diff == 0.5)
+}
+
+///|
+test "median and interpolated quantiles include equality and retain samples" {
+  let baseline = one([4], [1, 1, 1, 1])
+  let actual = one([4], [5, 1, 3, 2])
+  for
+    (mode, q, expected) in [
+      ("median", None, 1.5),
+      ("quantile", Some(0.0), 0.0),
+      ("quantile", Some(0.75), 2.5),
+      ("quantile", Some(1.0), 4.0),
+    ] {
+    let report = @comparator.compare_stat(
+      baseline,
+      actual,
+      check_error_stat=mode,
+      error_quantile?=q,
+      atol=0,
+      rtol=0,
+      atol_by_name={ "x": expected },
+    )
+    let stats = report.checks[0].stats.unwrap()
+    let d = stats.decision.unwrap()
+    assert_true(
+      report.passed &&
+      d.passed &&
+      d.abs_diff == expected &&
+      d.error_quantile == q,
+    )
+    if expected < 4 {
+      assert_true(stats.samples[0].index == [0])
+    }
+  }
+}
+
+///|
+test "mean uses float32 rounding at the tolerance boundary" {
+  let baseline = one([3], [1, 1, 1])
+  let actual = one([3], [1, 1, 2])
+  let report = @comparator.compare_stat(
+    baseline,
+    actual,
+    check_error_stat="mean",
+    atol=1.0 / 3.0,
+    rtol=0,
+  )
+  assert_false(report.passed)
+  assert_true(
+    report.checks[0].stats.unwrap().decision.unwrap().abs_diff ==
+    0.3333333432674408,
+  )
+}
+
+///|
+test "empty tensors follow mode-specific conventions" {
+  let x = one([0], [])
+  for mode in ["mean", "median", "quantile", "max"] {
+    let result = @comparator.compare_stat(x, x, check_error_stat=mode)
+    let stats = result.checks[0].stats.unwrap()
+    assert_true(stats.max_abs_diff is None && stats.mismatches == 0)
+    let d = stats.decision.unwrap()
+    match mode {
+      "mean" => assert_true(d.abs_diff.is_nan() && !result.passed)
+      "quantile" => assert_true(d.abs_diff.is_inf() && !result.passed)
+      _ => assert_true(d.abs_diff == 0 && result.passed)
+    }
+  }
+}
+
+///|
+test "NaN propagates in scalar max but diagnostic maxima skip it" {
+  let x = one([2], [1, @double.not_a_number])
+  let report = @comparator.compare_stat(x, x, check_error_stat="max")
+  let stats = report.checks[0].stats.unwrap()
+  assert_false(report.passed)
+  assert_true(
+    stats.max_abs_diff == Some(0.0) && stats.decision.unwrap().abs_diff.is_nan(),
+  )
+}
+
+///|
+test "refuse invalid modes and quantiles" {
+  let x = one([], [1])
+  for
+    (name, q) in [
+      ("invalid", None),
+      ("mean", Some(0.5)),
+      ("quantile", Some(-0.1)),
+      ("quantile", Some(1.1)),
+      ("quantile", Some(@double.not_a_number)),
+    ] {
+    ignore(
+      @test.expect_error(() => {
+        @comparator.compare_stat(x, x, check_error_stat=name, error_quantile?=q)
+      }),
+    )
+  }
+}
