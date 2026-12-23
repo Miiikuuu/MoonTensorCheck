@@ -118,6 +118,18 @@ Prepare the [optional SDK module](../docs/TENSORRT.md#english) and run `python b
 
 The original local prototype used generic byte serialization. The optimized runner converts FP32 directly in pinned memory. Device buffers of at least 1 MiB transfer in 256 KiB blocks so CPU work overlaps with DMA. The packed API avoids conversion and returns owned bytes. Both native paths check all elements in separate [large-output tests](../tests/accelerators). This small graph measures binding, conversion and transfer costs. Results vary with GPU contention, model and driver.
 
+### Plugin reference normalization
+
+Use `taskset -c 6 python benchmarks/runner.py --backend pluginref --repeats 51` in the [backend test environment](../tests/backends/requirements.txt). The model maps FP32 input of shape `[1, 1, N]` through InstanceNormalization and MeanVarianceNormalization. Both runners warm up five times. The driver compares 17 samples and the output mean outside the timer. [Full-array tests](../tests/backends/test_pluginref.py) also cover arbitrary axes and uneven tails.
+
+The table shows median `Runner.infer` time in microseconds across [five runs](pluginref.csv) on logical CPU 6 of the same i7-13700H. The Linux native build uses a vectorized FP32 loop for regular groups and accumulates in double precision. The MoonBit path covers other layouts and platforms. Large inputs still pay for reading and writing MoonTensorCheck's double-precision tensor storage.
+
+| Elements | MoonTensorCheck (µs) | Polygraphy (µs) |
+| ---: | ---: | ---: |
+| 256 | 3.103 | 87.839 |
+| 65,536 | 178.155 | 248.309 |
+| 1,000,000 | 3,138.744 | 2,923.065 |
+
 ### ONNX graph edits
 
 Use the [model environment](../docs/BACKENDS.md#english) and run `moon build --release` first. The [benchmark](graph.py) measures parsing an in-memory ONNX model, editing it and serializing the result. It excludes I/O, imports and fixture generation. Each run checks the edited graph with ONNX and compares every initializer value, the node types and input/output metadata with Polygraphy.
@@ -177,6 +189,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 按[可选 SDK 模块说明](../docs/TENSORRT.md#简体中文)准备环境，运行 `python benchmarks/runner.py --backend trt --repeats 51`。同一个 FP32 引擎预热 5 次，每次测试检查 17 个采样值和行和。[实测记录](tensorrt.csv)使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、CUDA 13 和 Polygraphy 0.53.6。上表记录三组中位数，单位为微秒。计入输入校验、传输、同步和输出生成，排除构建、激活和生成样本。各后端的内部计时范围不同，跨工具对照以端到端时间为准。
 
 100 万个元素时，普通接口从 4.955 毫秒降到 1.070 毫秒，原始字节接口为 0.984 毫秒，Polygraphy 为 1.271 毫秒。优化包括直接在锁页内存中转换 FP32，以及对至少 1 MiB 的设备缓冲区按 256 KiB 分块传输。另有[硬件测试](../tests/accelerators)逐个核对输出。用例主要体现调用、转换和传输成本，不能外推到其他模型或设备。
+
+### 插件参考计算
+
+在[后端测试环境](../tests/backends/requirements.txt)中运行 `taskset -c 6 python benchmarks/runner.py --backend pluginref --repeats 51`。输入为 `[1, 1, N]` 的 FP32 张量，依次做实例归一化与均值方差归一化。双方各预热 5 次，每组计时 51 次。校验采样点和均值的时间另计。[集成测试](../tests/backends/test_pluginref.py)另外逐元素验证不同轴与非整块尾部。
+
+在同一 i7-13700H 的逻辑 CPU 6 上，取[五组结果](pluginref.csv)的中位数。256 个元素时两边耗时分别为 3.103 和 87.839 微秒，65,536 个元素为 178.155 和 248.309 微秒，100 万个元素为 3.139 和 2.923 毫秒。原生 FP32 路径对规则布局启用向量化，其他布局及平台保留 MoonBit 实现。大张量的双精度内部存储仍有读写开销。
 
 ### ONNX 计算图编辑
 

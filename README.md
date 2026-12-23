@@ -15,7 +15,7 @@ Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.
 
 [Direct TensorRT](docs/TENSORRT.md#english) builds engines with dynamic profiles, runs them alongside ONNX Runtime and exchanges tactic replays with Polygraphy. The [packed GPU example](examples/trt) keeps outputs valid after a second inference. [Calibrate INT8](docs/CALIBRATION.md#english), [repeat builds and locate precision losses](docs/ENGINE_DEBUG.md#english).
 
-[Generate editable graph and builder scripts](docs/TEMPLATES.md#english). [Shard attention and gated MLPs](docs/SHARD.md#english) with Polygraphy-compatible hints and verify two simulated ranks on CPU.
+[Register CPU reference operators](docs/PLUGINREF.md#english) and compare them with ONNX Runtime. [Generate editable graph and builder scripts](docs/TEMPLATES.md#english). [Shard attention and gated MLPs](docs/SHARD.md#english) with Polygraphy-compatible hints and verify two simulated ranks on CPU.
 
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
@@ -338,7 +338,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 支持[离线检查、可视化和编辑 ONNX 计算图](docs/GRAPH.md#简体中文)，可跟踪中间输出、提取子图、插入算子和折叠常量。通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。可以用自己的检查命令[重复执行、回放和缩减 ONNX 故障](docs/DEBUG.md#简体中文)。
 
-可[生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文)，也可使用兼容 Polygraphy 的配置[切分注意力和门控 MLP](docs/SHARD.md#简体中文)，在 CPU 上模拟两个分片并对照原模型。
+可[注册 CPU 参考算子](docs/PLUGINREF.md#简体中文)并与 ONNX Runtime 对照。也可[生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文)，也可使用兼容 Polygraphy 的配置[切分注意力和门控 MLP](docs/SHARD.md#简体中文)，在 CPU 上模拟两个分片并对照原模型。
 
 [TensorRT 直接推理](docs/TENSORRT.md#简体中文)支持动态形状、多套优化配置、与 ONNX Runtime 对照和 Polygraphy 策略回放。[GPU 原始字节示例](examples/trt)演示如何在后续推理和关闭会话后保留先前的输出。也可[校准 INT8](docs/CALIBRATION.md#简体中文)、[重复构建并定位精度损失](docs/ENGINE_DEBUG.md#简体中文)。
 

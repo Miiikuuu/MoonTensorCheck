@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/pluginref"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub fn registry(defaults? : Bool) -> Registry
+
+pub fn runner(@onnx.Model, name? : String, references? : Registry) -> @base.Runner raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+type Registry
+pub fn Registry::register(Self, String, (@onnx.Node, ArrayView[@comparator.Tensor?]) -> Array[@comparator.Tensor] raise @moon_tensor_check.InputError, domain? : String, replace? : Bool) -> Unit raise @moon_tensor_check.InputError
+
+// Type aliases
+
+// Traits

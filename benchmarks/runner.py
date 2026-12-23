@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
-from onnx import save_model
+from onnx import TensorProto, helper, load_model, save_model
 from polygraphy.backend.onnxrt import OnnxrtRunner
 from polygraphy.logger import G_LOGGER
 
@@ -24,17 +24,44 @@ sys.path.insert(0, str(ROOT / "examples/onnxrt"))
 from generate import build  # noqa: E402
 
 
+def normalization(n):
+    fp = TensorProto.FLOAT
+    port = helper.make_tensor_value_info
+    shape = [1, 1, n]
+    graph = helper.make_graph(
+        [
+            helper.make_node("InstanceNormalization", ["x", "scale", "bias"], ["z"]),
+            helper.make_node("MeanVarianceNormalization", ["z"], ["y"], axes=[2]),
+        ],
+        "reference",
+        [port("x", fp, shape)],
+        [port("y", fp, shape)],
+        [
+            helper.make_tensor("scale", fp, [1], [1.5]),
+            helper.make_tensor("bias", fp, [1], [0.25]),
+        ],
+    )
+    return helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+
+
 def upstream(backend, path, n, repeats):
     if backend == "trt":
         from polygraphy.backend.trt import EngineFromBytes, TrtRunner
 
         runner = TrtRunner(EngineFromBytes(path.read_bytes()))
+    elif backend == "pluginref":
+        import onnx_graphsurgeon as gs
+        from polygraphy.backend.pluginref import PluginRefRunner
+
+        runner = PluginRefRunner(gs.import_onnx(load_model(path)))
     else:
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
         runner = OnnxrtRunner(session)
     feed = {"x": ((np.arange(n) % 32 - 16) / 16).astype(np.float32).reshape(1, -1)}
+    if backend == "pluginref":
+        feed["x"] = feed["x"].reshape(1, 1, n)
     wall, run = [], []
     with G_LOGGER.verbosity(G_LOGGER.CRITICAL), runner:
         for i in range(-5, repeats):
@@ -44,34 +71,39 @@ def upstream(backend, path, n, repeats):
             if i >= 0:
                 wall.append(elapsed)
                 run.append(runner.last_inference_time() * 1e6)
+    y = row["y"].ravel()
     return {
         "wall_us": wall,
         "run_us": run,
-        "sample": [row["y"][0, n // 16 * k] for k in range(16)] + [row["y"][0, -1]],
-        "sum": row["sum"][0],
+        "sample": [y[n // 16 * k] for k in range(16)] + [y[-1]],
+        "sum": y.sum(dtype="d") if backend == "pluginref" else row["sum"][0],
     }
 
 
 def compare(backend, path, n, repeats):
-    save_model(build(0.125, width=n), path)
+    save_model(normalization(n) if backend == "pluginref" else build(0.125, width=n), path)
     if backend == "trt":
         engine = path.with_suffix(f".{n}.engine")
         subprocess.run(
             [CLI, "convert", path, "-o", engine], check=True, stdout=subprocess.DEVNULL
         )
         path = engine
-    native, packed = json.loads(
+    results = json.loads(
         subprocess.check_output([BENCH, str(n), str(repeats), backend, path], text=True)
     )
     oracle = upstream(backend, path, n, repeats)
-    for field in ["sample", "sum"]:
-        np.testing.assert_array_equal(native[field], oracle[field])
-        np.testing.assert_array_equal(packed[field], oracle[field])
-    for label, result in [
-        ("MoonTensorCheck", native),
-        ("PackedSession", packed),
-        ("Polygraphy", oracle),
-    ]:
+    if backend == "pluginref":
+        (native,) = results
+        np.testing.assert_allclose(native["sample"], oracle["sample"], rtol=1e-5, atol=5e-6)
+        np.testing.assert_allclose(native["sum"] / n, oracle["sum"] / n, rtol=1e-5, atol=5e-6)
+        rows = [("MoonTensorCheck", native)]
+    else:
+        native, packed = results
+        for field in ["sample", "sum"]:
+            np.testing.assert_array_equal(native[field], oracle[field])
+            np.testing.assert_array_equal(packed[field], oracle[field])
+        rows = [("MoonTensorCheck", native), ("PackedSession", packed)]
+    for label, result in [*rows, ("Polygraphy", oracle)]:
         measures = []
         for name in ["wall_us", "run_us"]:
             values = result[name]
@@ -83,7 +115,7 @@ def compare(backend, path, n, repeats):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--backend", choices=["onnxrt", "trt"], default="onnxrt")
+    p.add_argument("--backend", choices=["onnxrt", "trt", "pluginref"], default="onnxrt")
     p.add_argument("--sizes", type=int, nargs="+", default=[256, 65536, 1000000])
     p.add_argument("--repeats", type=int, default=51)
     args = p.parse_args()
@@ -92,6 +124,10 @@ def main():
     if args.backend == "onnxrt":
         print(
             f"ONNX Runtime {ort.__version__}, CPU, 1 intra-op thread, median of {args.repeats}"
+        )
+    elif args.backend == "pluginref":
+        print(
+            f"InstanceNormalization + MeanVarianceNormalization, CPU, median of {args.repeats}"
         )
     else:
         details = json.loads(

@@ -1,6 +1,7 @@
 import {
   "Miiikuuu/moon_tensor_check" @mtc,
   "Miiikuuu/moon_tensor_check/backend/onnxrt",
+  "Miiikuuu/moon_tensor_check/backend/pluginref",
   "Miiikuuu/moon_tensor_check/backend/trt",
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "moonbitlang/core/async/fs",

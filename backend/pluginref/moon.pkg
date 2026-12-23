@@ -1,0 +1,14 @@
+import {
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"
+
+options(
+  "native-stub": [ "normalize.c" ],
+)

@@ -52,6 +52,11 @@ class ModelWalkthrough(unittest.TestCase):
         self.assertEqual(len(json.loads(results[-2])["outputs"]), 2)
         self.assertEqual(results[-1].count("passed on both simulated ranks"), 2)
 
+    def test_pluginref_walkthrough(self):
+        results = self.run_guide("PLUGINREF")
+        self.assertEqual(json.loads(results[0])["tensors"][0]["data"], [-1, 2, 3, -0.5])
+        self.assertEqual(json.loads(results[-1])["pairs"][0]["matched"], 5)
+
     def test_template_walkthrough(self):
         results = self.run_guide("TEMPLATES")
         self.assertIn("foldable_updated.onnx", results[2])
@@ -80,6 +85,11 @@ class ModelWalkthrough(unittest.TestCase):
                 for line in block.splitlines():
                     if line.startswith(prefix):
                         args = [CLI, *shlex.split(line.removeprefix(prefix))]
+                    elif line == "moon run examples/pluginref":
+                        args = [
+                            ROOT
+                            / "_build/native/release/build/examples/pluginref/pluginref.exe"
+                        ]
                     else:
                         self.assertIn(
                             line,
@@ -88,6 +98,7 @@ class ModelWalkthrough(unittest.TestCase):
                                 "python examples/shard/demo.py generate target/shard-demo",
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",
+                                "python examples/plugins/generate.py target/pluginref-demo",
                             },
                         )
                         args = [sys.executable, *shlex.split(line)[1:]]

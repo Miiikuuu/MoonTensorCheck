@@ -12,17 +12,21 @@ priv struct RunnerMeasurement {
 }
 
 ///|
-fn measure_runner(
+async fn measure_runner(
   mode : String,
   model : String,
   n : Int32,
   repeats : Int32,
-) -> Unit raise {
+) -> Unit {
   let values = ReadOnlyArray::makei(n, i => (i % 32 - 16).to_double() / 16.0)
+  let reference = mode == "pluginref"
+  let shape : ReadOnlyArray[Int32] = if reference { [1, 1, n] } else { [1, n] }
   let feed = @mtc.from_tensors([
-    { name: "x", dtype: "float32", shape: [1, n], data: values, },
+    { name: "x", dtype: "float32", shape, data: values, },
   ])
-  let runner = if mode == "trt" {
+  let runner = if reference {
+    @pluginref.runner(@onnx.parse(@fs.read_binary(model)))
+  } else if mode == "trt" {
     @trt.runner(File(model))
   } else {
     @onnxrt.runner(File(model), settings=@onnxrt.options(threads=1))
@@ -46,11 +50,21 @@ fn measure_runner(
           sample.push(y[n / 16 * k])
         }
         sample.push(y[n - 1])
-        sum = row.outputs.get("sum").unwrap().data[0]
+        if reference {
+          for value in y {
+            sum += value
+          }
+        } else {
+          sum = row.outputs.get("sum").unwrap().data[0]
+        }
       }
     }
     RunnerMeasurement::{ wall_us, run_us, sample, sum, }
   })
+  if reference {
+    println(@json.to_json([result]).stringify())
+    return
+  }
   let packed = @mtc.PackedTensor::from_tensor(feed.get("x").unwrap())
   let raw = if mode == "trt" {
     let session = @trt.open_packed(File(model))

@@ -33,7 +33,8 @@ jobs:
           fi
       - name: Run unit tests and build native CLI
         run: |
-          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c
+          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c backend/pluginref/normalize.c
+          bash tests/native/check.sh
           moon test --deny-warn
           moon test --release --deny-warn
           moon test --target wasm-gc --deny-warn
@@ -93,4 +94,5 @@ jobs:
           moon build --release --deny-warn
           python -m unittest discover -s tests/backends -v
           python benchmarks/runner.py --sizes 4096 --repeats 2
+          python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2

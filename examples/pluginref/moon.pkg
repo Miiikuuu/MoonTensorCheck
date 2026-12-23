@@ -1,0 +1,8 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "Miiikuuu/moon_tensor_check/backend/pluginref" @ref,
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

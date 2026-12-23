@@ -10,6 +10,7 @@ let model_usage =
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model
+  #|  --pluginref                     Run CPU reference operators alone or alongside other backends
   #|  --input-shapes NAME:[D,...]...  Set concrete input shapes
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
@@ -209,7 +210,8 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
 async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let (files, raw) = graph_files(argv, writable=false)
   let args = raw[:]
-  let models = []
+  let paths = []
+  let mut pluginref = false
   let mut marked = None
   let mut half = false
   let mut omitted = None
@@ -255,6 +257,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         continue end
       }
+      "--pluginref" if !pluginref => pluginref = true
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
       "--warm-up" => {
@@ -290,66 +293,16 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         continue i + count + 1
       }
-      path => models.push(path)
+      path => paths.push(path)
     }
   }
-  let direct = trt.flags.contains("--trt")
-  let both = direct &&
-    (args.contains("--onnxrt") || !backend.providers.is_empty())
-  guard !both || (models.length() == 1 && !engine_path(models[0])) else {
-    raise @mtc.InvalidInput("use one ONNX model with --onnxrt --trt")
-  }
-  guard !(backend.providers.length() > 1 && models.any(engine_path)) else {
-    raise @mtc.InvalidInput(
-      "multiple ONNX Runtime providers require ONNX input",
-    )
-  }
-  if backend.providers.length() > 1 && models.length() == 1 {
-    for _ in 1..<backend.providers.length() {
-      models.push(models[0])
-    }
-  }
-  guard backend.providers.length() <= 1 ||
-    backend.providers.length() == models.length() else {
-    raise @mtc.InvalidInput(
-      "provide one --provider for all models, one per model, or several for one model",
-    )
-  }
-  let ort_count = models.length()
-  if both {
-    models.push(models[0])
-  }
-  let native = models.mapi((i, path) => {
-    engine_path(path) || (direct && (!both || i >= ort_count))
-  })
-  let builds = models.mapi((i, path) => native[i] && !engine_path(path))
-  guard trt.is_empty() || native.any(x => x) else {
-    raise @mtc.InvalidInput(
-      "TensorRT options require --trt or a serialized engine",
-    )
-  }
-  guard !trt.has_builder_args() || builds.any(x => x) else {
-    raise @mtc.InvalidInput("builder options require an ONNX model and --trt")
-  }
-  guard !native.iter().all(x => x) ||
-    (
-      backend.providers.is_empty() &&
-      backend.threads is None &&
-      backend.optimization is None &&
-      !backend.no_cpu_fallback &&
-      !args.contains("--onnxrt")
-    ) else {
-    raise @mtc.InvalidInput("ONNX Runtime options need an ONNX runner")
-  }
-  guard !(trt.values.contains("--save-engine") ||
-    trt.values.contains("--save-timing-cache") ||
-    trt.values.contains("--calibration-cache") ||
-    trt.values.contains("--save-tactics")) ||
-    builds.iter().filter(x => x).count() == 1 else {
-    raise @mtc.InvalidInput(
-      "saving TensorRT artifacts requires a single builder",
-    )
-  }
+  let selected = backend.plan(
+    paths,
+    trt,
+    onnxrt=args.contains("--onnxrt"),
+    pluginref~,
+  )
+  let models = selected.map(s => s.path)
   guard !models.is_empty() &&
     (names.is_empty() || names.length() == models.length()) else {
     raise @mtc.InvalidInput(
@@ -433,15 +386,22 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   }
   let runners = []
   for i, path in models {
-    let prefix = if native[i] { "trt" } else { "onnxrt" }
+    let kind = selected[i].kind
+    let prefix = kind.prefix()
     let name = if names.is_empty() { "\{prefix}-\{i}" } else { names[i] }
-    if native[i] {
+    if kind is PluginRef {
+      let model = match prepared.get(path) {
+        Some(bytes) => @onnx.parse(bytes)
+        None => load_graph(path, directory?=files.directory)
+      }
+      runners.push(@pluginref.runner(model, name~))
+    } else if kind is Trt {
       let settings = trt.settings(backend.device)
       let source : @trt.Source = match prepared.get(path) {
         None => File(path)
         Some(bytes) => Memory(bytes)
       }
-      let engine = if builds[i] {
+      let engine = if !engine_path(path) {
         let result = trt.build_engine(
           source,
           settings,
