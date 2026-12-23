@@ -11,7 +11,7 @@ MoonTensorCheck compares two sets of model or operator outputs by tensor name. I
 
 JSON is the only file format in v0.1. MoonBit callers can also pass tensors directly in memory. Run inference and export the outputs in your own environment. The comparison itself requires no Python, CUDA, or TensorRT. NPY/NPZ support is deferred until after the initial review or v0.2.
 
-[Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md)
+[Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
 ### Quick start
 
@@ -251,6 +251,14 @@ git diff --exit-code -- examples
 
 The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareFunc` with the actual values first and the reference second. They check the overall verdict and available maximum errors, then compare each element separately to verify mismatch counts and indices. Independent tests cover strict name matching, exit codes, and input validation.
 
+### Benchmark against Polygraphy
+
+With the test dependencies installed, run the same data through both libraries. The [benchmark guide](benchmarks/README.md#english) explains the measurement boundaries, results and how to compare two revisions. The JSON row includes a Python adapter for the MoonTensorCheck format.
+
+```sh
+.venv/bin/python benchmarks/run.py --output target/benchmark.json
+```
+
 ### Attribution and license
 
 MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](comparator/compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. See also the [project overview in Chinese](项目简介.md).
@@ -263,7 +271,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 v0.1 的文件输入仅支持 JSON。MoonBit 调用方也可以直接传入内存中的张量。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。NPY/NPZ 留待初审后或 v0.2 再评估。
 
-[贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md)
+[贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 
 ### 快速开始
 
@@ -502,6 +510,14 @@ git diff --exit-code -- examples
 ```
 
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。
+
+### 与 Polygraphy 比较性能
+
+安装测试依赖后，用同一组数据分别测量两个库。[基准指南](benchmarks/README.md#简体中文)说明了计时范围、实测结果和版本间比较方法。JSON 项的 Python 端包含适配 MoonTensorCheck 文件格式的转换步骤。
+
+```sh
+.venv/bin/python benchmarks/run.py --output target/benchmark.json
+```
 
 ### 来源与许可
 

@@ -15,6 +15,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Document decoding and special values | `json/` | `moon test json` |
 | Arguments, files, output and exit codes | `cmd/moontensorcheck/` | `moon test cmd/moontensorcheck` |
 | End-to-end behavior and reference comparisons | `tests/` | [Full checks](#full-checks) |
+| Performance and memory usage | `benchmarks/` | [Benchmark guide](benchmarks/README.md#english) |
 
 ### Code conventions
 
@@ -23,6 +24,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 - Cover public behavior in `*_test.mbt`. Use `*_wbtest.mbt` for private implementation details. Include a regression test for each bug fix.
 - Regenerate public interfaces with `moon info` and review the `.mbti` diff. Keep both README languages and their code blocks in sync.
 - For a change to numerical behavior, include a hand-computed case and a Polygraphy comparison where applicable. Document intended differences and retain upstream notices.
+- For a performance change, compare against the prior revision on the same machine. Include the input size, number of repetitions, timings and peak memory if available.
 
 ### Full checks
 
@@ -64,5 +66,6 @@ Open a focused pull request describing the observed problem, the change, verific
 - 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，文件和进程操作放在 `cmd/moontensorcheck/`。
 - 使用 `moon fmt` 格式化，公开接口应说明参数含义、顺序及错误条件。使用 `moon info` 生成并检查 `.mbti`，同步更新中英文 README 和示例。
 - 优先在 `*_test.mbt` 中验证公共行为，需要访问私有实现时使用 `*_wbtest.mbt`。修复问题时补回归测试。修改数值规则时加入手算用例和适用的上游对照，说明有意保留的差异，并保留上游许可声明。
+- 优化性能时按[基准指南](benchmarks/README.md#简体中文)在同一台机器上比较改动前后的版本，记录输入规模、重复次数、耗时和可用的峰值内存。
 - 可以先用 `moon test comparator` 或 `moon test json` 运行单包测试，再按[完整检查步骤](#full-checks)验证。样例生成脚本会重写仓库中的 JSON 文件。
 - 每个 PR 聚焦一个问题，写明改动、兼容性影响、已运行的测试和未验证的部分。Linux CI 会执行全套检查。
