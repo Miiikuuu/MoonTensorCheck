@@ -93,7 +93,7 @@ This example exits with `1`. For `spike`, errors of 0, 0, 0 and 4 give a linearl
 | `median` | 0 | `mixed` |
 | `quantile` at 0.75 | 1 | `mixed` |
 
-Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Mean uses float32 accumulation. Median and quantile sort two arrays of differences in memory. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
+Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Mean uses float32 accumulation. Median and quantile use two in-memory difference buffers and select the required ranks. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
 
 To tolerate an outlier only in `spike`, choose its 75th percentile while keeping `mixed` elementwise. The same data now passes (exit `0`). The report still identifies the outlier at index `[3]`.
 
@@ -345,7 +345,7 @@ moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/stat
 | `median` | 0 | `mixed` |
 | `quantile` 取 0.75 | 1 | `mixed` |
 
-统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。均值采用 float32 累加，中位数和分位数需要在内存中排序两组误差。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
+统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。均值采用 float32 累加，中位数和分位数在内存中保留两组误差，按所需排名选取数值。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
 
 如果只有 `spike` 允许出现离群值，可以单独对它使用第 75 百分位数，`mixed` 保持逐元素判定。相同数据这次通过，退出码为 `0`，报告仍列出 `spike` 在索引 `[3]` 处的超差值。
 

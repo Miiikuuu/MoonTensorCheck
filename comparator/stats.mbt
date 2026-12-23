@@ -35,7 +35,7 @@ fn measure(
   let reducers = if mode is Elemwise {
     None
   } else {
-    Some((Reducer::new(), Reducer::new()))
+    Some((Reducer::new(mode, count), Reducer::new(mode, count)))
   }
   for i, expected in reference.data {
     let observed = actual.data[i]

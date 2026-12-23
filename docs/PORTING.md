@@ -70,7 +70,7 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 - NaN propagates through each scalar reduction independently. A NaN channel cannot satisfy its bound. Diagnostic maxima skip NaN, so they can differ from the decision even in max mode.
 - Matching infinities with `equal_inf=true` give zero errors. An isolated infinite error can leave a finite median. Quantile interpolation follows NumPy’s nearer-endpoint formula, including IEEE operations at exact ranks. For errors `[0, +Inf]`, q=0.25 gives +Inf and q=0.5 gives NaN. To reject all nonfinite inputs regardless of the statistic, run standalone validation with `check_inf=true`.
 - The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
-- Median and quantile require O(n) storage and O(n log n) sorting. The other modes have bounded auxiliary storage for reduction.
+- Median and quantile use two O(n) buffers. [Rank selection](../comparator/select.mbt) partitions the buffers in place and scans the shorter side for an adjacent value. A work limit bounds partitioning to six times the input length, after which only the remaining interval is sorted. The typical cost is linear, with an O(n log n) fallback. The other modes have bounded auxiliary storage for reduction.
 
 ## Single-set validation matrix
 

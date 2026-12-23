@@ -44,8 +44,13 @@ priv struct Reducer {
 }
 
 ///|
-fn Reducer::new() -> Reducer {
-  { has_nan: false, maximum: 0.0, sum: 0.0, values: [], }
+fn Reducer::new(mode : Mode, count : Int32) -> Reducer {
+  let capacity = match mode {
+    Median | Quantile(_) => count
+    Mean => if count < MEAN_CHUNK { count } else { MEAN_CHUNK }
+    Maximum | Elemwise => 0
+  }
+  { has_nan: false, maximum: 0.0, sum: 0.0, values: Array(capacity~), }
 }
 
 ///|
@@ -119,23 +124,21 @@ fn Reducer::finish(self : Reducer, mode : Mode, count : Int32) -> Double {
       if count == 0 {
         return 0.0
       }
-      xs.sort()
       let mid = count / 2
       if count % 2 == 1 {
-        xs[mid]
+        select_rank(xs, mid)
       } else {
-        (xs[mid - 1] + xs[mid]) / 2.0
+        let (a, b) = adjacent_ranks(xs, mid - 1)
+        (a + b) / 2.0
       }
     }
     Quantile(q) => {
       if count == 0 {
         return @double.infinity
       }
-      xs.sort()
       let position = (count - 1).to_double() * q
       let lo = position.to_int()
-      let a = xs[lo]
-      let b = if lo == count - 1 { a } else { xs[lo + 1] }
+      let (a, b) = adjacent_ranks(xs, lo)
       let t = position - lo.to_double()
       // NumPy interpolates from the nearer endpoint. Preserve IEEE
       // operations even for t=0, where infinity times zero produces NaN.
