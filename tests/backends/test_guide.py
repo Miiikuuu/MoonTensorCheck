@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from cli_support import CLI, EXAMPLES, ROOT
 
@@ -44,7 +45,19 @@ class ModelWalkthrough(unittest.TestCase):
                         self.assertEqual(report["pairs"][0]["matched"], 7)
 
     def test_graph_walkthrough(self):
-        text = (ROOT / "docs/GRAPH.md").read_text(encoding="utf8")
+        self.run_guide("GRAPH")
+
+    def test_debug_walkthrough(self):
+        outputs = self.run_guide("DEBUG")
+        self.assertIn("passed=2 failed=1", outputs[1])
+        self.assertIn("passed=3 failed=1 replayed=3", outputs[2])
+        self.assertIn("nodes=1/3", outputs[3])
+        self.assertIn(" Add ", outputs[4])
+        self.assertIn(" Relu ", outputs[5])
+
+    def run_guide(self, name):
+        outputs = []
+        text = (ROOT / f"docs/{name}.md").read_text(encoding="utf8")
         english, chinese = text.split("## 简体中文\n")
         pattern = r"\x60{3}sh\n(.*?)\n\x60{3}"
         snippets = re.findall(pattern, english, re.DOTALL)
@@ -52,20 +65,20 @@ class ModelWalkthrough(unittest.TestCase):
         self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
         prefix = "moon run cmd/moontensorcheck -- "
         with tempfile.TemporaryDirectory() as work:
+            (Path(work) / "examples").symlink_to(EXAMPLES, target_is_directory=True)
             for block in snippets:
                 for line in block.splitlines():
                     if line.startswith(prefix):
                         args = [CLI, *shlex.split(line.removeprefix(prefix))]
                     else:
                         self.assertEqual(
-                            line, "python examples/onnxrt/generate.py target/graph-demo"
+                            line,
+                            f"python examples/onnxrt/generate.py target/{name.lower()}-demo",
                         )
-                        args = [
-                            sys.executable,
-                            EXAMPLES / "onnxrt/generate.py",
-                            "target/graph-demo",
-                        ]
+                        args = [sys.executable, *shlex.split(line)[1:]]
                     result = subprocess.run(
                         args, cwd=work, capture_output=True, text=True, timeout=30
                     )
                     self.assertEqual(result.returncode, 0, line + result.stderr + result.stdout)
+                    outputs.append(result.stdout)
+        return outputs

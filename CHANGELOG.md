@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- [Repeat checks and reduce ONNX failures](docs/DEBUG.md). Match exit codes and diagnostic patterns, save iteration checkpoints, collect artifacts and resume from Polygraphy debug replays.
+- Extract graph windows across inputs and outputs. Search with bisection or linear scans, verify the failing case and optionally retain a passing model. Include an executable [numeric regression check](examples/debug/check_bias.py).
+
 ## 0.4.0
 
 - Convert ONNX models with external weights, repack tensor slices and lower supported FP32 operators to FP16 while retaining public I/O types.

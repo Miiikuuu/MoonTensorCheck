@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["debug", .. tail] {
+    return debug_command(tail)
+  }
   if args is ["surgeon", .. tail] {
     return surgeon(tail)
   }

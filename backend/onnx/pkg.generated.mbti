@@ -110,6 +110,7 @@ pub fn Model::toposort(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::visualize(Self) -> String
 pub fn Model::weight(Self, String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
 pub fn Model::weights(Self) -> Array[@comparator.Tensor] raise @moon_tensor_check.InputError
+pub fn Model::window(Self, Int32, Int32, keep_inputs? : Bool, keep_outputs? : Bool) -> Self raise @moon_tensor_check.InputError
 
 #derive(@json.ToJson)
 pub struct Node {

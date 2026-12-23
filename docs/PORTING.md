@@ -24,6 +24,7 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [Repeat][debug-repeat], [iterative debugging][iterative-debug] and [reduce][debug-reduce] | [Debug sessions](../tools/debug), [graph windows](../backend/onnx/window.mbt) and [CLI](../cmd/moontensorcheck/debug.mbt) | Direct check commands, exit codes, regular expressions, artifacts, iteration replay and two-pass model reduction |
 | [Convert][convert] and [ONNX loaders][onnx-loader] | [External tensor slices](../backend/onnx/external.mbt) and [precision conversion](../backend/onnx/fp16.mbt) | ONNX output, dense numeric data, pure MoonBit graph editing and FP32 I/O preservation |
 | [SparsityPruner][sparse], [WeightStripper][weight-strip] and [WeightReconstructor][weight-reconstruct] | [Weight discovery](../backend/onnx/weight_paths.mbt), [pruning](../backend/onnx/sparse.mbt) and [proxy weights](../backend/onnx/weightless.mbt) | Dense initializers, 2:4 checks, exclusions, marked payloads and seeded reconstruction |
 | [Extract][extract], [insert][insert] and [sanitize][sanitize] | [Graph editor](../backend/onnx/edit.mbt), [dependency analysis](../backend/onnx/dependencies.mbt) and [CLI](../cmd/moontensorcheck/surgeon.mbt) | Immutable top-level edits, inferred or explicit ports, output selection, lexical dependencies and cleanup |
@@ -54,6 +55,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
+
+## Iterative debugging
+
+[Repeat tests](../tests/test_debug.py) exchange `IterationContext` records in both directions with Polygraphy. [Reduction tests](../tests/backends/test_reduce.py) compare a numeric failure and load both linear and bisect replays. The native search preserves all live edges at a cut. Upstream selects the boundary node's ports, so only reuse matching candidates. An upstream record lacks the native change detector. Always use the same model and check.
+
+Bisection follows upstream midpoint rounding and uses extra keys to check the original model and the first output. Additional fresh checks confirm the failing and optional passing graphs before saving. Regex matching uses MoonBit syntax. Replay files are opt-in. The [walkthrough](DEBUG.md) covers limits and command arguments.
 
 ## ONNX conversion
 
@@ -246,3 +253,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [weight-strip]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_strip.py
 [weight-reconstruct]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/weight_reconstruct.py
 [convert]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/convert/convert.py
+[debug-repeat]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/repeat.py
+[iterative-debug]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/iterative_debug_args.py
+[debug-reduce]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/reduce.py

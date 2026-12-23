@@ -1,0 +1,18 @@
+import {
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
+  "moonbitlang/core/path",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "-all+native"
+
+import {
+  "moonbitlang/core/test",
+} for "test"

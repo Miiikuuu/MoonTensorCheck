@@ -171,3 +171,22 @@ test "precision boundaries retain public I/O and share internal values" {
   assert_true(@onnx.parse(half.serialize()).lint().passed)
   ignore(@test.expect_error(() => half.to_fp16()))
 }
+
+///|
+test "node windows preserve every crossing edge" {
+  let graph = @onnx.parse(baseline).annotate([
+    @mtc.spec("positive", "float32", [Symbol("batch"), Fixed(2)]),
+  ])
+  let middle = graph.window(1, 2)
+  assert_eq(middle.info().nodes.length(), 1)
+  assert_eq(middle.info().nodes[0].op, "Add")
+  assert_eq(middle.info().inputs[0].name, "positive")
+  assert_eq(middle.info().outputs[0].name, "y")
+  assert_eq(middle.info().initializers[0].name, "bias")
+  let tail = graph.window(2, 3, keep_outputs=true)
+  assert_eq(tail.info().inputs[0].name, "y")
+  assert_eq(tail.info().outputs.length(), 2)
+  assert_true(tail.lint().passed)
+  ignore(@test.expect_error(() => graph.window(1, 2, keep_inputs=true)))
+  ignore(@test.expect_error(() => graph.window(2, 2)))
+}

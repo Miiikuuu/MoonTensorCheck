@@ -1,0 +1,54 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/tools/debug"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn check(ArrayView[String], fail_codes? : ArrayView[Int32], ignore_codes? : ArrayView[Int32], fail_regex? : ArrayView[String], show_output? : Bool, hide_failure? : Bool, timeout_ms? : Int32) -> Check raise @moon_tensor_check.InputError
+
+pub async fn session(Check, load_replay? : String, save_replay? : String, iter_info? : String, candidate? : String, artifacts? : ArrayView[String], art_dir? : String, reserved? : ArrayView[String]) -> Session
+
+// Errors
+
+// Types and methods
+type Check
+pub fn Check::passed(Self, Int32, String) -> Bool
+
+pub struct Reduction {
+  failing : @onnx.Model
+  passing : @onnx.Model?
+  summary : Summary
+}
+
+type Session
+pub async fn Session::reduce(Self, @onnx.Model, linear? : Bool, keep_inputs? : Bool, keep_outputs? : Bool, find_good? : Bool) -> Reduction
+pub async fn Session::repeat(Self, String, limit? : Int32) -> Summary
+pub async fn Session::step(Self, Int32, phase? : String, model? : Bytes, num_nodes? : Int32, force? : Bool) -> Step
+pub fn Session::summary(Self) -> Summary
+
+#derive(@json.ToJson)
+pub struct Step {
+  key : String
+  iteration : Int32
+  success : Bool
+  replayed : Bool
+  exit_code : Int32?
+  num_nodes : Int32?
+}
+
+#derive(@json.ToJson)
+pub struct Summary {
+  iterations : Int32
+  passed : Int32
+  failed : Int32
+  replayed : Int32
+  steps : ReadOnlyArray[Step]
+}
+
+// Type aliases
+
+// Traits
