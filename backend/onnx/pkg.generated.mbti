@@ -97,8 +97,10 @@ pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : Array
 pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
 pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::partition_weights(Self, Map[String, Int32], ranks~ : Int32, rank~ : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::prune(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::reconstruct_weights(Self, seed? : UInt32, max_bytes? : Int32) -> Self raise @moon_tensor_check.InputError
+pub fn Model::rewrite(Self, ArrayView[NodeSpec], remove? : ArrayView[Int32], rename_inputs? : Map[String, String], rename_outputs? : Map[String, String], attributes? : Map[Int32, Map[String, AttributeValue]], opsets? : Map[String, Int32], clear_values? : Bool) -> Self raise @moon_tensor_check.InputError
 pub fn Model::select_outputs(Self, names? : Array[String], types? : Array[String], exclude? : Array[String]) -> Array[String] raise @moon_tensor_check.InputError
 pub fn Model::serialize(Self) -> Bytes
 pub fn Model::shape_probe(Self) -> Self raise @moon_tensor_check.InputError
@@ -123,6 +125,15 @@ pub struct Node {
   attributes : ReadOnlyArray[Attribute]
 }
 pub fn Node::label(Self) -> String
+
+pub(all) struct NodeSpec {
+  op : String
+  name : String
+  domain : String
+  inputs : Array[String]
+  outputs : Array[String]
+  attributes : Map[String, AttributeValue]
+}
 
 #derive(@json.ToJson)
 pub struct Opset {

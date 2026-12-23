@@ -1,0 +1,9 @@
+import {
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

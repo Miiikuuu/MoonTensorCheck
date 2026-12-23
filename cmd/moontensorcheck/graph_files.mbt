@@ -135,6 +135,7 @@ async fn GraphFiles::save(
   path : String,
   model : @onnx.Model,
   verify~ : Bool = false,
+  created? : Array[String],
 ) -> Unit {
   let mut data_path = None
   let mut parts : ReadOnlyArray[BytesView] = []
@@ -175,6 +176,12 @@ async fn GraphFiles::save(
     }
   } else {
     dest.write(output)
+  }
+  if created is Some(paths) {
+    paths.push(path)
+    if data_path is Some(file) {
+      paths.push(file)
+    }
   }
 }
 

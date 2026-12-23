@@ -15,6 +15,8 @@ Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.
 
 [Direct TensorRT](docs/TENSORRT.md#english) builds engines with dynamic profiles, runs them alongside ONNX Runtime and exchanges tactic replays with Polygraphy. The [packed GPU example](examples/trt) keeps outputs valid after a second inference. [Calibrate INT8](docs/CALIBRATION.md#english), [repeat builds and locate precision losses](docs/ENGINE_DEBUG.md#english).
 
+[Generate editable graph and builder scripts](docs/TEMPLATES.md#english). [Shard attention and gated MLPs](docs/SHARD.md#english) with Polygraphy-compatible hints and verify two simulated ranks on CPU.
+
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
 ### Quick start
@@ -224,7 +226,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.7.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.8.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -335,6 +337,8 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
 支持[离线检查、可视化和编辑 ONNX 计算图](docs/GRAPH.md#简体中文)，可跟踪中间输出、提取子图、插入算子和折叠常量。通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。可以用自己的检查命令[重复执行、回放和缩减 ONNX 故障](docs/DEBUG.md#简体中文)。
+
+可[生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文)，也可使用兼容 Polygraphy 的配置[切分注意力和门控 MLP](docs/SHARD.md#简体中文)，在 CPU 上模拟两个分片并对照原模型。
 
 [TensorRT 直接推理](docs/TENSORRT.md#简体中文)支持动态形状、多套优化配置、与 ONNX Runtime 对照和 Polygraphy 策略回放。[GPU 原始字节示例](examples/trt)演示如何在后续推理和关闭会话后保留先前的输出。也可[校准 INT8](docs/CALIBRATION.md#简体中文)、[重复构建并定位精度损失](docs/ENGINE_DEBUG.md#简体中文)。
 
@@ -547,7 +551,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.7.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.8.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

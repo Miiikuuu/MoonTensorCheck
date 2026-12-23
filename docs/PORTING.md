@@ -24,6 +24,8 @@ The links in the first column point to the pinned revision. A matching responsib
 
 | Polygraphy | MoonTensorCheck | Scope |
 | --- | --- | --- |
+| [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
+| [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
 | [TRT loader][trt-loader], [profiles][trt-profile], [config][trt-config] and [runner][trt-runner] | [MoonBit TensorRT](../backend/trt), [optional native module](../backend/trt/native) and [CLI](../cmd/moontensorcheck/trt.mbt) | ONNX parser support, engine building, profile selection, timing cache, plugin loading, packed and regular inference |
 | [Tactic recorder and replayer][algorithm], [inspection][inspect-tactics] and [differences][diff-tactics] | [Replay data](../backend/trt/tactics) and [selector](../backend/trt/native/selector.hpp) | Exact signed identifiers, tensor layouts, actual SDK choices and offline set differences |
 | [Repeat][debug-repeat], [iterative debugging][iterative-debug] and [reduce][debug-reduce] | [Debug sessions](../tools/debug), [graph windows](../backend/onnx/window.mbt) and [CLI](../cmd/moontensorcheck/debug.mbt) | Direct check commands, exit codes, regular expressions, artifacts, iteration replay and two-pass model reduction |
@@ -57,6 +59,12 @@ The links in the first column point to the pinned revision. A matching responsib
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
 | Diagnostics | Maxima ignore NaN differences. A tensor with no usable differences has no maximum. The first occurrence wins ties. Counts include all pairs even after the sample limit. |
+
+## Sharding
+
+The [sharding walkthrough](SHARD.md) compares CPU simulations with complete attention and gated MLP outputs. MoonTensorCheck emits nodes in dependency order, drops disconnected attention nodes during fusion and keeps the public output names. In the [oracle tests](../tests/backends/test_shard.py), GraphSurgeon removes disconnected nodes and sorts the upstream CP graph before evaluation. Boundary order in the hint file follows model declaration order. TP follows actual matrix transposes and writes one rank at a time. Each external file is local to a rank.
+
+The [template walkthrough](TEMPLATES.md) separates script generation from execution. No Python import or dynamic plugin load is needed to generate a script. The generated network and builder functions use the TensorRT 10 Python API.
 
 ## TensorRT boundary
 
@@ -278,3 +286,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [debug-build]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/build.py
 [debug-precision]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/debug/subtool/precision.py
 [calibrator]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/calibrator.py
+[templates]: https://github.com/NVIDIA/TensorRT/tree/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/template/subtool
+[hints]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/template/subtool/shard_hint.py
+[patterns]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/multi_device/multi_device.py
+[shard]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/multi_device/subtool/shard.py

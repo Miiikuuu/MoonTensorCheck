@@ -139,16 +139,7 @@ fn Message::reference(self : Message) -> ExternalData? raise @mtc.InputError {
     raise @mtc.InvalidInput("\{info.name}: missing external data location")
   }
   check_location(location)
-  guard @mtc.DataType::parse(info.dtype) is Some(dtype) else {
-    raise @mtc.InvalidInput(
-      "\{info.name}: external data requires a supported numeric type",
-    )
-  }
-  let count = @mtc.element_count(info.name, info.shape)
-  guard count <= @int.MAX_VALUE / dtype.itemsize() else {
-    raise @mtc.InvalidInput("\{info.name}: external weight exceeds byte limit")
-  }
-  let length = count * dtype.itemsize()
+  let length = info.byte_count()
   let offset = decimal_field(values.get("offset").unwrap_or("0"), "offset")
   if values.get("length") is Some(text) {
     guard decimal_field(text, "length") == length.to_int64() else {
@@ -290,11 +281,11 @@ pub fn Model::externalize(
   let raw = self.graph.all(5)
   let inline = self.shape_operands()
   for i, info in self.info.initializers {
-    if inline.contains(info.name) || @mtc.DataType::parse(info.dtype) is None {
+    if inline.contains(info.name) || storage_bits(info.dtype) is None {
       continue
     }
     let proto = raw[i].message()
-    let data = proto.payload(info)
+    let data = proto.packed_payload(info)
     if data.is_empty() || data.length() < size_threshold {
       continue
     }

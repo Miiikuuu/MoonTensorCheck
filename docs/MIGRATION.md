@@ -15,7 +15,8 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.5, debugging | [Repeat, classify, archive, replay and reduce](DEBUG.md#english). Direct commands or interactive checks. | [Cross-tool replay](../tests/test_debug.py), [numeric reduction and revalidation](../tests/backends/test_reduce.py) |
 | v0.6, TensorRT | [Engine building, plan inspection and execution, parser support, profiles, timing caches, plugins and tactic replay](TENSORRT.md#english). Optional Linux C++ module, direct CUDA transfers and packed sessions. | [GPU verification](../tests/accelerators), [offline tactics](../tests/test_tactics.py), [direct benchmarks](../benchmarks/README.md#direct-tensorrt-inference) |
 | v0.7, calibration and debugging | [INT8 calibration and cache exchange](CALIBRATION.md#english), [build and precision debugging](ENGINE_DEBUG.md#english) | Compare four algorithm caches with Polygraphy, inspect actual INT8 formats and repeat final precision checks on the GPU |
-| Accelerator tools | Planned TensorRT RTX, plugin workflows and multi-device sharding | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
+| v0.8, templates and sharding | [Editable graph and builder scripts](TEMPLATES.md#english), [context and tensor parallel graphs](SHARD.md#english) | SDK and Polygraphy loader tests, bidirectional hints, bit-preserving weights and simulated CPU collectives |
+| Accelerator tools | Planned TensorRT RTX, plugin workflows and multi-GPU verification | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 The scope also includes PyTorch, TensorFlow, reference plugin execution and perceptual metrics. Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
 
@@ -32,6 +33,7 @@ The scope also includes PyTorch, TensorFlow, reference plugin execution and perc
 | v0.5 故障定位 | [重复执行、分类、归档、回放和故障缩减](DEBUG.md#简体中文)。支持自定义命令和交互判定，使用 Polygraphy 双向回放并对照实际数值异常，最终候选重新执行。 |
 | v0.6 TensorRT | [引擎构建、检查与推理、解析器支持范围、动态形状、计时缓存、插件加载和策略回放](TENSORRT.md#简体中文)。可选 Linux 模块使用 CUDA 传输，验证与 Polygraphy 双向交换、逐轮结果和端到端耗时。 |
 | v0.7 校准与调试 | [INT8 校准及缓存交换](CALIBRATION.md#简体中文)、[重复构建与精度搜索](ENGINE_DEBUG.md#简体中文)。用 Polygraphy 对照四种算法的缓存，检查实际 INT8 精度并在 GPU 上重新构建与复验。 |
-| 加速器 | 计划覆盖 TensorRT RTX、插件工作流和多设备切分。依赖设备的项目单独记录实测与未测范围。 |
+| v0.8 模板和切分 | [改图与构建脚本](TEMPLATES.md#简体中文)、[上下文并行和张量并行](SHARD.md#简体中文)。验证脚本兼容性、分片配置互读、低位权重和 CPU 模拟通信后的结果。 |
+| 加速器 | 计划覆盖 TensorRT RTX、插件工作流和实际多卡验证。依赖设备的项目单独记录实测与未测范围。 |
 
 PyTorch、TensorFlow、参考插件和感知指标也属于迁移范围。后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

@@ -172,6 +172,8 @@ fn check_initializer(
     } else {
       ignore(weight.tensor_data(info))
     }
+  } else if storage_bits(info.dtype) is Some(_) {
+    ignore(weight.packed_payload(info))
   } else if info.dtype == "undefined" {
     raise @mtc.InvalidInput("\{info.name}: missing initializer data type")
   }

@@ -190,3 +190,49 @@ test "node windows preserve every crossing edge" {
   ignore(@test.expect_error(() => graph.window(1, 2, keep_inputs=true)))
   ignore(@test.expect_error(() => graph.window(2, 2)))
 }
+
+///|
+test "rewrite enforces connectivity, valid domains and stable tensor names" {
+  let model = @onnx.parse(baseline)
+  let node : @onnx.NodeSpec = {
+    op: "Custom",
+    name: "extension",
+    domain: "example.tools",
+    inputs: ["first"],
+    outputs: ["positive"],
+    attributes: { "weights": Floats([1.0, 2.0]), "axes": Integers([1L]) },
+  }
+  let changed = model.rewrite([node], rename_outputs={ "positive": "first" }, opsets={
+    "example.tools": 2,
+  })
+  assert_eq(changed.info().nodes[1].name, "extension")
+  assert_eq(changed.info().nodes[1].domain, "example.tools")
+  assert_eq(changed.info().opsets[1].version, 2)
+  assert_eq(changed.info().nodes[2].inputs[0], "positive")
+  assert_eq(model.serialize(), baseline)
+  ignore(@test.expect_error(() => model.rewrite([node])))
+  ignore(@test.expect_error(() => model.rewrite([], opsets={ "": 16 })))
+  ignore(@test.expect_error(() => model.rewrite([], remove=[1, 1])))
+  ignore(@test.expect_error(() => model.rewrite([], remove=[2])))
+  ignore(@test.expect_error(() => model.rewrite([], remove=[0])))
+  ignore(
+    @test.expect_error(() => {
+      model.rewrite([], rename_inputs={ "positive": "sum" })
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      model.partition_weights({ "axes": 0 }, ranks=2, rank=1)
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      model.partition_weights({ "unknown": 0 }, ranks=1, rank=0)
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      model.partition_weights({ "axes": 0 }, ranks=1, rank=1)
+    }),
+  )
+}

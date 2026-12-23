@@ -47,6 +47,16 @@ class ModelWalkthrough(unittest.TestCase):
     def test_graph_walkthrough(self):
         self.run_guide("GRAPH")
 
+    def test_shard_walkthrough(self):
+        results = self.run_guide("SHARD")
+        self.assertEqual(len(json.loads(results[-2])["outputs"]), 2)
+        self.assertEqual(results[-1].count("passed on both simulated ranks"), 2)
+
+    def test_template_walkthrough(self):
+        results = self.run_guide("TEMPLATES")
+        self.assertIn("foldable_updated.onnx", results[2])
+        self.assertIn("config.py", results[-1])
+
     def test_debug_walkthrough(self):
         outputs = self.run_guide("DEBUG")
         self.assertIn("passed=2 failed=1", outputs[1])
@@ -71,9 +81,14 @@ class ModelWalkthrough(unittest.TestCase):
                     if line.startswith(prefix):
                         args = [CLI, *shlex.split(line.removeprefix(prefix))]
                     else:
-                        self.assertEqual(
+                        self.assertIn(
                             line,
-                            f"python examples/onnxrt/generate.py target/{name.lower()}-demo",
+                            {
+                                f"python examples/onnxrt/generate.py target/{name.lower()}-demo",
+                                "python examples/shard/demo.py generate target/shard-demo",
+                                "python examples/shard/demo.py verify target/shard-demo",
+                                "python target/templates-demo/edit.py",
+                            },
                         )
                         args = [sys.executable, *shlex.split(line)[1:]]
                     result = subprocess.run(

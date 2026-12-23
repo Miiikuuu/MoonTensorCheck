@@ -1,0 +1,84 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/tools/multi_device"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn context_shard(@onnx.Model, Hints, pattern? : Int32) -> @onnx.Model raise @moon_tensor_check.InputError
+
+pub fn parse(String) -> Hints raise @moon_tensor_check.InputError
+
+pub fn suggest(@onnx.Model, parallelism? : String, ranks? : Int32, group_size? : Int32, root? : Int32, groups? : Array[Int32], reduce_op? : String, pattern? : Int32, suggest_io? : Bool, i_idx? : Int32, o_idx? : Int32, k_idx? : Int32, v_idx? : Int32, i_rank? : Int32, o_rank? : Int32, kv_rank? : Int32, fused? : Bool, is_causal? : Bool, q_shuffle? : Array[Int32], k_shuffle? : Array[Int32], v_shuffle? : Array[Int32]) -> Hints raise @moon_tensor_check.InputError
+
+pub fn tensor_plan(@onnx.Model, Hints) -> TensorPlan raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub struct AttentionHint {
+  q : String
+  gather_kv : Bool
+  gather_q : Bool
+  replace : FusedAttention?
+  polygraphy_class : String
+}
+pub impl @json.ToJson for AttentionHint
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct Collective {
+  group_size : Int32
+  root : Int32
+  nb_rank : Int32
+  reduce_op : String
+  groups : Array[Int32]
+  polygraphy_class : String
+}
+
+#derive(@json.FromJson)
+pub struct FusedAttention {
+  is_causal : Bool
+  q_shuffle : Array[Int32]?
+  k_shuffle : Array[Int32]?
+  v_shuffle : Array[Int32]?
+  nb_rank : Int32
+  polygraphy_class : String
+}
+pub impl @json.ToJson for FusedAttention
+
+#derive(@json.FromJson)
+pub struct Hints {
+  parallelism : String
+  attention_layers : Array[AttentionHint]
+  dist_collectives : Collective
+  inputs : Array[ShardTensor]
+  outputs : Array[ShardTensor]
+  k_seq_len_idx : Int32
+  v_seq_len_idx : Int32
+  kv_rank : Int32?
+  polygraphy_class : String
+}
+pub impl @json.ToJson for Hints
+
+#derive(@json.FromJson)
+pub struct ShardTensor {
+  name : String
+  seq_len_idx : Int32
+  rank : Int32?
+  polygraphy_class : String
+}
+pub impl @json.ToJson for ShardTensor
+
+pub struct TensorPlan {
+  ranks : Int32
+  // private fields
+}
+pub fn TensorPlan::rank(Self, Int32) -> @onnx.Model raise @moon_tensor_check.InputError
+
+// Type aliases
+
+// Traits

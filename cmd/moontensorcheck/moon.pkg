@@ -1,5 +1,7 @@
 import {
   "Miiikuuu/moon_tensor_check/tools/debug" @debugger,
+  "Miiikuuu/moon_tensor_check/tools/template",
+  "Miiikuuu/moon_tensor_check/tools/multi_device" @shard,
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/backend/onnxrt",

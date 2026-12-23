@@ -2,6 +2,19 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["template", "shard-hints", .. tail] {
+    return shard_command(tail, template=true)
+  }
+  if args is ["multi-device", "shard", .. tail] {
+    return shard_command(tail, template=false)
+  }
+  if args is ["multi-device"] || args is ["multi-device", "--help" | "-h"] {
+    println(shard_usage)
+    return 0
+  }
+  if args is ["template", .. tail] {
+    return template_command(tail)
+  }
   if args is ["debug", .. tail] {
     return debug_command(tail)
   }

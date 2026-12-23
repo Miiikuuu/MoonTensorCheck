@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Generate editable [ONNX GraphSurgeon and TensorRT scripts](docs/TEMPLATES.md). Exchange network and builder loaders with Polygraphy, including shape profiles and existing calibration caches.
+- [Shard attention and gated MLPs](docs/SHARD.md) using Polygraphy-compatible JSON hints. Write a single context-parallel graph or separate tensor-parallel rank models. Compare simulated ranks against the original models on CPU.
+- Add batch ONNX rewrites with typed attributes and preserve packed low-precision bits when partitioning initializers. Keep public tensor names and roll back newly created rank files on failure.
+
 ## 0.7.0
 
 - [Repeat TensorRT builds and search layer precisions](docs/ENGINE_DEBUG.md). Archive tactics and engines by verdict. Verify the final recommendation with a fresh build, including after replay.
