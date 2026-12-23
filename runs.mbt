@@ -69,6 +69,62 @@ pub fn compare_accuracy(
   fail_fast? : Bool,
   check_average? : Bool,
 ) -> AccuracyResult raise InputError {
+  let stream = accuracy_stream(
+    compare_func?,
+    comparisons?,
+    fail_fast?,
+    check_average?,
+  )
+  ignore(stream.push(results))
+  stream.finish()
+}
+
+///|
+/// An incremental evaluator that retains diagnostics across batches.
+struct RunStream[T] {
+  inner : @comparator.RunStream[T]
+}
+
+///|
+/// Append aligned outputs. A false return indicates fail_fast. Set more=true
+/// if a later batch is pending so stopped_early reflects unread samples.
+pub fn[T] RunStream::push(
+  self : RunStream[T],
+  batch : RunResults,
+  more~ : Bool = false,
+) -> Bool raise InputError {
+  self.inner.push(batch, more~) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Finalize a nonempty stream exactly once.
+pub fn[T] RunStream::finish(self : RunStream[T]) -> T raise InputError {
+  self.inner.finish() catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Validate runner batches without keeping tensor payloads between calls.
+pub fn validation_stream(
+  check_nan? : Bool,
+  check_inf? : Bool,
+  fail_fast? : Bool,
+) -> RunStream[RunValidation] {
+  { inner: @comparator.validation_stream(check_nan?, check_inf?, fail_fast?), }
+}
+
+///|
+/// Compare batches with a common runner layout, averaging over individual
+/// iterations when requested. Stop on errors and discard the stream.
+pub fn accuracy_stream(
+  compare_func? : (Tensors, Tensors) -> Comparison raise InputError,
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast? : Bool,
+  check_average? : Bool,
+) -> RunStream[AccuracyResult] raise InputError {
   fn evaluate(
     a : Tensors,
     b : Tensors,
@@ -80,8 +136,7 @@ pub fn compare_accuracy(
       InvalidInput(msg) => raise @comparator.InvalidInput(msg)
     }
   }
-  @comparator.compare_accuracy(
-    results,
+  let inner = @comparator.accuracy_stream(
     compare_func=evaluate,
     comparisons?,
     fail_fast?,
@@ -89,6 +144,7 @@ pub fn compare_accuracy(
   ) catch {
     e => raise input_error(e)
   }
+  { inner, }
 }
 
 ///|

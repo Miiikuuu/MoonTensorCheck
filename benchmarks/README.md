@@ -77,6 +77,17 @@ Run `--files-only --formats npy npz compressed --sizes 1000000 --repeats 7` on t
 
 Use `--files-only --formats polygraphy --sizes 1000000 --repeats 7` to write one NumPy-backed RunResults file with two runners and a single shared sample. Both workers read the same file from a warm filesystem cache and compare the two arrays. On logical CPU 6 the native byte path took 27.465 ms and 46.5 MiB peak RSS. The standard MoonBit JSON and Base64 path originally took 177.883 ms and 128.0 MiB. The Polygraphy reader and comparator took 124.788 ms and 90.6 MiB in the final run.
 
+### Iteration directories
+
+After `moon build --release` run `python benchmarks/streaming.py --count 16` on Linux with GNU time and repeat with `--count 64`. Each iteration contains two 100,000-element float64 outputs. Every other sample differs in one element. The benchmark checks the expected average L2, the verdict and equality across file layouts. The table shows median peak RSS in MiB for three independent processes pinned to CPU 6. Each process includes its runtime and library imports.
+
+| Iterations | MoonTensorCheck file | MoonTensorCheck directory | Polygraphy file | Polygraphy directory |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 61.7 | 8.0 | 97.7 | 45.9 |
+| 64 | 233.7 | 8.1 | 293.2 | 46.2 |
+
+A single JSON file is decoded in full. Directory processing retains file paths and per-iteration diagnostics, so memory still grows with report size.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -100,3 +111,5 @@ Use `--files-only --formats polygraphy --sizes 1000000 --repeats 7` to write one
 [NumPy 文件](#numpy-files)测试包含两份百万元素文件的读取、解码和逐元素比较。七次运行的中位数分别为 10.547 毫秒（NPY）、18.501 毫秒（未压缩 NPZ）和 112.455 毫秒（压缩 NPZ）。Python 端使用 NumPy 加载再交给 Polygraphy。压缩文件的耗时受数据分布和解压实现影响。
 
 [Polygraphy 保存结果](#saved-polygraphy-results)使用同一份真实的 RunResults 文件，包含两个运行器各一组百万元素输出。读取和比较的中位耗时从 177.883 降至 27.465 毫秒，峰值内存从 128.0 降至 46.5 MiB。同轮 Polygraphy 为 124.788 毫秒和 90.6 MiB。
+
+[按轮读取](#iteration-directories)对两个运行器的输出计算平均 L2，每轮各 10 万个 float64 数值。在 Linux 上运行 `python benchmarks/streaming.py --count 64`，三次独立进程的峰值内存中位数为 233.7 MiB（整文件）和 8.1 MiB（分轮目录）。两种方式的完整报告一致。分轮读取仍需保存文件路径和各轮诊断。

@@ -74,48 +74,14 @@ pub fn compare_accuracy(
   fail_fast~ : Bool = false,
   check_average~ : Bool = false,
 ) -> AccuracyResult raise InputError {
-  guard !check_average || !fail_fast else {
-    raise InvalidInput("check_average cannot be combined with fail_fast")
-  }
-  let runners = results.runners
-  let pairs = runner_pairs(runners.length(), comparisons)
-  let rows : Array[Array[Comparison]] = Array::makei(pairs.length(), _ => [])
-  let mut stopped = false
-  for j in 0..<results.iteration_count() {
-    for p, (a, b) in pairs {
-      let left = runners[a].iterations[j].outputs
-      let right = runners[b].iterations[j].outputs
-      let row = try {
-        match compare_func {
-          Some(f) => f(left, right)
-          None => compare(left, right).comparison()
-        }
-      } catch {
-        InvalidInput(msg) =>
-          raise InvalidInput("pair \{a},\{b}, iteration \{j}: \{msg}")
-      }
-      rows[p].push(row)
-      if fail_fast && !row.passed {
-        stopped = j + 1 < results.iteration_count() || p + 1 < pairs.length()
-        break
-      }
-    }
-    if stopped {
-      break
-    }
-  }
-  let reports = pairs.mapi((i, pair) => {
-    let (a, b) = pair
-    summarize_pair(
-      a,
-      b,
-      runners[a].name,
-      runners[b].name,
-      rows[i],
-      check_average,
-    )
-  })
-  summarize_accuracy(reports, check_average, stopped)
+  let stream = accuracy_stream(
+    compare_func?,
+    comparisons?,
+    fail_fast~,
+    check_average~,
+  )
+  ignore(stream.push(results))
+  stream.finish()
 }
 
 ///|
@@ -235,6 +201,21 @@ pub fn validate_runs(
   fail_fast~ : Bool = false,
 ) -> RunValidation {
   let checks = []
+  let first_failure = append_validation(
+    runs, 0, checks, check_nan, check_inf, fail_fast,
+  )
+  { passed: first_failure is None, first_failure, checks, }
+}
+
+///|
+fn append_validation(
+  runs : RunResults,
+  offset : Int32,
+  checks : Array[IterationValidation],
+  check_nan : Bool?,
+  check_inf : Bool?,
+  fail_fast : Bool,
+) -> String? {
   let mut first_failure = None
   for j in 0..<runs.iteration_count() {
     for i, r in runs.runners {
@@ -242,16 +223,16 @@ pub fn validate_runs(
       checks.push(IterationValidation::{
         runner_index: i,
         runner: r.name,
-        iteration: j,
+        iteration: offset + j,
         report,
       })
       if !report.passed && first_failure is None {
         first_failure = report.first_failure
         if fail_fast {
-          return { passed: false, first_failure, checks, }
+          return first_failure
         }
       }
     }
   }
-  { passed: first_failure is None, first_failure, checks, }
+  first_failure
 }

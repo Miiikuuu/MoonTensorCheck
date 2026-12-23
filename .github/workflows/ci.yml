@@ -62,4 +62,6 @@ jobs:
           git diff --exit-code -- examples
           python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Smoke test benchmark parity without timing thresholds
-        run: python benchmarks/run.py --sizes 4096 --repeats 2 --formats json npy npz compressed polygraphy
+        run: |
+          python benchmarks/run.py --sizes 4096 --repeats 2 --formats json npy npz compressed polygraphy
+          python benchmarks/streaming.py --size 4096 --count 3 --repeats 1

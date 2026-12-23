@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""Run the bilingual workflow examples with isolated outputs."""
+
+import json
+import re
+import shlex
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from cli_support import CLI, ROOT
+
+
+class Workflows(unittest.TestCase):
+    def test_workflows(self):
+        text = (ROOT / "docs/WORKFLOWS.md").read_text(encoding="utf8")
+        english, chinese = text.split("## 简体中文\n")
+        pattern = r"```sh\n(.*?)\n```"
+        snippets = re.findall(pattern, english, re.DOTALL)
+        self.assertTrue(snippets)
+        self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
+        prefix = "moon run cmd/moontensorcheck -- "
+        with tempfile.TemporaryDirectory() as name:
+            for i, block in enumerate(snippets):
+                with self.subTest(block=i):
+                    reports = []
+                    for line in block.splitlines():
+                        self.assertTrue(line.startswith(prefix))
+                        args = shlex.split(line.removeprefix(prefix))
+                        args = [ROOT / a if a.startswith("examples/") else a for a in args]
+                        result = subprocess.run(
+                            [CLI, *args],
+                            cwd=Path(name),
+                            capture_output=True,
+                            encoding="utf8",
+                            check=False,
+                            timeout=15,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        if "--json" in args:
+                            reports.append(json.loads(result.stdout, parse_constant=self.fail))
+                    if i == 0:
+                        self.assertEqual(len(reports), 2)
+                        self.assertEqual(reports[0], reports[1])
+                        self.assertEqual(reports[0]["pairs"][0]["matched"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

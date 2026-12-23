@@ -4,6 +4,7 @@
 let data_usage =
   #|Usage: moontensorcheck data COMMAND FILE... -o OUTPUT [options]
   #|  convert   Read or write MoonTensorCheck and Polygraphy data
+  #|  split     Write one JSON file per sample in a new or empty directory
   #|  concat    Append samples in file order
   #|  join      Combine aligned runners for accuracy comparison
   #|  merge     Merge named tensors at each sample position
@@ -66,13 +67,33 @@ fn select_data(
 }
 
 ///|
+async fn split_data(
+  path : String,
+  data : @mtc.Dataset,
+  polygraphy : Bool,
+) -> Unit {
+  @fs.mkdir(path, recursive=true, allow_existing=true)
+  guard @fs.readdir(path, include_hidden=true).is_empty() else {
+    raise @mtc.InvalidInput("\{path}: expected an empty output directory")
+  }
+  let parts : Iter[@mtc.Dataset] = match data {
+    Runs(runs) => runs.split().map(row => Runs(row))
+    _ => @mtc.samples(data).iter().map(row => Outputs(row))
+  }
+  for i, row in parts.iter2() {
+    let name = i.to_string().pad_start(10, '0')
+    save_data("\{path}/\{name}.json", row, polygraphy)
+  }
+}
+
+///|
 async fn data_command(args : ArrayView[String]) -> Int32 {
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(data_usage)
     return 0
   }
   let command = args[0]
-  guard command is ("convert" | "concat" | "merge" | "join") else {
+  guard command is ("convert" | "split" | "concat" | "merge" | "join") else {
     raise @mtc.InvalidInput(data_usage)
   }
   let paths = []
@@ -119,6 +140,13 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
     raise @mtc.InvalidInput(
       "runner and iteration selection require data convert",
     )
+  }
+  if command == "split" {
+    guard paths.length() == 1 else {
+      raise @mtc.InvalidInput("data split expects one file")
+    }
+    split_data(path, load_data(paths[0]), polygraphy)
+    return 0
   }
   let datasets = []
   for source in paths {

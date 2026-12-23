@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn accuracy_stream(compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResult] raise InputError
+
 pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
 
 pub fn compare_accuracy(RunResults, compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResult raise InputError
@@ -33,6 +35,8 @@ pub fn top_k(Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32]
 pub fn validate(Tensors, check_nan? : Bool, check_inf? : Bool) -> ValidationReport
 
 pub fn validate_runs(RunResults, check_nan? : Bool, check_inf? : Bool, fail_fast? : Bool) -> RunValidation
+
+pub fn validation_stream(check_nan? : Bool, check_inf? : Bool, fail_fast? : Bool) -> RunStream[RunValidation]
 
 // Errors
 pub(all) suberror InputError {
@@ -170,6 +174,10 @@ pub struct RunResults {
 }
 pub fn RunResults::iteration_count(Self) -> Int32
 pub fn RunResults::split(Self) -> Iter[Self]
+
+type RunStream[T]
+pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
+pub fn[T] RunStream::push(Self[T], RunResults, more? : Bool) -> Bool raise InputError
 
 #derive(@json.ToJson)
 pub struct RunValidation {

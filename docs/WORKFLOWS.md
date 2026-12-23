@@ -1,0 +1,45 @@
+# MoonTensorCheck workflows
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+Run these examples from the repository root using [the native CLI](../README.md#quick-start). Choose fresh output paths for each run.
+
+### Compare a directory of saved iterations
+
+A regression run can produce more data than fits in RAM. Have Polygraphy write the results to a directory, or use the following example to split a small saved run. The two forms of `--runs` produce the same report.
+
+```sh
+moon run cmd/moontensorcheck -- data split examples/runs/three.json -o iterations --polygraphy
+moon run cmd/moontensorcheck -- --runs iterations --validate --check-inf
+moon run cmd/moontensorcheck -- --runs iterations --pair 0 1 --metric l2 --threshold 0.1 --check-average --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average --json
+```
+
+The example creates three JSON files starting at `0000000000.json`. Runner 1 passes two of three comparisons against runner 0 and meets the average limit. Omit `--polygraphy` to write native JSON. `data split` reads the source file in full and writes to an empty or new directory.
+
+`--runs` accepts several files and directories in argument order. It reads visible `*.json` files in each directory in lexical order. Keep runner names and positions consistent. Each file can contain one or more iterations. All samples have equal weight. `--fail-fast` stops before decoding later files after the first failure and cannot be combined with `--check-average`.
+
+The [streaming API](../runs.mbt) accepts aligned batches from any source. Call `accuracy_stream` or `validation_stream`, pass each batch to `push` and stop if it returns false. Pass `more=true` when later batches are pending. Call `finish` once for the combined report. On error, discard the stream. [Peak memory](../benchmarks/README.md#iteration-directories) depends on the largest file plus paths and accumulated diagnostics.
+
+## 简体中文
+
+在仓库根目录用[原生命令行](../README.md#简体中文)运行以下示例。每次运行请选择新的输出路径。
+
+### 逐轮比较保存结果
+
+长时间回归测试的全部输出可能装不进内存。可以让 Polygraphy 直接把结果按轮写入目录，也可以先把一份小文件拆分，再核对两种读取方式的报告。
+
+```sh
+moon run cmd/moontensorcheck -- data split examples/runs/three.json -o iterations --polygraphy
+moon run cmd/moontensorcheck -- --runs iterations --validate --check-inf
+moon run cmd/moontensorcheck -- --runs iterations --pair 0 1 --metric l2 --threshold 0.1 --check-average --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average --json
+```
+
+示例会生成三个从 `0000000000.json` 开始编号的文件。运行器 1 和运行器 0 相比，三轮中有两轮通过，平均 L2 满足上限。省略 `--polygraphy` 即可输出原生 JSON。`data split` 需要完整读取源文件，目标目录必须为空或尚未创建。
+
+`--runs` 可按传参顺序接收多个文件和目录。每个目录下按文件名字典序读取非隐藏的 `*.json` 文件。各文件中的运行器名称和位置要一致，每个文件可包含一轮或多轮，每轮权重相同。`--fail-fast` 在首次失败后跳过后续文件，不能与 `--check-average` 同用。
+
+在 MoonBit 中用 `accuracy_stream` 或 `validation_stream` 创建[流式比较器](../runs.mbt)，按批调用 `push`，返回 false 时停止。还有后续批次时传入 `more=true`。最后调用一次 `finish` 生成总报告。发生错误后应丢弃当前流。[峰值内存](../benchmarks/README.md#iteration-directories)取决于最大文件、路径列表和累计诊断信息。

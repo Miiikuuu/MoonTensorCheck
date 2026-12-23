@@ -151,3 +151,58 @@ test "validation retains runner and sample identity" {
     @test.expect_error(() => @moon_tensor_check.concat_runs([runs, other])),
   )
 }
+
+///|
+test "stream reuses the batch evaluator with global scores and runner positions" {
+  let a = sample(2)
+  let b = sample(5)
+  let left = @moon_tensor_check.from_runs([
+    { name: "same", iterations: [a, a], },
+    { name: "same", iterations: [a, a], },
+  ])
+  let right = @moon_tensor_check.from_runs([
+    { name: "same", iterations: [a], },
+    { name: "same", iterations: [b], },
+  ])
+  let stream = @moon_tensor_check.accuracy_stream(check_average=true, compare_func=(
+    x,
+    y,
+  ) => @moon_tensor_check.compare_metric(x, y, metric="l2", threshold=1.0))
+  assert_true(stream.push(left, more=true))
+  assert_true(stream.push(right))
+  let report = stream.finish()
+  assert_true(report.passed && report.pairs[0].matched == 2)
+  assert_true(report.pairs[0].averages.unwrap()[0].metric.unwrap().value == 1)
+  ignore(@test.expect_error(() => stream.finish()))
+  ignore(@test.expect_error(() => stream.push(right)))
+  let short = @moon_tensor_check.accuracy_stream(fail_fast=true)
+  assert_false(short.push(right, more=true))
+  ignore(@test.expect_error(() => short.push(left)))
+  assert_true(short.finish().stopped_early)
+  let last = @moon_tensor_check.accuracy_stream(fail_fast=true)
+  assert_false(last.push(right))
+  assert_false(last.finish().stopped_early)
+}
+
+///|
+test "streamed validation rejects layout changes and numbers samples globally" {
+  let a = sample(2)
+  let b = sample(@double.not_a_number)
+  let first = @moon_tensor_check.from_runs([{ name: "r", iterations: [a, a], }])
+  let second = @moon_tensor_check.from_runs([{ name: "r", iterations: [b, a], }])
+  let stream = @moon_tensor_check.validation_stream(fail_fast=true)
+  ignore(@test.expect_error(() => stream.finish()))
+  assert_true(stream.push(first))
+  assert_false(stream.push(second))
+  let result = stream.finish()
+  assert_true(
+    result.checks.length() == 3 &&
+    result.checks[2].iteration == 2 &&
+    !result.passed,
+  )
+  let other = @moon_tensor_check.from_runs([{ name: "s", iterations: [a], }])
+  let broken = @moon_tensor_check.validation_stream()
+  assert_true(broken.push(first))
+  ignore(@test.expect_error(() => broken.push(other)))
+  ignore(@test.expect_error(() => broken.finish()))
+}

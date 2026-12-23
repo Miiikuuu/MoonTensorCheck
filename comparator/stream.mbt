@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// Adapted from Polygraphy's streamed RunResults iteration. Keep the runner
+// layout and diagnostics across batches, without retaining model outputs.
+
+///|
+/// Consume aligned batches in order. A stopped or finalized stream cannot
+/// accept further batches. Discard the stream after any input error.
+struct RunStream[T] {
+  names : Array[String]
+  mut offset : Int32
+  mut closed : Bool
+  mut stopped : Bool
+  consume : (RunResults, Int32, Bool) -> Bool raise InputError
+  complete : () -> T raise InputError
+}
+
+///|
+fn[T] new_stream(
+  consume : (RunResults, Int32, Bool) -> Bool raise InputError,
+  complete : () -> T raise InputError,
+) -> RunStream[T] {
+  { names: [], offset: 0, closed: false, stopped: false, consume, complete, }
+}
+
+///|
+/// Append a batch and return whether processing can continue. Set more=true
+/// when unread batches remain, for accurate fail-fast diagnostics.
+pub fn[T] RunStream::push(
+  self : RunStream[T],
+  batch : RunResults,
+  more~ : Bool = false,
+) -> Bool raise InputError {
+  guard !self.closed && !self.stopped else {
+    raise InvalidInput("cannot append to a closed or stopped result stream")
+  }
+  self.closed = true
+  let start = self.offset
+  guard batch.iteration_count() <= 0x7fffffff - start else {
+    raise InvalidInput("too many iterations")
+  }
+  if start == 0 {
+    for runner in batch.runners {
+      self.names.push(runner.name)
+    }
+  } else {
+    guard batch.runners.length() == self.names.length() else {
+      raise InvalidInput("iteration \{start}: runner count changed")
+    }
+    for i, runner in batch.runners {
+      guard runner.name == self.names[i] else {
+        raise InvalidInput(
+          "iteration \{start}: expected runner \{self.names[i]} at position \{i}",
+        )
+      }
+    }
+  }
+  let proceed = (self.consume)(batch, start, more)
+  self.offset += batch.iteration_count()
+  self.stopped = !proceed
+  self.closed = false
+  proceed
+}
+
+///|
+/// Finalize the whole stream exactly once, including any metric averages.
+pub fn[T] RunStream::finish(self : RunStream[T]) -> T raise InputError {
+  guard !self.closed else { raise InvalidInput("result stream already closed") }
+  guard self.offset > 0 else { raise InvalidInput("empty result stream") }
+  self.closed = true
+  (self.complete)()
+}
+
+///|
+/// Compare each incoming batch in sample order. Average scalar scores across
+/// all samples at finish time, allowing uneven batch sizes.
+pub fn accuracy_stream(
+  compare_func? : (Tensors, Tensors) -> Comparison raise InputError,
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast~ : Bool = false,
+  check_average~ : Bool = false,
+) -> RunStream[AccuracyResult] raise InputError {
+  guard !check_average || !fail_fast else {
+    raise InvalidInput("check_average cannot be combined with fail_fast")
+  }
+  let requested = comparisons.map(xs => xs.copy())
+  let mut pairs : Array[(Int32, Int32)] = []
+  let names = []
+  let rows : Array[Array[Comparison]] = []
+  let mut skipped = false
+  fn consume(
+    batch : RunResults,
+    start : Int32,
+    more : Bool,
+  ) -> Bool raise InputError {
+    let runners = batch.runners
+    if start == 0 {
+      pairs = runner_pairs(runners.length(), requested)
+      for (a, b) in pairs {
+        names.push((runners[a].name, runners[b].name))
+        rows.push([])
+      }
+    }
+    for j in 0..<batch.iteration_count() {
+      for p, (a, b) in pairs {
+        let left = runners[a].iterations[j].outputs
+        let right = runners[b].iterations[j].outputs
+        let row = try {
+          match compare_func {
+            Some(f) => f(left, right)
+            None => compare(left, right).comparison()
+          }
+        } catch {
+          InvalidInput(msg) =>
+            raise InvalidInput("pair \{a},\{b}, iteration \{start + j}: \{msg}")
+        }
+        rows[p].push(row)
+        if fail_fast && !row.passed {
+          skipped = more ||
+            j + 1 < batch.iteration_count() ||
+            p + 1 < pairs.length()
+          return false
+        }
+      }
+    }
+    true
+  }
+  new_stream(consume, () => {
+    let reports = pairs.mapi((i, pair) => {
+      let (a, b) = pair
+      let (reference, actual) = names[i]
+      summarize_pair(a, b, reference, actual, rows[i], check_average)
+    })
+    summarize_accuracy(reports, check_average, skipped)
+  })
+}
+
+///|
+/// Validate values across batches and number iterations globally.
+pub fn validation_stream(
+  check_nan? : Bool,
+  check_inf? : Bool,
+  fail_fast~ : Bool = false,
+) -> RunStream[RunValidation] {
+  let checks = []
+  let mut first_failure = None
+  new_stream(
+    (batch, start, _) => {
+      let failed = append_validation(
+        batch, start, checks, check_nan, check_inf, fail_fast,
+      )
+      if first_failure is None {
+        first_failure = failed
+      }
+      !fail_fast || failed is None
+    },
+    () => { passed: first_failure is None, first_failure, checks, },
+  )
+}

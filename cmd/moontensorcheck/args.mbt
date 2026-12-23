@@ -4,10 +4,10 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
-  #|       moontensorcheck data convert|concat|join|merge FILE... -o OUTPUT [--polygraphy]
+  #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
-  #|       moontensorcheck --runs RUNS.json [--validate | comparison options]
+  #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
   #|  --fail-fast      Stop after the first failed pair or validation in a run
   #|  --check-average  Check mean scores across all iterations of a run
@@ -216,13 +216,19 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
   let run_options = if runs {
-    guard paths.length() == 1 else {
-      raise @mtc.InvalidInput("--runs expects a single run document")
+    guard !paths.is_empty() else {
+      raise @mtc.InvalidInput("--runs expects a file or iteration directory")
     }
     if validate && (!pairs.is_empty() || check_average) {
       raise @mtc.InvalidInput("--pair and --check-average require a comparison")
     }
-    Some(RunOptions::{ validate, pairs, fail_fast, check_average, })
+    Some(RunOptions::{
+      sources: paths,
+      validate,
+      pairs,
+      fail_fast,
+      check_average,
+    })
   } else {
     guard !fail_fast && !check_average && pairs.is_empty() else {
       raise @mtc.InvalidInput(
@@ -241,7 +247,10 @@ fn parse_args(args : ArrayView[String]) -> Options? raise @mtc.InputError {
     )
   }
   if validate {
-    guard paths.length() == 1 && no_bounds && metric is None && no_thresholds else {
+    guard (runs || paths.length() == 1) &&
+      no_bounds &&
+      metric is None &&
+      no_thresholds else {
       raise @mtc.InvalidInput(
         "--validate expects one file and no comparison options",
       )

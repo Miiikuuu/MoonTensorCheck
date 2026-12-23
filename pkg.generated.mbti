@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn accuracy_stream(compare_func? : (@comparator.Tensors, @comparator.Tensors) -> @comparator.Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[@comparator.AccuracyResult] raise InputError
+
 pub fn as_runs(@data.Dataset, String) -> @comparator.RunResults raise InputError
 
 pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
@@ -68,12 +70,17 @@ pub fn validate(@comparator.Tensors, check_nan? : Bool, check_inf? : Bool) -> @c
 
 pub fn validate_runs(@comparator.RunResults, check_nan? : Bool, check_inf? : Bool, fail_fast? : Bool) -> @comparator.RunValidation
 
+pub fn validation_stream(check_nan? : Bool, check_inf? : Bool, fail_fast? : Bool) -> RunStream[@comparator.RunValidation]
+
 // Errors
 pub(all) suberror InputError {
   InvalidInput(String)
 }
 
 // Types and methods
+type RunStream[T]
+pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
+pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool raise InputError
 
 // Type aliases
 pub using @comparator {type AccuracyResult}

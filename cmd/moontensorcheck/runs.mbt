@@ -2,6 +2,7 @@
 
 ///|
 priv struct RunOptions {
+  sources : Array[String]
   validate : Bool
   pairs : Array[(Int32, Int32)]
   fail_fast : Bool
@@ -9,19 +10,80 @@ priv struct RunOptions {
 }
 
 ///|
-async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
-  let runs = @mtc.parse_runs_bytes(@fs.read_binary(options.reference)) catch {
-    @mtc.InvalidInput(msg) =>
-      raise @mtc.InvalidInput("\{options.reference}: \{msg}")
-    e => raise @mtc.InvalidInput("\{options.reference}: \{e}")
+// Python sorts paths by Unicode scalar value. MoonBit String::compare
+// compares lengths first and String::lexical_compare uses UTF-16 units.
+fn compare_paths(a : String, b : String) -> Int32 {
+  let left = a.iter()
+  let right = b.iter()
+  while left.next() is Some(x) {
+    guard right.next() is Some(y) else { return 1 }
+    if x != y {
+      return x.compare(y)
+    }
   }
+  if right.next() is Some(_) {
+    -1
+  } else {
+    0
+  }
+}
+
+///|
+async fn run_files(paths : ArrayView[String]) -> Array[String] {
+  let files = []
+  for path in paths {
+    if @fs.kind(path) == Directory {
+      let start = files.length()
+      let names = @fs.readdir(path, include_hidden=false).filter(name => {
+        name.has_suffix(".json")
+      })
+      names.sort_by(compare_paths)
+      for name in names {
+        files.push("\{path}/\{name}")
+      }
+      guard start < files.length() else {
+        raise @mtc.InvalidInput("\{path}: no JSON iteration files")
+      }
+    } else {
+      files.push(path)
+    }
+  }
+  files
+}
+
+///|
+async fn[T] read_runs(
+  sources : ArrayView[String],
+  stream : @mtc.RunStream[T],
+) -> T {
+  let files = run_files(sources)
+  for i, path in files {
+    let proceed = try {
+      guard @fs.kind(path) == Regular else {
+        raise @mtc.InvalidInput("expected a regular run file")
+      }
+      let batch = @mtc.parse_runs_bytes(@fs.read_binary(path))
+      stream.push(batch, more=i + 1 < files.length())
+    } catch {
+      @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
+      e => raise @mtc.InvalidInput("\{path}: \{e}")
+    }
+    if !proceed {
+      break
+    }
+  }
+  stream.finish()
+}
+
+///|
+async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
   if mode.validate {
-    let report = @mtc.validate_runs(
-      runs,
+    let stream = @mtc.validation_stream(
       check_nan=options.check_nan,
       check_inf=options.check_inf,
       fail_fast=mode.fail_fast,
     )
+    let report = read_runs(mode.sources, stream)
     if options.json {
       println(@json.to_json(report).stringify())
     } else {
@@ -37,13 +99,13 @@ async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
     return if report.passed { 0 } else { 1 }
   }
   let comparisons = if mode.pairs.is_empty() { None } else { Some(mode.pairs) }
-  let report = @mtc.compare_accuracy(
-    runs,
+  let stream = @mtc.accuracy_stream(
     compare_func=(a, b) => options.compare_outputs(a, b),
     comparisons?,
     fail_fast=mode.fail_fast,
     check_average=mode.check_average,
   )
+  let report = read_runs(mode.sources, stream)
   if options.json {
     println(@json.to_json(report).stringify())
   } else {

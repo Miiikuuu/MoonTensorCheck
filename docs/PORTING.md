@@ -128,6 +128,8 @@ A default run compares each adjacent pair in each iteration. An explicit pair pl
 
 `--check-average` averages each scalar score across iterations, with equal weight per appearance of an output. For max, mean, median and quantile modes, the absolute and relative reductions are averaged independently. Either mean can pass its bound. This differs from concatenating tensor data or counting the fraction of matching samples. The flag requires consistent thresholds and comparable outputs, and rejects elementwise checks, index comparisons, shape or name mismatches and early termination. The [run tests](../tests/test_runs.py) use the pinned `Comparator.compare_accuracy`, `AccuracyResult.stats`, `average_results` and `Comparator.validate` as oracles.
 
+[Iteration directories](WORKFLOWS.md#compare-a-directory-of-saved-iterations) follow [IterationWriter][serde] and [RunResults.load_streaming][struct]. The [MoonBit evaluator](../comparator/stream.mbt) retains paths and diagnostics across batches. Files can contain multiple iterations. The CLI decodes each file in full, and skips unread files after a fail-fast verdict. Python sorts path names by Unicode scalar value, so the CLI explicitly uses that order for variable-width and supplementary characters. [The tests](../tests/test_streaming.py) exercise both directions using the upstream reader and writer.
+
 ## Data commands
 
 `parse_runs` accepts native run documents and [Polygraphy RunResults][struct] backed by NumPy arrays. `polygraphy_json` produces a file readable by `RunResults.load`. The adapter handles IterationResult, LazyArray and ndarray records with Base64 NPY payloads. It validates runner names and preserves missing runtimes as JSON null in Polygraphy files. It does not deserialize Python objects, torch archives, or legacy Latin-1 payloads. Converting to Polygraphy applies the declared storage dtype. Original JSON may contain more precision.
@@ -138,6 +140,7 @@ Use the [data API](../data.mbt) for a single tensor set, a native `{"inputs": [.
 | --- | --- | --- |
 | `data concat A B -o samples.json` | Append iterations | Plain inputs and results stay separate. Run matrices must agree on runner order and names. |
 | `data join A B -o runs.json` | Compare runners from different files | Preserve runner names or use paths as labels for plain inputs. Require aligned iteration counts. |
+| `data split A -o dir` | Write one numbered file per iteration | The destination must be new or empty. Add `--polygraphy` for NumPy JSON. |
 | `data merge A B -o inputs.json` | Combine tensors within each iteration | Each runner contributes one input stream. Lengths must match. Duplicate names fail unless `--overwrite` explicitly selects the last value. |
 | `inspect data FILE --all --histogram` | Summarize shape, type, range, mean and invalid values | By default show the first iteration of each runner. Finite values contribute to the ten bins. `--num-items N` previews N values. |
 
