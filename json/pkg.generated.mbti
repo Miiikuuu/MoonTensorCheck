@@ -2,6 +2,7 @@
 package "Miiikuuu/moon_tensor_check/json"
 
 import {
+  "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/data",
 }
@@ -18,6 +19,8 @@ pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise @compara
 pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise @comparator.InputError
+
+pub fn parse_metadata(String) -> @common.TensorMetadata raise @comparator.InputError
 
 pub fn parse_runs(String) -> @comparator.RunResults raise @comparator.InputError
 

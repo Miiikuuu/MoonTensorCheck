@@ -29,6 +29,7 @@ MODES = (
     "snr",
     "topk",
     "runs",
+    "generate",
 )
 SUITE = "float64-v1"
 
@@ -107,6 +108,8 @@ def compare(directory, size, repeats, mode, paths=(), fmt="json"):
     keys = ("score",) if "score" in reference else ("abs_diff", "rel_diff")
     if mode == "topk":
         matches = native["indices"] == reference["indices"]
+    elif mode == "generate":
+        matches = native["values"] == reference["values"]
     else:
         matches = native["passed"] == reference["passed"] and all(
             math.isclose(native[key], reference[key], rel_tol=2e-14) for key in keys

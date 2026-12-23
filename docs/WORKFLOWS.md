@@ -38,6 +38,24 @@ One iteration now exceeds 0.1, but the average of about 0.0833 passes. Use `--pe
 
 `--save-accuracy-results` creates a Polygraphy `AccuracyResults` file. `check accuracy` also reads the native `--runs ... --json` report. Use `--metric` or `--check-error-stat` to select a comparison from a multi-metric file. Raw outputs are still required to change quantile levels, rerank predictions or recover elementwise mismatches. See the [format notes](PORTING.md#saved-accuracy).
 
+### Generate and reuse inputs
+
+Use [metadata](../examples/inputs/metadata.json) to generate three batches for a token model. Set the shared `batch` dimension to 3, draw token IDs in the inclusive interval 0–30 and keep `scale` fixed. Then reuse the same inputs for a [second runner](../examples/inputs/target.json) that expects `ids` as int64 and `scale` as float16.
+
+```sh
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iterations 3 --dim batch 3 --range-for tokens 0 30 --values scale 1.25 --seed 42 --polygraphy
+moon run cmd/moontensorcheck -- data check examples/inputs/metadata.json feeds.json
+moon run cmd/moontensorcheck -- data metadata feeds.json --iteration 0 -o actual-spec.json
+moon run cmd/moontensorcheck -- data adapt examples/inputs/target.json feeds.json --map ids tokens --cast -o adapted.json
+moon run cmd/moontensorcheck -- data check examples/inputs/target.json adapted.json
+moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream
+moon run cmd/moontensorcheck -- data check actual-spec.json batches
+```
+
+The three checks print `PASS inputs=3`. Use `--stream` to generate one file per iteration. A generated `feeds.json` in Polygraphy format can be read with `polygraphy.json.load_json`. A saved specification records shapes and types. Repeat the same seed, ranges and constants to regenerate the original values.
+
+Specify a complete shape with `--shape NAME 2,4`. A dimension can be fixed, dynamic (`-1` or `null`), or a shared symbol. For an unspecified dynamic extent the generator prefers a supplied minimum, then a maximum, then one. `--transpose pixels 0,2,3,1` converts NCHW to NHWC. `--reshape` preserves the row-major value sequence and can infer one unknown dimension. [Input contracts](PORTING.md#input-metadata-and-replay) describe conversion checks.
+
 ## 简体中文
 
 在仓库根目录用[原生命令行](../README.md#简体中文)运行以下示例。每次运行请选择新的输出路径。
@@ -73,3 +91,21 @@ moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat me
 现在有一轮超过 0.1，平均 L2 约为 0.0833，仍然通过。用 `--per-sample` 可以切回逐轮判定。最后两条命令先保存逐元素比较结果，再按中位数复查并单独调整 `scores` 的绝对容差。其他输出沿用原有容差。
 
 `--save-accuracy-results` 创建 Polygraphy 的 `AccuracyResults` 文件。`check accuracy` 也能读取 `--runs ... --json` 输出的原生报告。多指标文件用 `--metric` 或 `--check-error-stat` 选择其中一种。更换分位点、重新排序或重算逐元素超差情况时需要原始张量。详见[格式说明](PORTING.md#saved-accuracy)。
+
+### 生成并复用输入
+
+根据[输入元数据](../examples/inputs/metadata.json)生成三轮输入。指定共享维度 `batch` 为 3，令 `tokens` 取 0 到 30 之间的整数，固定 `scale`。第二个运行器把 `tokens` 改名为 `ids`，同时要求 int64 的编号和 float16 的缩放值。用[目标元数据](../examples/inputs/target.json)转换并检查同一批数据。
+
+```sh
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iterations 3 --dim batch 3 --range-for tokens 0 30 --values scale 1.25 --seed 42 --polygraphy
+moon run cmd/moontensorcheck -- data check examples/inputs/metadata.json feeds.json
+moon run cmd/moontensorcheck -- data metadata feeds.json --iteration 0 -o actual-spec.json
+moon run cmd/moontensorcheck -- data adapt examples/inputs/target.json feeds.json --map ids tokens --cast -o adapted.json
+moon run cmd/moontensorcheck -- data check examples/inputs/target.json adapted.json
+moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream
+moon run cmd/moontensorcheck -- data check actual-spec.json batches
+```
+
+三次校验都输出 `PASS inputs=3`。`--stream` 每轮写一个文件。用 `polygraphy.json.load_json` 可直接读取按 Polygraphy 格式写出的 `feeds.json`。元数据记录类型和形状。要重现相同数值，还需沿用种子、范围和常量。
+
+可用 `--shape NAME 2,4` 指定完整形状。维度可为固定数字、动态值（`-1` 或 `null`）或共享符号。动态维度未指定时依次采用下界、上界、1。`--transpose pixels 0,2,3,1` 可把 NCHW 转成 NHWC。`--reshape` 保持行优先顺序，至多推断一个未知维度。详见[输入约束与复用](PORTING.md#input-metadata-and-replay)。

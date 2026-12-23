@@ -54,3 +54,14 @@ test "integral bounds and canonical names" {
     }
   }
 }
+
+///|
+test "bfloat16 rounds float32 ties to even and preserves nonfinite values" {
+  let bf = @datatype.DataType::BF16
+  assert_true(bf.round_float(1.00390625) == 1.0)
+  assert_true(bf.round_float(1.01171875) == 1.015625)
+  assert_true(bf.round_float(-1.01171875) == -1.015625)
+  assert_true(bf.round_float(@double.not_a_number).is_nan())
+  assert_true(bf.round_float(@double.infinity) == @double.infinity)
+  assert_true(bf.round_float(@double.neg_infinity) == @double.neg_infinity)
+}

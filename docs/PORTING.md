@@ -5,14 +5,16 @@ MoonTensorCheck compares saved outputs and in-memory tensors. Its numerical refe
 ## Package boundaries
 
 ```text
-cmd/moontensorcheck  →  root library (lib.mbt)  →  comparator
-                                 │                    ↑
-                                 └──────→ json ───────┘
+cmd/moontensorcheck → root library → comparator → datatype
+                            │               ↑          ↑
+                            ├→ json → data → common ───┘
+                            └→ numpy → comparator
 ```
 
 - The [root package](../lib.mbt) exposes `parse`, `from_tensors`, `compare`, `compare_named`, `compare_stat`, `compare_metric`, `validate` and the report types through one import. It keeps the original `@mtc.InvalidInput` constructor available to callers.
 - The [JSON reader](../json/serde.mbt) decodes documents and special float strings. Both the reader and in-memory callers use [the same validator](../comparator/tensor.mbt) to build an ordered set of tensors.
 - The [comparator](../comparator) operates on immutable shapes and samples. It has no dependency on the JSON reader, filesystem or CLI. The report types derive `ToJson` for consumers.
+- [Common metadata](../common) checks input shapes and types. [Data utilities](../data) generate and adapt inputs, assemble runs and compute summaries. The [NumPy package](../numpy) implements file interchange using the shared [datatype definitions](../datatype).
 - The [native CLI](../cmd/moontensorcheck) handles arguments, file access, output formatting and exit codes. A future input adapter can call `from_tensors` without changing the numerical code.
 
 ## Source map
@@ -130,6 +132,14 @@ A default run compares each adjacent pair in each iteration. An explicit pair pl
 
 [Iteration directories](WORKFLOWS.md#compare-a-directory-of-saved-iterations) follow [IterationWriter][serde] and [RunResults.load_streaming][struct]. The [MoonBit evaluator](../comparator/stream.mbt) retains paths and diagnostics across batches. Files can contain multiple iterations. The CLI decodes each file in full, and skips unread files after a fail-fast verdict. Python sorts path names by Unicode scalar value, so the CLI explicitly uses that order for variable-width and supplementary characters. [The tests](../tests/test_streaming.py) exercise both directions using the upstream reader and writer.
 
+## Input metadata and replay
+
+`parse_metadata` and `from_feed_dict` construct [ordered input metadata](../common/metadata.mbt) corresponding to [TensorMetadata and BoundedShape][metadata]. A [specification](../examples/inputs/metadata.json) has a name, dtype and shape. It can also include a docstring and full min/max shapes. An unnamed dynamic dimension is encoded as -1. The reader also accepts null. A string symbol binds matching extents across inputs. The resolver intersects the bounds for shared symbols, validates every explicit override, then tries a minimum, a maximum and finally one.
+
+The [loader](../data/loader.mbt) follows [DataLoader and ArraySampler][loader] with the NumPy backend. Its independent MoonBit [MT19937 sampler](../data/sampler.mbt) starts a new sequence using seed + iteration and visits inputs in metadata order. It matches NumPy RandomState's 53-bit floating samples and buffered integer sampling. Ranges must be finite and fit the requested dtype. For shape tensors use explicit `--values`. Device-dependent PyTorch random streams are outside this generator.
+
+[Cached inputs](../data/cache.mbt) are immutable. `input_cache` accepts datasets and a runner index for run outputs. Calling `adapt` returns a new cache. Its `mapping` maps target names to source names. Every source must be used once. Permutations specify source axes in target order. Row-major reshaping preserves element count. A cast to an integer requires an integral, representable value. Finite float overflow is rejected. The CLI returns 1 for a mismatched feed and 2 for malformed input or options. [Workflow examples](WORKFLOWS.md#generate-and-reuse-inputs) and [cross-runtime tests](../tests/test_loader.py) cover generation, replay, shared dimensions and conversions.
+
 ## Saved accuracy
 
 The [library API](../accuracy.mbt) and [check accuracy command](WORKFLOWS.md#change-thresholds-without-loading-tensors) adapt [AccuracyResults.reevaluate][struct] and [the upstream check tool][accuracy-tool]. `saved_accuracy` strips tensor metadata and examples from an in-memory report. `parse_accuracy` accepts a native report or an upstream `AccuracyResult` or `AccuracyResults` object. `reevaluate` builds a new report, recomputes each decision and then aggregates the selected scores. It keeps unspecified thresholds and the saved aggregation mode. Select one criterion at a time from a multi-criterion file. Unknown names and ambiguous selections are errors.
@@ -188,6 +198,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [criterion]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L965-L990
 [mask]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1022-L1027
 [stats]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/util.py
+[metadata]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/common/struct.py
+[loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/data_loader.py
 [accuracy-tool]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/accuracy.py
 [serde]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/json/serde.py
 [names]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L55-L77

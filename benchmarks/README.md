@@ -88,6 +88,12 @@ After `moon build --release` run `python benchmarks/streaming.py --count 16` on 
 
 A single JSON file is decoded in full. Directory processing retains file paths and per-iteration diagnostics, so memory still grows with report size.
 
+### Synthetic input generation
+
+`python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
+
+In four interleaved runs of 13 measured iterations per implementation on CPU 6, the medians were 7.901 ms for the first implementation, 5.667 ms after optimizing the generator and 6.504 ms for Polygraphy. The optimized sampler separates the two state update regions and draws two words together for doubles within one block. Input values and consumption order are unchanged. Peak RSS in the benchmark workers was 10.9 MiB and 54.2 MiB respectively for the optimized and upstream implementations.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -113,3 +119,5 @@ A single JSON file is decoded in full. Directory processing retains file paths a
 [Polygraphy 保存结果](#saved-polygraphy-results)使用同一份真实的 RunResults 文件，包含两个运行器各一组百万元素输出。读取和比较的中位耗时从 177.883 降至 27.465 毫秒，峰值内存从 128.0 降至 46.5 MiB。同轮 Polygraphy 为 124.788 毫秒和 90.6 MiB。
 
 [按轮读取](#iteration-directories)对两个运行器的输出计算平均 L2，每轮各 10 万个 float64 数值。在 Linux 上运行 `python benchmarks/streaming.py --count 64`，三次独立进程的峰值内存中位数为 233.7 MiB（整文件）和 8.1 MiB（分轮目录）。两种方式的完整报告一致。分轮读取仍需保存文件路径和各轮诊断。
+
+[输入生成](#synthetic-input-generation)用种子 1 生成 100 万个 float64 值。固定在 CPU 6，三种实现交替运行，每种取 4 组、每组 13 次。MoonTensorCheck 的中位耗时从 7.901 降至 5.667 毫秒，Polygraphy 为 6.504 毫秒。基准核对 17 个采样点，另用完整数组验证 12 种类型和多组种子。

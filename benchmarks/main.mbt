@@ -144,6 +144,36 @@ fn run_accuracy(
 }
 
 ///|
+#derive(ToJson)
+priv struct InputMeasurement {
+  samples_ms : Array[Double]
+  values : Array[Double]
+}
+
+///|
+fn run_inputs(n : Int32, repeats : Int32) -> Unit raise {
+  let metadata = @mtc.metadata([@mtc.spec("x", "float64", [Fixed(n)])])
+  let loader = @mtc.data_loader(metadata)
+  let samples_ms = []
+  for i in 0..<=repeats {
+    let start = @bench.monotonic_clock_start()
+    let feed = loader.sample(0)
+    let elapsed = @bench.monotonic_clock_end(start)
+    if i > 0 {
+      samples_ms.push(elapsed / 1000.0)
+    }
+    if i == repeats {
+      let x = feed.get("x").unwrap().data
+      let values = Array::makei(16, k => x[n / 16 * k])
+      values.push(x[n - 1])
+      println(
+        @json.to_json(InputMeasurement::{ samples_ms, values, }).stringify(),
+      )
+    }
+  }
+}
+
+///|
 async fn run(args : ArrayView[String]) -> Unit {
   guard args.length() >= 3 && args.length() <= 5 else {
     fail("expected SIZE REPEATS MODE [RUN | REFERENCE ACTUAL]")
@@ -153,6 +183,9 @@ async fn run(args : ArrayView[String]) -> Unit {
   let mode = args[2]
   guard n > 0 && repeats > 0 && (args.length() == 3 || mode == "elemwise") else {
     fail("expected positive sizes and repeats, file benchmarks use elemwise")
+  }
+  if mode == "generate" {
+    return run_inputs(n, repeats)
   }
   let inputs = if args.length() == 3 {
     Some((values(n, false), values(n, true)))

@@ -9,9 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import polygraphy
+from polygraphy.common import TensorMetadata
 from polygraphy.comparator import (
     Comparator,
     CosineSimilarityCompareFunc,
+    DataLoader,
     IterationResult,
     L2CompareFunc,
     PsnrCompareFunc,
@@ -112,7 +114,32 @@ def compare_runs(size, repeats):
     }
 
 
+def generate(size, repeats):
+    samples = []
+    loader = DataLoader()
+    loader.input_metadata = TensorMetadata().add("x", np.float64, (size,))
+    with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+        for i in range(repeats + 1):
+            start = time.perf_counter_ns()
+            feed = loader[0]
+            elapsed = time.perf_counter_ns() - start
+            if i:
+                samples.append(elapsed / 1e6)
+            if i == repeats:
+                x = feed["x"]
+                values = [float(x[size // 16 * k]) for k in range(16)] + [float(x[-1])]
+            del feed
+    return {
+        "samples_ms": samples,
+        "values": values,
+        "numpy": np.__version__,
+        "polygraphy": polygraphy.__version__,
+    }
+
+
 def run(size, repeats, mode, *paths):
+    if mode == "generate":
+        return generate(size, repeats)
     if mode == "runs":
         return compare_runs(size, repeats)
     if mode == "topk":

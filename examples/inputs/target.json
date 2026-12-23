@@ -1,0 +1,7 @@
+{
+  "inputs": [
+    {"name": "ids", "dtype": "int64", "shape": ["batch", 4]},
+    {"name": "mask", "dtype": "bool", "shape": ["batch", 4]},
+    {"name": "scale", "dtype": "float16", "shape": []}
+  ]
+}

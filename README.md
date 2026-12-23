@@ -9,7 +9,7 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-The v0.2 development version reads JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. Export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
+The v0.2 interchange baseline reads JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
@@ -328,7 +328,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-v0.2 开发版支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。模型推理和数据导出由调用方完成，运行校验无需 Python、CUDA 或 TensorRT。
+v0.2 数据交换版本支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
 [使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 

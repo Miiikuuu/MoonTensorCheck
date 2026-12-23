@@ -1,11 +1,13 @@
 # Changelog
 
-## 0.2.0 (in development)
+## 0.2.0
 
 - Add numeric NPY and NPZ import, export and conversion. Support checked integer and boolean dtypes, endian conversion, Fortran arrays and compressed archives.
 - Read and write NumPy-backed Polygraphy run and input JSON. Add sample selection, concatenation, joining, merging and finite-value inspection.
 - Stream comparisons and validation across ordered files and iteration directories. Add `data split` and stop reading after a fail-fast verdict.
 - Export Polygraphy accuracy files and recheck saved scalar scores with new thresholds, per-output settings and aggregation modes.
+- Validate fixed, bounded and symbolic input metadata. Generate reproducible NumPy-compatible inputs and cache them for multiple runners. Support explicit name mappings, axis permutation, reshaping and checked casts.
+- Follow the [input and report examples](docs/WORKFLOWS.md). The core library and these workflows run without Python or a model backend.
 
 ## 0.1.0
 

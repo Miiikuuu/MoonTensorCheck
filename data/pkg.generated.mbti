@@ -2,12 +2,19 @@
 package "Miiikuuu/moon_tensor_check/data"
 
 import {
+  "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> @comparator.Tensors raise @comparator.InputError
+
 pub fn concat(ArrayView[Dataset]) -> Dataset raise @comparator.InputError
+
+pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise @comparator.InputError
+
+pub fn input_cache(Dataset, runner? : Int32) -> DataLoaderCache raise @comparator.InputError
 
 pub fn inspect_data(Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> DataSummary raise @comparator.InputError
 
@@ -18,6 +25,16 @@ pub fn merge(ArrayView[Dataset], overwrite? : Bool) -> Dataset raise @comparator
 // Errors
 
 // Types and methods
+type DataLoader
+pub fn DataLoader::length(Self) -> Int32
+pub fn DataLoader::sample(Self, Int32) -> @comparator.Tensors raise @comparator.InputError
+
+type DataLoaderCache
+pub fn DataLoaderCache::adapt(Self, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> Self raise @comparator.InputError
+pub fn DataLoaderCache::inputs(Self) -> Dataset
+pub fn DataLoaderCache::length(Self) -> Int32
+pub fn DataLoaderCache::sample(Self, Int32, metadata? : @common.TensorMetadata) -> @comparator.Tensors raise @comparator.InputError
+
 #derive(@json.ToJson)
 pub struct DataSummary {
   kind : String

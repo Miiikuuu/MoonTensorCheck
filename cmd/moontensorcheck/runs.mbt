@@ -31,7 +31,7 @@ fn compare_paths(a : String, b : String) -> Int32 {
 }
 
 ///|
-async fn run_files(paths : ArrayView[String]) -> Array[String] {
+async fn iteration_files(paths : ArrayView[String]) -> Array[String] {
   let files = []
   for path in paths {
     if @fs.kind(path) == Directory {
@@ -58,7 +58,7 @@ async fn[T] read_runs(
   sources : ArrayView[String],
   stream : @mtc.RunStream[T],
 ) -> T {
-  let files = run_files(sources)
+  let files = iteration_files(sources)
   for i, path in files {
     let proceed = try {
       guard @fs.kind(path) == Regular else {

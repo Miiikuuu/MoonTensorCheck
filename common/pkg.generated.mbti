@@ -1,0 +1,47 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/common"
+
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn from_feed_dict(@comparator.Tensors) -> TensorMetadata
+
+pub fn metadata(ArrayView[TensorSpec]) -> TensorMetadata raise @comparator.InputError
+
+pub fn spec(String, String, ArrayView[Dimension], min_shape? : ReadOnlyArray[Int32], max_shape? : ReadOnlyArray[Int32], docstring? : String) -> TensorSpec
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Dimension {
+  Fixed(Int32)
+  Dynamic
+  Symbol(String)
+}
+pub impl @json.ToJson for Dimension
+
+#derive(@json.ToJson)
+pub struct TensorMetadata {
+  inputs : ReadOnlyArray[TensorSpec]
+}
+pub fn TensorMetadata::check(Self, @comparator.Tensors) -> Unit raise @comparator.InputError
+pub fn TensorMetadata::resolve(Self, shapes? : Map[String, ReadOnlyArray[Int32]], dimensions? : Map[String, Int32]) -> Map[String, ReadOnlyArray[Int32]] raise @comparator.InputError
+
+#derive(@json.ToJson)
+pub(all) struct TensorSpec {
+  name : String
+  dtype : String
+  shape : ReadOnlyArray[Dimension]
+  min_shape : ReadOnlyArray[Int32]?
+  max_shape : ReadOnlyArray[Int32]?
+  docstring : String?
+}
+
+// Type aliases
+
+// Traits

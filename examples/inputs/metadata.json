@@ -1,0 +1,14 @@
+{
+  "inputs": [
+    {
+      "name": "tokens",
+      "dtype": "int32",
+      "shape": ["batch", 4],
+      "min_shape": [1, 4],
+      "max_shape": [8, 4],
+      "docstring": "Token IDs with a shared batch dimension"
+    },
+    {"name": "mask", "dtype": "bool", "shape": ["batch", 4]},
+    {"name": "scale", "dtype": "float32", "shape": []}
+  ]
+}

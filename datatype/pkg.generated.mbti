@@ -34,6 +34,7 @@ pub fn DataType::is_floating(Self) -> Bool
 pub fn DataType::itemsize(Self) -> Int32
 pub fn DataType::name(Self) -> String
 pub fn DataType::parse(String) -> Self?
+pub fn DataType::round_float(Self, Double) -> Double
 
 // Type aliases
 

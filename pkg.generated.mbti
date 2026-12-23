@@ -2,6 +2,7 @@
 package "Miiikuuu/moon_tensor_check"
 
 import {
+  "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/data",
   "Miiikuuu/moon_tensor_check/datatype",
@@ -13,6 +14,10 @@ pub fn accuracy_json(ArrayView[@comparator.AccuracyResult]) -> String raise Inpu
 pub fn accuracy_stream(compare_func? : (@comparator.Tensors, @comparator.Tensors) -> @comparator.Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[@comparator.AccuracyResult] raise InputError
 
 pub fn as_runs(@data.Dataset, String) -> @comparator.RunResults raise InputError
+
+pub fn check_inputs(@common.TensorMetadata, @comparator.Tensors) -> Unit raise InputError
+
+pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> @comparator.Tensors raise InputError
 
 pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
 
@@ -32,9 +37,15 @@ pub fn concat_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults 
 
 pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise InputError
 
+pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
+
+pub fn from_feed_dict(@comparator.Tensors) -> @common.TensorMetadata
+
 pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults raise InputError
 
 pub fn from_tensors(ArrayView[@comparator.Tensor]) -> @comparator.Tensors raise InputError
+
+pub fn input_cache(@data.Dataset, runner? : Int32) -> DataLoaderCache raise InputError
 
 pub fn inspect_data(@data.Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> @data.DataSummary raise InputError
 
@@ -46,6 +57,8 @@ pub fn load_npz(BytesView, max_uncompressed_bytes? : Int32, max_entries? : Int32
 
 pub fn merge_data(ArrayView[@data.Dataset], overwrite? : Bool) -> @data.Dataset raise InputError
 
+pub fn metadata(ArrayView[@common.TensorSpec]) -> @common.TensorMetadata raise InputError
+
 pub fn parse(String) -> @comparator.Tensors raise InputError
 
 pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise InputError
@@ -53,6 +66,8 @@ pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise InputErr
 pub fn parse_data(String) -> @data.Dataset raise InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise InputError
+
+pub fn parse_metadata(String) -> @common.TensorMetadata raise InputError
 
 pub fn parse_runs(String) -> @comparator.RunResults raise InputError
 
@@ -64,6 +79,8 @@ pub fn postprocess(@comparator.RunResults, (@comparator.Tensors) -> @comparator.
 
 pub fn reevaluate(ArrayView[@comparator.SavedAccuracy], metric? : String, threshold? : Double, threshold_by_name? : Map[String, Double], check_error_stat? : String, check_error_stat_by_name? : Map[String, String], atol? : Double, rtol? : Double, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], check_average? : Bool) -> @comparator.AccuracyResult raise InputError
 
+pub fn resolve_shapes(@common.TensorMetadata, shapes? : Map[String, ReadOnlyArray[Int32]], dimensions? : Map[String, Int32]) -> Map[String, ReadOnlyArray[Int32]] raise InputError
+
 pub fn samples(@data.Dataset, runner? : Int32) -> ReadOnlyArray[@comparator.Tensors] raise InputError
 
 pub fn save_npy(@comparator.Tensor) -> Bytes raise InputError
@@ -71,6 +88,8 @@ pub fn save_npy(@comparator.Tensor) -> Bytes raise InputError
 pub fn save_npz(@comparator.Tensors, compressed? : Bool) -> Bytes raise InputError
 
 pub fn saved_accuracy(@comparator.AccuracyResult) -> @comparator.SavedAccuracy raise InputError
+
+pub fn spec(String, String, ArrayView[@common.Dimension], min_shape? : ReadOnlyArray[Int32], max_shape? : ReadOnlyArray[Int32], docstring? : String) -> @common.TensorSpec
 
 pub fn top_k(@comparator.Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32], axis_by_name? : Map[String, Int32]) -> @comparator.Tensors raise InputError
 
@@ -86,6 +105,17 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
+type DataLoader
+pub fn DataLoader::inputs(Self) -> @data.Dataset raise InputError
+pub fn DataLoader::length(Self) -> Int32
+pub fn DataLoader::sample(Self, Int32) -> @comparator.Tensors raise InputError
+
+type DataLoaderCache
+pub fn DataLoaderCache::adapt(Self, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> Self raise InputError
+pub fn DataLoaderCache::inputs(Self) -> @data.Dataset
+pub fn DataLoaderCache::length(Self) -> Int32
+pub fn DataLoaderCache::sample(Self, Int32, metadata? : @common.TensorMetadata) -> @comparator.Tensors raise InputError
+
 type RunStream[T]
 pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
 pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool raise InputError
@@ -106,6 +136,8 @@ pub using @datatype {type DataType}
 pub using @data {type Dataset}
 
 pub using @comparator {type Decision}
+
+pub using @common {type Dimension}
 
 pub using @comparator {type ErrorSummary}
 
@@ -146,6 +178,10 @@ pub using @comparator {type Stats}
 pub using @comparator {type Tensor}
 
 pub using @comparator {type TensorInfo}
+
+pub using @common {type TensorMetadata}
+
+pub using @common {type TensorSpec}
 
 pub using @data {type TensorSummary}
 

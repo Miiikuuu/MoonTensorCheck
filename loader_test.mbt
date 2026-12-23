@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+test "Polygraphy seed plus iteration, mixed dtypes and scalar input" {
+  let metadata = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("a", "float32", [Fixed(2), Fixed(2)]),
+    @moon_tensor_check.spec("b", "int8", [Fixed(5)]),
+    @moon_tensor_check.spec("x", "float64", []),
+  ])
+  let loader = @moon_tensor_check.data_loader(metadata, iterations=2, ranges={
+    "b": (-2.0, 5.0),
+  })
+  let b = loader.sample(1)
+  let a = loader.sample(0)
+  assert_true(
+    a.get("a").unwrap().data ==
+    [
+      0.4170219898223877, 0.7203245162963867, 0.00011437481589382514, 0.3023325800895691,
+    ],
+  )
+  assert_true(a.get("b").unwrap().data == [5, 1, -1, 3, -2])
+  assert_true(a.get("x").unwrap().data == [0.0923385947687978])
+  assert_true(b.get("b").unwrap().data == [-2, -1, 3, 1, 5])
+  assert_true(b.get("x").unwrap().data == [0.3303348210038741])
+  assert_true(
+    @moon_tensor_check.compare(b, loader.sample(1), atol=0.0, rtol=0.0).passed,
+  )
+  @moon_tensor_check.check_inputs(metadata, a)
+  ignore(@test.expect_error(() => loader.sample(-1)))
+  ignore(@test.expect_error(() => loader.sample(2)))
+}
+
+///|
+test "shape constraints are shared across inputs and bounded per axis" {
+  let metadata = @moon_tensor_check.parse_metadata(
+    (
+      #|{"inputs":[
+      #| {"name":"x","shape":["batch",4],"min_shape":[2,4],"max_shape":[6,4],"dtype":"float32"},
+      #| {"name":"mask","shape":["batch",null],"min_shape":[3,1],"dtype":"bool"},
+      #| {"name":"axes","shape":[2],"dtype":"int64"}
+      #|]}
+    ),
+  )
+  let defaults = @moon_tensor_check.resolve_shapes(metadata)
+  assert_true(defaults["x"] == [3, 4] && defaults["mask"] == [3, 1])
+  let loader = @moon_tensor_check.data_loader(
+    metadata,
+    shapes={ "x": [5, 4] },
+    constants={ "axes": [0, 1] },
+  )
+  let data = loader.sample(0)
+  @moon_tensor_check.check_inputs(metadata, data)
+  assert_true(
+    data.get("mask").unwrap().shape == [5, 1] &&
+    data.get("axes").unwrap().data == [0, 1],
+  )
+  let inferred = @moon_tensor_check.from_feed_dict(data)
+  let restored = @moon_tensor_check.parse_metadata(
+    @json.to_json(inferred).stringify(),
+  )
+  @moon_tensor_check.check_inputs(restored, data)
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.resolve_shapes(metadata, dimensions={ "batch": 2 })
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.resolve_shapes(metadata, shapes={
+        "x": [4, 4],
+        "mask": [5, 1],
+      })
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.resolve_shapes(metadata, shapes={ "x": [3, 5] })
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.data_loader(metadata, ranges={ "axes": (0.1, 2.0) })
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.data_loader(metadata, seed=0xffffffffU, iterations=2)
+    }),
+  )
+}
+
+///|
+test "cache replay does not mutate or silently reinterpret the source" {
+  let values = @moon_tensor_check.from_tensors([
+    {
+      name: "image",
+      dtype: "float64",
+      shape: [1, 2, 2, 3],
+      data: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    },
+  ])
+  let inputs = @moon_tensor_check.input_cache(Inputs([values, values]))
+  let target = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("x", "float32", [Dynamic, Fixed(2)]),
+  ])
+  let adapted = inputs.adapt(
+    target,
+    mapping={ "x": "image" },
+    permutations={ "x": [0, 2, 3, 1] },
+    cast=true,
+    reshape=true,
+  )
+  let result = adapted.sample(1, metadata=target).get("x").unwrap()
+  assert_true(adapted.length() == 2 && result.shape == [6, 2])
+  assert_true(result.data == [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11])
+  let source = inputs.sample(1).get("image").unwrap()
+  assert_true(
+    source.dtype == "float64" &&
+    source.data[1] == 1 &&
+    source.shape == [1, 2, 2, 3],
+  )
+  ignore(@test.expect_error(() => inputs.sample(2)))
+  ignore(@test.expect_error(() => inputs.sample(0, metadata=target)))
+  ignore(
+    @test.expect_error(() => {
+      inputs.adapt(target, mapping={ "x": "image" }, cast=true)
+    }),
+  )
+  ignore(
+    @test.expect_error(() => {
+      inputs.adapt(target, mapping={ "x": "image" }, reshape=true)
+    }),
+  )
+}
+
+///|
+test "empty dimensions are safe to permute, ambiguous reshapes fail" {
+  let row = @moon_tensor_check.from_tensors([
+    { name: "x", dtype: "float32", shape: [0, 2147483647, 3], data: [], },
+  ])
+  let target = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("x", "float32", [
+      Fixed(3),
+      Fixed(0),
+      Fixed(2147483647),
+    ]),
+  ])
+  let result = @moon_tensor_check.coerce_inputs(row, target, permutations={
+    "x": [2, 0, 1],
+  })
+  assert_true(result.get("x").unwrap().data.is_empty())
+  let ambiguous = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("x", "float32", [Fixed(0), Dynamic]),
+  ])
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.coerce_inputs(row, ambiguous, reshape=true)
+    }),
+  )
+}
+
+///|
+test "integer draws can put a floating-point draw across a state boundary" {
+  let metadata = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("b", "int32", [Fixed(623)]),
+    @moon_tensor_check.spec("x", "float64", [Fixed(2)]),
+  ])
+  let loader = @moon_tensor_check.data_loader(metadata, seed=13U)
+  let sample = loader.sample(0)
+  assert_true(
+    sample.get("x").unwrap().data == [0.9452596147999075, 0.959969213401075],
+  )
+}

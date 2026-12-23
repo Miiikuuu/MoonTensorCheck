@@ -3,6 +3,10 @@
 ///|
 let data_usage =
   #|Usage: moontensorcheck data COMMAND FILE... -o OUTPUT [options]
+  #|  generate METADATA -o OUTPUT   Generate reproducible model inputs
+  #|  adapt METADATA INPUT -o FILE  Adapt cached inputs for another runner
+  #|  metadata FILE -o SPEC         Infer metadata from a sample
+  #|  check METADATA INPUT...       Check every feed against the metadata
   #|  convert   Read or write MoonTensorCheck and Polygraphy data
   #|  split     Write one JSON file per sample in a new or empty directory
   #|  concat    Append samples in file order
@@ -12,7 +16,8 @@ let data_usage =
   #|  --runner I      Select an output runner for conversion (zero-based)
   #|  --iteration I   Extract a single sample during conversion
   #|  --overwrite     Allow later tensors to replace earlier names during merge
-  #|Output paths must be new. --overwrite only affects duplicate tensor names.
+  #|Files must be new. Output directories must be new or empty.
+  #|Use data generate --help for input options. --overwrite only affects tensor names.
 
 ///|
 async fn load_data(path : String) -> @mtc.Dataset {
@@ -67,33 +72,53 @@ fn select_data(
 }
 
 ///|
+async fn prepare_directory(path : String) -> Unit {
+  @fs.mkdir(path, recursive=true, allow_existing=true)
+  guard @fs.readdir(path, include_hidden=true).is_empty() else {
+    raise @mtc.InvalidInput("\{path}: expected an empty output directory")
+  }
+}
+
+///|
+fn iteration_path(path : String, index : Int32) -> String {
+  let name = index.to_string().pad_start(10, '0')
+  "\{path}/\{name}.json"
+}
+
+///|
 async fn split_data(
   path : String,
   data : @mtc.Dataset,
   polygraphy : Bool,
 ) -> Unit {
-  @fs.mkdir(path, recursive=true, allow_existing=true)
-  guard @fs.readdir(path, include_hidden=true).is_empty() else {
-    raise @mtc.InvalidInput("\{path}: expected an empty output directory")
-  }
+  prepare_directory(path)
   let parts : Iter[@mtc.Dataset] = match data {
     Runs(runs) => runs.split().map(row => Runs(row))
     _ => @mtc.samples(data).iter().map(row => Outputs(row))
   }
   for i, row in parts.iter2() {
-    let name = i.to_string().pad_start(10, '0')
-    save_data("\{path}/\{name}.json", row, polygraphy)
+    save_data(iteration_path(path, i), row, polygraphy)
   }
 }
 
 ///|
 async fn data_command(args : ArrayView[String]) -> Int32 {
+  if args is ["adapt", .. tail] {
+    return adapt_inputs(tail)
+  }
+  if args is ["generate", .. tail] {
+    return generate_inputs(tail)
+  }
   if args.is_empty() || args.contains("-h") || args.contains("--help") {
     println(data_usage)
     return 0
   }
   let command = args[0]
-  guard command is ("convert" | "split" | "concat" | "merge" | "join") else {
+  if command == "check" {
+    return check_inputs(args[1:])
+  }
+  guard command
+    is ("metadata" | "convert" | "split" | "concat" | "merge" | "join") else {
     raise @mtc.InvalidInput(data_usage)
   }
   let paths = []
@@ -131,6 +156,22 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
   }
   guard !overwrite || command == "merge" else {
     raise @mtc.InvalidInput("--overwrite requires merge")
+  }
+  if command == "metadata" {
+    guard paths.length() == 1 && !polygraphy else {
+      raise @mtc.InvalidInput(
+        "data metadata expects one source and produces native metadata",
+      )
+    }
+    let sample = select_data(
+      load_data(paths[0]),
+      runner,
+      Some(iteration.unwrap_or(0)),
+    )
+    let inputs = @mtc.samples(sample)
+    let doc = @json.to_json(@mtc.from_feed_dict(inputs[0])).stringify(indent=2)
+    @fs.write_text(path, doc + "\n", create_mode=CreateNew)
+    return 0
   }
   if command == "convert" {
     guard paths.length() == 1 else {
