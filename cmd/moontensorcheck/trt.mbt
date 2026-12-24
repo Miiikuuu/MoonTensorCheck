@@ -2,17 +2,18 @@
 
 ///|
 fn converts_engine(args : ArrayView[String]) -> Bool {
+  let mut by_path = false
   for i, arg in args {
     if i + 1 < args.length() {
       if arg == "--convert-to" {
         return args[i + 1] is ("trt" | "engine" | "tensorrt")
       }
       if arg is ("-o" | "--output") && engine_path(args[i + 1]) {
-        return true
+        by_path = true
       }
     }
   }
-  false
+  by_path
 }
 
 ///|
@@ -82,7 +83,10 @@ async fn TrtArgs::build_engine(
 }
 
 ///|
-async fn convert_engine(argv : ArrayView[String]) -> Int32 {
+async fn convert_engine(
+  argv : ArrayView[String],
+  tf_source? : TfExportArgs,
+) -> Int32 {
   if argv.contains("-h") || argv.contains("--help") {
     println(trt_usage)
     return 0
@@ -93,7 +97,7 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
   let mut source = None
   let mut out = None
   let mut device = None
-  let mut json = false
+  let mut json = tf_source is Some(source) && source.json
   let mut kind = None
   let generation = Generation::new()
   let inputs = []
@@ -140,14 +144,19 @@ async fn convert_engine(argv : ArrayView[String]) -> Int32 {
     raise @mtc.InvalidInput(trt_usage)
   }
   require_calibration_options(trt, generation, inputs)
-  let model : @trt.Source = if files.directory is Some(dir) {
+  let settings = trt.settings(device)
+  let model : @trt.Source = if tf_source is Some(source) {
+    Memory(
+      source.export_model(file, target, directory?=files.directory).serialize(),
+    )
+  } else if files.directory is Some(dir) {
     Memory(load_graph(file, directory=dir).serialize())
   } else {
     File(file)
   }
   let built = trt.build_engine(
     model,
-    trt.settings(device),
+    settings,
     generation,
     Some(target),
     inputs~,

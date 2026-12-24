@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- [Convert trusted TensorFlow models to ONNX](docs/FRAMEWORKS.md#convert-tensorflow-to-onnx) with `convert --tf` or `@tf.to_onnx`. Carry port aliases into the exported graph, select the opset and control converter optimizations.
+- Validate the ONNX structure, reuse native graph edits and compare exported models with [Polygraphy and TensorFlow](tests/frameworks/test_tf.py) on saved inputs. [Benchmark complete exports](benchmarks/README.md#tensorflow-conversion).
+- [Build a TensorRT or RTX plan](docs/FRAMEWORKS.md#build-a-tensorrt-or-tensorrt-rtx-engine) directly from a TensorFlow graph. RTX now supports in-memory ONNX for inspection, compilation, packed inference and lazy runners.
+
 ## 0.14.0
 
 - [Find unbounded shape controls](docs/GRAPH.md#limit-data-dependent-sizes) on Range, Pad, Resize, Tile and Expand using `inspect model --list-unbounded-dds`.

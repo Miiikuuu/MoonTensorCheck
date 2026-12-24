@@ -4,6 +4,7 @@ package "Miiikuuu/moon_tensor_check/backend/tf"
 import {
   "Miiikuuu/moon_tensor_check",
   "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/internal/worker",
   "moonbitlang/core/json",
 }
@@ -16,6 +17,8 @@ pub fn open_packed(Options) -> @worker.PackedSession raise @moon_tensor_check.In
 pub fn options(Model, inputs? : Array[String], outputs? : Array[String], device? : String, threads? : Int32, gpu_memory_fraction? : Double, allow_growth? : Bool, use_xla? : Bool, optimize? : Bool, timeline_dir? : String, save_pb? : String, tensorboard_dir? : String, timeout_ms? : Int32) -> Options raise @moon_tensor_check.InputError
 
 pub fn runner(Options, name? : String) -> @base.Runner raise @moon_tensor_check.InputError
+
+pub fn to_onnx(Options, opset? : Int32, optimize? : Bool) -> @onnx.Model raise @moon_tensor_check.InputError
 
 // Errors
 

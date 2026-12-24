@@ -21,7 +21,7 @@ class FrameworkGuide(unittest.TestCase):
         pattern = r"\x60{3}(sh|bash)\n(.*?)\n\x60{3}"
         examples = re.findall(pattern, english, re.DOTALL)
         self.assertEqual(examples, re.findall(pattern, chinese, re.DOTALL))
-        self.assertEqual([kind for kind, _ in examples], ["bash", "sh"])
+        self.assertEqual([kind for kind, _ in examples], ["bash", "sh", "sh"])
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             (work / "examples").symlink_to(EXAMPLES, target_is_directory=True)
@@ -43,7 +43,7 @@ class FrameworkGuide(unittest.TestCase):
                     )
                     cmd = [sys.executable, *args[1:]]
                 results.append(invoke(*cmd, cwd=work).stdout)
-            self.assertEqual(len(results), 8)
+            self.assertEqual(len(results), 10)
             self.assertEqual(json.loads(results[2])["backend"], "pyt")
             self.assertEqual(json.loads(results[3])["backend"], "tf")
             for i, count in [(4, 2), (5, 1), (6, 1)]:
@@ -51,4 +51,6 @@ class FrameworkGuide(unittest.TestCase):
                 self.assertEqual(len(pairs), count)
                 self.assertTrue(all(p["matched"] == 5 for p in pairs))
             self.assertIn("Int64 limits", results[7])
+            self.assertEqual(json.loads(results[8])["opset"], 17)
+            self.assertEqual(json.loads(results[9])["pairs"][0]["matched"], 5)
             self.assertEqual(len(list((work / "target/framework-demo/timeline").iterdir())), 5)

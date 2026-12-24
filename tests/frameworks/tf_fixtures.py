@@ -29,6 +29,23 @@ def upstream(root, definition):
             np.savez(root / f"expected-{i}.npz", **result)
 
 
+def onnx_references(root, definition):
+    """Exercise upstream's default optimizer and an unoptimized opset 17 export."""
+    import onnx
+    from polygraphy.backend.onnx import OnnxFromTfGraph
+
+    graph = tf.Graph()
+    with graph.as_default():
+        tf.import_graph_def(definition, name="")
+    for opset, optimize in [(11, True), (17, False)]:
+        with graph.as_default():
+            converted = OnnxFromTfGraph(
+                (graph, ["y:0", "sum:0"]), opset=opset, optimize=optimize
+            )()
+        onnx.checker.check_model(converted)
+        onnx.save(converted, root / f"poly-{opset}.onnx")
+
+
 def checkpoint(root):
     graph = tf.Graph()
     with graph.as_default():
@@ -70,6 +87,7 @@ def main(root):
     definition = frozen()
     (root / "model.pb").write_bytes(definition.SerializeToString())
     upstream(root, definition)
+    onnx_references(root, definition)
     checkpoint(root)
     keras(root)
     saved(root)

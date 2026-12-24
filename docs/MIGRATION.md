@@ -22,6 +22,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.12, TensorRT-RTX | [Offline builds, device-specific targets, engine inspection, cached and streaming inference](RTX.md#english) | [CPU builds and optional device checks](../tests/rtx) with Polygraphy plans in both directions, profile ranges, error paths and JIT cache replay |
 | v0.13, TensorRT Python plugins | [Trusted registration for parsing, building, plan inspection, inference and plugin tuning](PYTHON_PLUGINS.md#english) | [GPU tests](../tests/accelerators/test_python_plugins.py) for device copies, plan exchange, graph replacements and worker cleanup |
 | v0.14, data-dependent shapes | [List runtime controls and insert typed upper bounds](GRAPH.md#limit-data-dependent-sizes) | [Discovery and runtime tests](../tests/backends/test_bounds.py) using Polygraphy, the ONNX checker and ONNX Runtime |
+| v0.15, TensorFlow conversion | [Export frozen graphs, checkpoints, Keras and SavedModel](FRAMEWORKS.md#convert-tensorflow-to-onnx) with optional tf2onnx and build engines | [Direct engine trials](../tests/accelerators/check_tensorflow.py). Compare default and unoptimized exports with [Polygraphy and TensorFlow outputs](../tests/frameworks/test_tf.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -46,6 +47,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.12 TensorRT-RTX | [离线构建、目标架构、引擎检查、缓存与流式运行](RTX.md#简体中文)。通过 Polygraphy 双向加载引擎，核对多组形状、设备推理和运行时缓存。 |
 | v0.13 TensorRT Python 插件 | [可信脚本注册、引擎构建与检查、推理和替换调优](PYTHON_PLUGINS.md#简体中文)。[GPU 测试](../tests/accelerators/test_python_plugins.py)覆盖设备复制、双向交换、图替换和工作进程退出。 |
 | v0.14 数据依赖形状 | [列出未设上限的尺寸控制张量并插入上限](GRAPH.md#限制依赖输入数据的尺寸)。与 Polygraphy 对照，使用 ONNX 检查器和 ONNX Runtime 验证结构、类型和执行结果。 |
+| v0.15 TensorFlow 转换 | [导出冻结图、检查点、Keras 和 SavedModel](FRAMEWORKS.md#将-tensorflow-转为-onnx)。沿用端口别名，用 Polygraphy、TensorFlow 和 ONNX Runtime 逐轮验证。[核对两种引擎](../tests/accelerators/check_tensorflow.py)。 |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

@@ -35,6 +35,8 @@ Use `--compute-capabilities` for explicit major.minor pairs or `--use-gpu` for t
 
 ### Check on a GPU
 
+The [MoonBit example](../examples/rtx/main.mbt) calls `inspect(Memory(data))` and `build_bytes(data)` with a self-contained ONNX model. For a model with external weights use `build(path)`. The `--memory` command below compiles ONNX bytes in a lazy runner and a packed session. [TensorFlow conversion](FRAMEWORKS.md#english) uses the same binary transfer.
+
 Use a compatible device and driver. The following commands select the current GPU, compare three identical batches against ONNX Runtime at zero tolerance, save the inputs, and replay them with a runtime compilation cache. The [packed example](../examples/rtx) then checks that the first result survives a batch size change.
 
 ```sh
@@ -42,6 +44,7 @@ moon run cmd/moontensorcheck -- run target/rtx-demo/models/baseline.onnx --onnxr
 moon run cmd/moontensorcheck -- inspect model target/rtx-demo/gpu.rtx --show layers --json
 moon run cmd/moontensorcheck -- run target/rtx-demo/models/baseline.onnx target/rtx-demo/gpu.rtx --stream --load-inputs target/rtx-demo/feeds.json --load-runtime-cache target/rtx-demo/jit.cache --rtx-specialization eager --atol 0 --rtol 0 --json
 moon run examples/rtx -- --gpu
+moon run examples/rtx -- --gpu --memory
 ```
 
 Both comparisons should report three matches. Change the baseline path in the replay to `changed.onnx` to detect a 0.125 bias. Use a fresh cache destination with `--save-runtime-cache`. A runtime cache belongs to an engine and its device environment. `--rtx-specialization` selects `lazy` (default), `eager` or `none` for dynamic shapes. Files ending in `.rtx` select this backend automatically. Use `--convert-to rtx` for a different output suffix and select `--rtx` explicitly for a plan with a standard engine suffix. The example uses linear host and device ports. Apply ONNX edits to a separate file before building. The session releases its buffers and CUDA stream on close.
@@ -89,6 +92,8 @@ moon run examples/rtx
 
 ### GPU 对照
 
+[MoonBit 示例](../examples/rtx/main.mbt)通过 `inspect(Memory(data))` 和 `build_bytes(data)` 读取包含全部权重的 ONNX 字节。外置权重模型请用 `build(path)`。下方 `--memory` 命令会把模型字节分别交给延迟加载的 Runner 和原始字节会话编译。[TensorFlow 转换](FRAMEWORKS.md#简体中文)也采用同样的二进制传输。
+
 以下示例使用当前 GPU，给 ONNX Runtime 和 RTX 提供相同的三批输入，按零容差核对。保存输入和运行时编译缓存后，流式复现同一组结果。最后的[原始字节示例](../examples/rtx)检查切换批量后先前输出是否仍有效。
 
 ```sh
@@ -96,6 +101,7 @@ moon run cmd/moontensorcheck -- run target/rtx-demo/models/baseline.onnx --onnxr
 moon run cmd/moontensorcheck -- inspect model target/rtx-demo/gpu.rtx --show layers --json
 moon run cmd/moontensorcheck -- run target/rtx-demo/models/baseline.onnx target/rtx-demo/gpu.rtx --stream --load-inputs target/rtx-demo/feeds.json --load-runtime-cache target/rtx-demo/jit.cache --rtx-specialization eager --atol 0 --rtol 0 --json
 moon run examples/rtx -- --gpu
+moon run examples/rtx -- --gpu --memory
 ```
 
 两次比较都应匹配三轮。将回放命令中的原模型换成 `changed.onnx` 可复现 0.125 的偏差。`--save-runtime-cache` 使用新路径，缓存要与引擎和设备环境匹配。`--rtx-specialization` 支持 `lazy`（默认）、`eager` 和 `none` 三种动态形状编译策略。`.rtx` 文件自动选用此后端。其他文件名可用 `--convert-to rtx` 指定转换类型，使用普通引擎扩展名时推理需显式传 `--rtx`。示例使用线性布局的主机或设备端口。需要修改 ONNX 图时，先将改动保存到独立文件。会话关闭时释放缓冲区和 CUDA 流。

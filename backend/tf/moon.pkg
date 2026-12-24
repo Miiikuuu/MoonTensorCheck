@@ -1,6 +1,7 @@
 import {
   "Miiikuuu/moon_tensor_check" @mtc,
   "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/internal/worker",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
@@ -19,6 +20,11 @@ options(
       "input": "adapter.py",
       "output": "adapter.generated.mbt",
       "command": "moon tool embed --text -i $input -o $output --name adapter_code",
+    },
+    {
+      "input": "export.py",
+      "output": "export.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name export_code",
     },
   ],
 )

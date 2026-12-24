@@ -251,9 +251,16 @@ pub fn runner(
   config : Json,
   interpreter? : String,
   timeout_ms~ : Int32 = 120000,
+  attachments~ : ArrayView[Bytes] = [],
 ) -> @base.Runner raise @mtc.InputError {
   @base.Runner::new(name, () => {
-    let session = start(adapter, config, interpreter?, timeout_ms~)
+    let session = start(
+      adapter,
+      config,
+      interpreter?,
+      timeout_ms~,
+      attachments~,
+    )
     @base.Session::{
       inputs: session.inputs,
       infer: feed => session.infer(feed),

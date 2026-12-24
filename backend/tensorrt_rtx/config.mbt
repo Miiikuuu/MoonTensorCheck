@@ -59,11 +59,20 @@ pub fn config(
 }
 
 ///|
-/// One trusted ONNX file or a serialized TensorRT-RTX engine. Regular
-/// TensorRT engines use the separate backend/trt package.
+/// One trusted ONNX model (a file or self-contained ModelProto) or a
+/// serialized TensorRT-RTX engine file. Use a path for external weights.
 pub(all) enum Source {
   Onnx(String)
+  Memory(Bytes)
   Engine(String)
+}
+
+///|
+fn Source::attachments(self : Source) -> Array[Bytes] {
+  match self {
+    Memory(data) => [data]
+    _ => []
+  }
 }
 
 ///|
@@ -135,16 +144,24 @@ fn Options::request(
     )
   }
   let path = match source {
-    Onnx(path) => path
+    Onnx(path) => Some(path)
+    Memory(data) => {
+      guard !data.is_empty() else {
+        raise @mtc.InvalidInput("empty ONNX model")
+      }
+      None
+    }
     Engine(path) => {
       guard builder is None else {
         raise @mtc.InvalidInput("builder settings require an ONNX source")
       }
-      path
+      Some(path)
     }
   }
-  valid_text(path)
-  if action != "run" && source is Onnx(_) && self.profile != 0 {
+  if path is Some(file) {
+    valid_text(file)
+  }
+  if action != "run" && !(source is Engine(_)) && self.profile != 0 {
     raise @mtc.InvalidInput("profile selection requires an engine")
   }
   let config = match builder {
@@ -153,7 +170,7 @@ fn Options::request(
   }
   {
     "action": @json.to_json(action),
-    "path": @json.to_json(path),
+    "path": @worker.optional(path),
     "engine": @json.to_json(source is Engine(_)),
     "builder": config.json,
     "layers": @json.to_json(layers),

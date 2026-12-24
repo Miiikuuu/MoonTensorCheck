@@ -182,6 +182,17 @@ The TensorFlow reference uses Polygraphy 0.53.6 `TfRunner` with a TensorFlow 2.2
 
 The separate worker adds communication and buffer costs, especially for small PyTorch models and large host tensors. The packed interface avoids conversion to comparison values. Linux uses a shared mapping for eligible frames. Run with `MTC_WORKER_SHM=0` to measure the socket fallback.
 
+### TensorFlow conversion
+
+With the [CPU framework environment](../docs/FRAMEWORKS.md#english) and a release build, run `taskset -c 6 python benchmarks/conversion.py --widths 16 262144 --trials 4 --opset 17`. Use a permitted core on your host. [Four trials](conversion.csv) alternate the first exporter and launch a new process for each file. Times include startup, framework imports, reading a frozen graph, both tf2onnx optimization steps, the ONNX checker and writing the result. Input generation and numerical checks are outside the timer. Both exports must match the NumPy ReLU and row sums exactly on ONNX Runtime.
+
+| Bias elements | MoonTensorCheck median | Polygraphy median |
+| ---: | ---: | ---: |
+| 16 | 2,092.7 ms | 2,223.3 ms |
+| 262,144 | 2,139.4 ms | 2,248.5 ms |
+
+This run used TensorFlow CPU 2.22.1, tf2onnx 1.17.0 and Polygraphy 0.53.6 with one CPU thread on a shared host. The medians differed by 5–6% and the larger model had overlapping trial ranges. Both paths rely on the same converter. These timings describe one-off exports, including process startup.
+
 ### LPIPS image comparison
 
 [Prepare the graph](../docs/PERCEPTUAL.md#english) and run `taskset -c 6 python benchmarks/perceptual.py target/perceptual/alex.onnx --trials 3 --repeats 31` on Linux. Each trial warms up five times and measures 31 full comparisons on one thread, with the inputs in memory and the models already open. The [raw trial medians](perceptual.csv) below use an Intel Core i7-13700H, ONNX Runtime 1.32.0, PyTorch 2.16.0+cpu and Polygraphy 0.53.6. CPU 6 was available on this machine. Choose a core available on yours.
@@ -299,6 +310,12 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 按[框架说明](../docs/FRAMEWORKS.md#简体中文)准备环境，执行 `taskset -c 6 python benchmarks/frameworks.py --backend tf --repeats 51`，再换为 `pyt` 和 CUDA 环境的 `pyt-cuda`。[表格](#framework-runners)和[原始记录](frameworks.csv)使用 i7-13700H、单线程、RTX 4060 笔记本 GPU，预热 5 次，取 3 组中位数。每次输入 1 × N 的 FP32 张量，做 ReLU 和行求和。以完整调用的微秒数比较，启动和验证时间另计。
 
 TensorFlow 2.22.1 用兼容会话接入 Polygraphy 0.53.6。PyTorch 2.16.0 的 CPU 对照直接运行模型，CUDA 对照调用原版 `PytRunner`。后者的计算路径使用 NumPy 类型，校验器要求 Polygraphy 类型，因此在计时前验证输入并关闭其重复校验。CUDA 内部计时的同步范围不同。独立进程仍有通信和缓冲区开销，原始字节接口省去转换。设置 `MTC_WORKER_SHM=0` 可单独测量套接字路径。
+
+### TensorFlow 转换
+
+配置好 [CPU 框架环境](../docs/FRAMEWORKS.md#简体中文)和发布版后，执行 `taskset -c 6 python benchmarks/conversion.py --widths 16 262144 --trials 4 --opset 17`，按机器情况选择可用的 CPU 核心。[四轮原始记录](conversion.csv)交替指定先运行的工具。每次都启动新进程，计入框架导入、读取冻结图、两阶段优化、ONNX 检查和写盘。输入生成与数值验证在计时以外进行。两个模型都要在 ONNX Runtime 上逐元素匹配 NumPy 计算的 ReLU 和逐行求和。
+
+测试使用 TensorFlow CPU 2.22.1、tf2onnx 1.17.0 和 Polygraphy 0.53.6，在共享主机上绑定一个 CPU 核心。偏置长度为 16 时，MoonTensorCheck 与 Polygraphy 耗时中位数分别为 2,092.7 和 2,223.3 毫秒。长度为 262,144 时分别为 2,139.4 和 2,248.5 毫秒。两组中位数相差约 5% 到 6%，较大模型的耗时区间有重叠。两端都使用 tf2onnx，数据反映包含启动时间的单次导出开销。
 
 ### LPIPS 图像比较
 

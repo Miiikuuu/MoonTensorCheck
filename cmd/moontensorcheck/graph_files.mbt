@@ -186,7 +186,10 @@ async fn GraphFiles::save(
 }
 
 ///|
-async fn convert_graph(args : ArrayView[String]) -> Int32 {
+async fn convert_graph(
+  args : ArrayView[String],
+  tf_source? : TfExportArgs,
+) -> Int32 {
   let rest = []
   let mut format = None
   for i = 0; i < args.length(); i = i + 1 {
@@ -209,9 +212,25 @@ async fn convert_graph(args : ArrayView[String]) -> Int32 {
   guard edit.target.to_lower().has_suffix(".onnx") || format == Some("onnx") else {
     raise @mtc.InvalidInput("expected a .onnx output or --convert-to onnx")
   }
-  let graph = load_graph(edit.source, directory?=files.directory)
+  let graph = if tf_source is Some(source) {
+    source.export_model(edit.source, edit.target, directory?=files.directory)
+  } else {
+    load_graph(edit.source, directory?=files.directory)
+  }
   let result = edit.apply(graph)
   files.save(edit.target, result, verify=edit.verify)
-  println("saved \{edit.target}")
+  if tf_source is Some(source) && source.json {
+    let report : Json = {
+      "path": @json.to_json(edit.target),
+      "opset": @json.to_json(source.opset),
+      "optimize": @json.to_json(source.optimize),
+      "inputs": @json.to_json(result.info().inputs),
+      "outputs": @json.to_json(result.info().outputs),
+      "nodes": @json.to_json(result.info().nodes.length()),
+    }
+    println(report.stringify())
+  } else {
+    println("saved \{edit.target}")
+  }
   0
 }

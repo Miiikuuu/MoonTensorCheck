@@ -57,6 +57,11 @@ async fn save(
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
+  #|       moontensorcheck convert --tf TRUSTED_MODEL -o OUTPUT.onnx [--opset N]
+  #|       moontensorcheck convert --tf TRUSTED_MODEL -o OUTPUT.engine|OUTPUT.rtx
+  #|  --tf-inputs NAME... --tf-outputs NAME...    Bind [ALIAS=]PORT for export
+  #|  --no-tf2onnx-optimize         Skip TensorFlow and ONNX conversion optimizers
+  #|  --opset N                     TensorFlow conversion opset, default 11
   #|  --external-data-dir DIR       Read existing data relative to DIR
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --save-external-data [FILE]   Split large weights into a sibling file
@@ -67,6 +72,20 @@ let convert_usage =
 
 ///|
 async fn convert(args : ArrayView[String]) -> Int32 {
+  if args.contains("--tf") {
+    if args.contains("-h") || args.contains("--help") {
+      println(convert_usage)
+      return 0
+    }
+    let (tf_source, rest) = tf_export_args(args)
+    if converts_rtx(rest[:]) {
+      return rtx_command("convert", rest[:], tf_source~)
+    }
+    if converts_engine(rest[:]) {
+      return convert_engine(rest[:], tf_source~)
+    }
+    return convert_graph(rest[:], tf_source~)
+  }
   if converts_rtx(args) {
     return rtx_command("convert", args)
   }

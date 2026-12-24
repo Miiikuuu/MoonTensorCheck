@@ -31,9 +31,36 @@ moon run cmd/moontensorcheck -- run target/framework-demo/baseline.onnx --pyt ex
 moon run cmd/moontensorcheck -- run target/framework-demo/baseline.onnx --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --load-inputs target/framework-demo/feeds.json --stream --save-timeline target/framework-demo/timeline --atol 0 --rtol 0 --json
 moon run cmd/moontensorcheck -- --runs target/framework-demo/runs.json --pair 0 2 --atol 0 --rtol 0 --json
 moon run examples/frameworks
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --verify -o target/framework-demo/export.onnx --json
+moon run cmd/moontensorcheck -- run target/framework-demo/export.onnx --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --load-inputs target/framework-demo/feeds.json --stream --atol 0 --rtol 0 --json
 ```
 
 Inspection shows `x` with shape `["batch", 2]` for PyTorch. The TensorFlow bindings give `x:0`, `y:0` and `sum:0` the public names `x`, `y` and `sum`. Expect two adjacent pairs with `matched: 5` and no mismatches. The next command replays the same five inputs one at a time and writes Chrome trace files `run-0` through `run-4`. The saved report checks the other pair using only the output file. The [MoonBit example](../examples/frameworks/main.mbt) round-trips both Int64 limits and an empty tensor without conversion to double precision.
+
+### Convert TensorFlow to ONNX
+
+The last two commands export the frozen graph with opset 17 and compare it with the original TensorFlow session on the five saved feeds. Look for five matched iterations. Both outputs use zero tolerance. The converter checks the ONNX structure before returning the model. Add `--verify` to validate the final graph with ONNX Runtime. Use a new output path for every conversion.
+
+`convert --tf` accepts the same trusted sources and port bindings as `run --tf`. Input and output aliases become ONNX tensor names. Omit `--opset` for Polygraphy's default of 11. The pinned tf2onnx 1.17.0 package supports opsets through 18. `--no-tf2onnx-optimize` skips its TensorFlow and ONNX optimization passes. `--freeze-graph` separately applies TensorFlow inference optimization during loading. Check the actual export for unsupported operators and name collisions.
+
+The [MoonBit API](../backend/tf/export.mbt) returns an editable model from `@tf.to_onnx(settings, opset=17)`. It uses the existing worker and a binary frame. The CLI can [select outputs, fold constants or split external weights](GRAPH.md#english) before saving the model. Converting a model does not start a PyTorch session. The core tensor comparison library requires none of these Python packages.
+
+Polygraphy 0.53.6 requests TensorFlow 1.x and reports a version mismatch on TensorFlow 2.22.1. The [oracle](../tests/frameworks/tf_fixtures.py) invokes its unmodified `OnnxFromTfGraph` with the frozen graph as the active default. Both paths use the same tf2onnx installation. The tests also compare every output with independent `TfRunner` results on saved inputs.
+
+### Build a TensorRT or TensorRT-RTX engine
+
+Start with the frozen graph from the walkthrough. For the first conversion set up the [TensorRT bridge](TENSORRT.md#english) and a compatible GPU. For the second set up the [RTX worker](RTX.md#english). It can compile offline for SM89. Run just the command matching your SDK.
+
+```sh
+export MTC_TF_PYTHON="$PWD/.local/frameworks/bin/python"
+export MTC_RTX_PYTHON="$PWD/.local/rtx/bin/python"
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --trt-min-shapes x:[1,2] --trt-opt-shapes x:[4,2] --trt-max-shapes x:[64,2] -o target/framework-demo/direct.engine --json
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --trt-min-shapes x:[1,2] --trt-opt-shapes x:[4,2] --trt-max-shapes x:[64,2] --compute-capabilities 8.9 -o target/framework-demo/direct.rtx --json
+```
+
+The profile covers batches of 1 through 64 with 2 values per row. The TensorFlow worker exits before compilation starts. Both builders consume the exported bytes in memory. To inspect or edit the intermediate ONNX graph, export to a separate file first.
+
+With both SDKs and a compatible GPU, run `PYTHONPATH=tests:tests/accelerators python -m unittest -v check_tensorflow`. The [test](../tests/accelerators/check_tensorflow.py) compares both engines against five saved TensorFlow runs at zero tolerance, checks the offline target and refuses to replace existing files.
 
 ### Supply your own model
 
@@ -80,9 +107,36 @@ moon run cmd/moontensorcheck -- run target/framework-demo/baseline.onnx --pyt ex
 moon run cmd/moontensorcheck -- run target/framework-demo/baseline.onnx --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --load-inputs target/framework-demo/feeds.json --stream --save-timeline target/framework-demo/timeline --atol 0 --rtol 0 --json
 moon run cmd/moontensorcheck -- --runs target/framework-demo/runs.json --pair 0 2 --atol 0 --rtol 0 --json
 moon run examples/frameworks
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --verify -o target/framework-demo/export.onnx --json
+moon run cmd/moontensorcheck -- run target/framework-demo/export.onnx --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --load-inputs target/framework-demo/feeds.json --stream --atol 0 --rtol 0 --json
 ```
 
 检查结果中，PyTorch 输入 `x` 的形状为 `["batch", 2]`。TensorFlow 的绑定将 `x:0`、`y:0`、`sum:0` 分别对齐到 `x`、`y`、`sum`。两组相邻比较应各有 `matched: 5`，没有失败。接着逐轮回放同一组输入，生成 `run-0` 至 `run-4` 五个 Chrome 时间线文件。读取已保存的输出即可复核第 0 和第 2 个运行器。[MoonBit 示例](../examples/frameworks/main.mbt)还验证了原始字节接口能准确保留 Int64 两个极值和空张量。
+
+### 将 TensorFlow 转为 ONNX
+
+最后两条命令使用 opset 17 导出冻结图，并在五份已保存输入上对照原 TensorFlow 会话。预期五轮全部匹配，两个输出都按零容差检查。转换器在返回模型前检查 ONNX 结构。加 `--verify` 会用 ONNX Runtime 验证最终计算图。每次转换请使用新的输出路径。
+
+`convert --tf` 复用 `run --tf` 的可信模型加载方式和端口绑定，别名会成为 ONNX 张量名。省略 `--opset` 时沿用 Polygraphy 的默认值 11。固定版本 tf2onnx 1.17.0 支持到 opset 18。`--no-tf2onnx-optimize` 跳过转换期间的 TensorFlow 和 ONNX 优化。加载时的 TensorFlow 推理优化由 `--freeze-graph` 单独控制。实际转换还取决于算子支持和名称冲突情况。
+
+[MoonBit API](../backend/tf/export.mbt) 通过 `@tf.to_onnx(settings, opset=17)` 返回可编辑模型，复用现有工作进程和二进制传输。CLI 可以在保存前[选择输出、折叠常量或拆分外部权重](GRAPH.md#简体中文)。转换模型无需启动 PyTorch 会话。核心张量比较库无需安装这些 Python 包。
+
+Polygraphy 0.53.6 要求 TensorFlow 1.x，在 TensorFlow 2.22.1 下会提示版本不匹配。[对照代码](../tests/frameworks/tf_fixtures.py)把冻结图设为当前默认图，再调用未经修改的 `OnnxFromTfGraph`。两条转换路径共用同一个 tf2onnx 安装。测试还会用保存的输入逐元素核对 `TfRunner` 产生的结果。
+
+### 构建 TensorRT 或 TensorRT-RTX 引擎
+
+沿用上面的冻结图。第一条转换命令需要[配置 TensorRT 原生模块](TENSORRT.md#简体中文)和兼容的 GPU。第二条需要[配置 RTX 工作进程](RTX.md#简体中文)，支持离线编译 SM89 引擎。可以只运行当前 SDK 对应的命令。
+
+```sh
+export MTC_TF_PYTHON="$PWD/.local/frameworks/bin/python"
+export MTC_RTX_PYTHON="$PWD/.local/rtx/bin/python"
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --trt-min-shapes x:[1,2] --trt-opt-shapes x:[4,2] --trt-max-shapes x:[64,2] -o target/framework-demo/direct.engine --json
+moon run cmd/moontensorcheck -- convert --tf target/framework-demo/model.pb --tf-inputs x=x:0 --tf-outputs y=y:0 sum=sum:0 --opset 17 --trt-min-shapes x:[1,2] --trt-opt-shapes x:[4,2] --trt-max-shapes x:[64,2] --compute-capabilities 8.9 -o target/framework-demo/direct.rtx --json
+```
+
+这组配置允许 1 到 64 行输入，每行 2 个数。TensorFlow 进程先退出，构建器再从内存接收导出的模型。需要检查或修改中间图时，先单独导出 ONNX 文件。
+
+两种 SDK 和兼容的 GPU 都就绪后，执行 `PYTHONPATH=tests:tests/accelerators python -m unittest -v check_tensorflow`。[对照测试](../tests/accelerators/check_tensorflow.py)用保存的五批 TensorFlow 结果逐一核对两种引擎，容差为零，同时检查离线编译目标和文件防覆盖。
 
 ### 接入自己的模型
 

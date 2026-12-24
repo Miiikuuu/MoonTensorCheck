@@ -78,7 +78,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Packed GPU example](examples/trt) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) |
 | Diagnose precision loss | [Calibrate INT8](docs/CALIBRATION.md#english) · [Repeat builds and isolate layers](docs/ENGINE_DEBUG.md#english) |
 | Develop custom operators | [CPU references](docs/PLUGINREF.md#english) · [Match, replace and tune subgraphs](docs/PLUGINS.md#english) · [TensorRT Python plugins](docs/PYTHON_PLUGINS.md#english) |
-| Adapt a model for deployment | [Graph and builder templates](docs/TEMPLATES.md#english) · [Attention and MLP sharding with two simulated CPU ranks](docs/SHARD.md#english) |
+| Adapt a model for deployment | [TensorFlow to ONNX or an engine](docs/FRAMEWORKS.md#convert-tensorflow-to-onnx) · [Graph and builder templates](docs/TEMPLATES.md#english) · [Attention and MLP sharding with two simulated CPU ranks](docs/SHARD.md#english) |
 
 ### Per-output tolerances
 
@@ -235,7 +235,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.14.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.15.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -412,7 +412,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [GPU 原始字节示例](examples/trt) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) |
 | 定位精度损失 | [校准 INT8](docs/CALIBRATION.md#简体中文) · [重复构建并定位问题层](docs/ENGINE_DEBUG.md#简体中文) |
 | 开发自定义算子 | [CPU 参考实现](docs/PLUGINREF.md#简体中文) · [匹配、替换和调优子图](docs/PLUGINS.md#简体中文) · [TensorRT Python 插件](docs/PYTHON_PLUGINS.md#简体中文) |
-| 调整模型以便部署 | [生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文) · [切分注意力和 MLP，在 CPU 上模拟两个分片](docs/SHARD.md#简体中文) |
+| 调整模型以便部署 | [将 TensorFlow 转为 ONNX 或引擎](docs/FRAMEWORKS.md#将-tensorflow-转为-onnx) · [生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文) · [切分注意力和 MLP，在 CPU 上模拟两个分片](docs/SHARD.md#简体中文) |
 
 ### 按张量设置容差
 
@@ -569,7 +569,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.14.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.15.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

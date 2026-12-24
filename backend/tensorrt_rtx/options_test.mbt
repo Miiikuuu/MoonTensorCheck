@@ -6,6 +6,18 @@ test "TensorRT-RTX options validate without opening a device or loading Python" 
   let runner = @tensorrt_rtx.runner(Onnx("local.onnx"), builder=config)
   assert_false(runner.is_active())
   assert_eq(runner.name(), "rtx")
+  let memory = @tensorrt_rtx.runner(Memory(b"delayed"), builder=config)
+  assert_false(memory.is_active())
+  ignore(@test.expect_error(() => @tensorrt_rtx.runner(Memory(b""))))
+  ignore(@test.expect_error(() => @tensorrt_rtx.build_bytes(b"")))
+  ignore(
+    @test.expect_error(() => {
+      @tensorrt_rtx.inspect(
+        Memory(b"model"),
+        settings=@tensorrt_rtx.options(profile=1),
+      )
+    }),
+  )
   ignore(
     @test.expect_error(() => {
       @tensorrt_rtx.config(use_gpu=true, compute_capabilities=[(8, 9)])

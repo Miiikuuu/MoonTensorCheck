@@ -16,12 +16,14 @@ fn adapter() -> String {
 fn start(
   request : Json,
   timeout : Int32,
+  attachments~ : ArrayView[Bytes] = [],
 ) -> @worker.Session raise @mtc.InputError {
   @worker.start(
     adapter(),
     request,
     interpreter?=@env.get_env_var("MTC_RTX_PYTHON"),
     timeout_ms=timeout,
+    attachments~,
   )
 }
 
@@ -53,6 +55,7 @@ pub fn inspect(
   let session = start(
     opts.request("inspect", source, builder, layers~),
     opts.timeout_ms,
+    attachments=source.attachments()[:],
   )
   defer session.close()
   result(session.info())
@@ -65,10 +68,31 @@ pub fn build(
   builder? : Config,
   settings? : Options,
 ) -> BuildResult raise @mtc.InputError {
+  compile_source(Onnx(path), builder, settings)
+}
+
+///|
+/// Compile a trusted self-contained ONNX ModelProto in the SDK worker.
+/// Pass a file to build instead if initializers refer to external data.
+pub fn build_bytes(
+  model : Bytes,
+  builder? : Config,
+  settings? : Options,
+) -> BuildResult raise @mtc.InputError {
+  compile_source(Memory(model), builder, settings)
+}
+
+///|
+fn compile_source(
+  source : Source,
+  builder : Config?,
+  settings : Options?,
+) -> BuildResult raise @mtc.InputError {
   let opts = if settings is Some(value) { value } else { options() }
   let session = start(
-    opts.request("build", Onnx(path), builder),
+    opts.request("build", source, builder),
     opts.timeout_ms,
+    attachments=source.attachments()[:],
   ).packed()
   defer session.close()
   let metadata = result(session.info())
@@ -98,6 +122,7 @@ pub fn runner(
     opts.request("run", source, builder),
     interpreter?=@env.get_env_var("MTC_RTX_PYTHON"),
     timeout_ms=opts.timeout_ms,
+    attachments=source.attachments()[:],
   )
 }
 
@@ -113,5 +138,9 @@ pub fn open_packed(
   settings? : Options,
 ) -> PackedSession raise @mtc.InputError {
   let opts = if settings is Some(value) { value } else { options() }
-  start(opts.request("run", source, builder), opts.timeout_ms).packed()
+  start(
+    opts.request("run", source, builder),
+    opts.timeout_ms,
+    attachments=source.attachments()[:],
+  ).packed()
 }

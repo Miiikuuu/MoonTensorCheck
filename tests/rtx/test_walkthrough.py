@@ -35,7 +35,7 @@ def walkthrough(case, device):
             if argv[:4] == ["moon", "run", "cmd/moontensorcheck", "--"]:
                 cmd = [CLI, *argv[4:]]
             elif argv[:3] == ["moon", "run", "examples/rtx"]:
-                case.assertIn(argv[3:], [[], ["--", "--gpu"]])
+                case.assertIn(argv[3:], [[], ["--", "--gpu"], ["--", "--gpu", "--memory"]])
                 cmd = [CLI.parents[2] / "examples/rtx/rtx.exe", *argv[4:]]
             else:
                 case.assertEqual(
@@ -48,12 +48,13 @@ def walkthrough(case, device):
         case.assertEqual(json.loads(outputs[3])["targets"], ["SM89", "SM120"])
         case.assertIn("Compiled", outputs[4])
         if device:
-            case.assertEqual(len(outputs), 9)
+            case.assertEqual(len(outputs), 10)
             case.assertEqual(json.loads(outputs[6])["kind"], "engine")
             for item in (outputs[5], outputs[7]):
                 (pair,) = json.loads(item)["pairs"]
                 case.assertEqual(pair["matched"], 3)
             case.assertIn("retained outputs", outputs[8])
+            case.assertIn("retained outputs", outputs[9])
         else:
             case.assertEqual(len(outputs), 5)
 

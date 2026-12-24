@@ -47,37 +47,44 @@ def port(alias, tensor):
     return {"name": alias, "dtype": tensor.dtype.name, "shape": tensor.shape.as_list()}
 
 
+def graph_environment(config):
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+    if config["device"] == "cpu":
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+
+    import tensorflow as tf
+
+    device = config["device"]
+    if device != "cpu":
+        gpus = tf.config.list_physical_devices("GPU")
+        idx = int(device.partition(":")[2] or 0)
+        if idx >= len(gpus):
+            raise RuntimeError(f"TensorFlow device unavailable: {device}")
+        tf.config.set_visible_devices([gpus[idx]], "GPU")
+    v1 = tf.compat.v1
+    session_config = v1.ConfigProto(
+        intra_op_parallelism_threads=config["threads"],
+        inter_op_parallelism_threads=1,
+        device_count={"GPU": int(device != "cpu")},
+        gpu_options=v1.GPUOptions(
+            per_process_gpu_memory_fraction=config["fraction"],
+            allow_growth=config["growth"],
+        ),
+    )
+    if config["xla"]:
+        session_config.graph_options.optimizer_options.global_jit_level = (
+            v1.OptimizerOptions.ON_1
+        )
+    return tf, session_config
+
+
 class GraphSession:
     borrow_inputs = True
 
     def __init__(self, config):
-        os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-        if config["device"] == "cpu":
-            os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-
-        import tensorflow as tf
-
-        device = config["device"]
-        if device != "cpu":
-            gpus = tf.config.list_physical_devices("GPU")
-            idx = int(device.partition(":")[2] or 0)
-            if idx >= len(gpus):
-                raise RuntimeError(f"TensorFlow device unavailable: {device}")
-            tf.config.set_visible_devices([gpus[idx]], "GPU")
+        tf, session_config = graph_environment(config)
         v1 = self.v1 = tf.compat.v1
-        session_config = v1.ConfigProto(
-            intra_op_parallelism_threads=config["threads"],
-            inter_op_parallelism_threads=1,
-            device_count={"GPU": int(device != "cpu")},
-            gpu_options=v1.GPUOptions(
-                per_process_gpu_memory_fraction=config["fraction"],
-                allow_growth=config["growth"],
-            ),
-        )
-        if config["xla"]:
-            session_config.graph_options.optimizer_options.global_jit_level = (
-                v1.OptimizerOptions.ON_1
-            )
+        device = config["device"]
         graph, inputs, outputs = load_graph(tf, config, session_config)
         self.inputs = {k: graph.get_tensor_by_name(v) for k, v in inputs.items()}
         self.outputs = {k: graph.get_tensor_by_name(v) for k, v in outputs.items()}

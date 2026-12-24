@@ -116,7 +116,7 @@ def add_profiles(builder, network, config, profiles):
 
 
 class Compilation:
-    def __init__(self, options, logger):
+    def __init__(self, options, logger, model=None):
         settings = options["builder"]
         self.builder = rtx.Builder(logger)
         self.network = self.builder.create_network(0)
@@ -137,7 +137,12 @@ class Compilation:
                 raise ValueError("unsupported workspace size")
         if not self.parser.set_builder_config(config):
             raise ValueError("cannot configure the TensorRT-RTX ONNX parser")
-        if not self.parser.parse_from_file(options["path"]):
+        parsed = (
+            self.parser.parse_from_file(options["path"])
+            if model is None
+            else self.parser.parse(model)
+        )
+        if not parsed:
             errors = [str(self.parser.get_error(i)) for i in range(self.parser.num_errors)]
             raise ValueError("ONNX parser: " + "; ".join(errors))
         network = self.network

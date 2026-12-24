@@ -23,3 +23,21 @@ test "TensorFlow options validate names and resources without a runtime" {
   )
   ignore(@tf.options(SavedModel("dir", "serving_default"), outputs=["*"]))
 }
+
+///|
+test "ONNX conversion rejects invalid arguments before loading TensorFlow" {
+  let model = @tf.Model::Frozen("unused.pb")
+  for value in [0, -1] {
+    ignore(
+      @test.expect_error(() => @tf.to_onnx(@tf.options(model), opset=value)),
+    )
+  }
+  for
+    config in [
+      @tf.options(model, save_pb="unused.pb"),
+      @tf.options(model, timeline_dir="traces"),
+      @tf.options(model, tensorboard_dir="events"),
+    ] {
+    ignore(@test.expect_error(() => @tf.to_onnx(config)))
+  }
+}

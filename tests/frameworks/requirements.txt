@@ -7,3 +7,4 @@ polygraphy==0.53.6
 ml-dtypes==0.7.0
 torch==2.16.0+cpu
 tensorflow-cpu==2.22.1
+tf2onnx==1.17.0

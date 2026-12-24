@@ -336,7 +336,7 @@ def mapped_file(path):
             yield data
 
 
-def create_session(options):
+def create_session(options, blobs=()):
     action = options["action"]
     if action == "runtime":
         return Document(runtime_info())
@@ -350,7 +350,10 @@ def create_session(options):
         with mapped_file(options["path"]) as payload:
             session = Inference(options, logger, payload, api)
     else:
-        compile_model = Compilation(options, logger)
+        model = None
+        if options["path"] is None:
+            (model,) = blobs
+        compile_model = Compilation(options, logger, model)
         if action == "inspect":
             return Document(compile_model.info)
         payload = compile_model.build()

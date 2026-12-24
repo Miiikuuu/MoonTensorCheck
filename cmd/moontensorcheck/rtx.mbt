@@ -26,23 +26,33 @@ async fn build_rtx(
   builder : @rtx.Config,
   device : Int32?,
   timeout : Int32?,
+  tf_source? : TfExportArgs,
 ) -> Json {
   guard !target.is_blank() && !@fs.exists(target) else {
     raise @mtc.InvalidInput(
       "TensorRT-RTX destination already exists or is blank: \{target}",
     )
   }
-  let result = @rtx.build(
-    path,
-    builder~,
-    settings=@rtx.options(device?, timeout_ms?=timeout),
-  )
+  let settings = @rtx.options(device?, timeout_ms?=timeout)
+  let result = if tf_source is Some(source) {
+    @rtx.build_bytes(
+      source.export_model(path, target).serialize(),
+      builder~,
+      settings~,
+    )
+  } else {
+    @rtx.build(path, builder~, settings~)
+  }
   @fs.write_binary(target, result.engine, create_mode=CreateNew)
   result.metadata
 }
 
 ///|
-async fn rtx_command(action : String, args : ArrayView[String]) -> Int32 {
+async fn rtx_command(
+  action : String,
+  args : ArrayView[String],
+  tf_source? : TfExportArgs,
+) -> Int32 {
   if args.contains("-h") || args.contains("--help") {
     println(rtx_usage)
     return 0
@@ -54,7 +64,7 @@ async fn rtx_command(action : String, args : ArrayView[String]) -> Int32 {
   let mut src = None
   let mut target = None
   let mut kind = false
-  let mut json = false
+  let mut json = tf_source is Some(source) && source.json
   let mut layers = false
   let mut metadata = None
   let mut dump = None
@@ -121,7 +131,14 @@ async fn rtx_command(action : String, args : ArrayView[String]) -> Int32 {
     ("convert", Some(path), Some(out)) if !shared.values.contains(
         "--optimization-profile",
       ) =>
-      build_rtx(path, out, rtx.builder(shared, shapes), device, rtx.timeout)
+      build_rtx(
+        path,
+        out,
+        rtx.builder(shared, shapes),
+        device,
+        rtx.timeout,
+        tf_source?,
+      )
     ("runtime", None, None) if !rtx.building() && shared.is_empty() =>
       @rtx.runtime(timeout_ms?=rtx.timeout)
     ("model", Some(path), None) if !shared.has_builder_args() && !rtx.building() => {

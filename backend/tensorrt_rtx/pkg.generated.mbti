@@ -12,6 +12,8 @@ import {
 // Values
 pub fn build(String, builder? : Config, settings? : Options) -> BuildResult raise @moon_tensor_check.InputError
 
+pub fn build_bytes(Bytes, builder? : Config, settings? : Options) -> BuildResult raise @moon_tensor_check.InputError
+
 pub fn config(use_gpu? : Bool, compute_capabilities? : ArrayView[(Int32, Int32)], profiles? : ArrayView[Map[String, @trt.ShapeRange]], workspace? : Int64, tf32? : Bool) -> Config raise @moon_tensor_check.InputError
 
 pub fn inspect(Source, builder? : Config, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
@@ -38,6 +40,7 @@ type Options
 
 pub(all) enum Source {
   Onnx(String)
+  Memory(Bytes)
   Engine(String)
 }
 
