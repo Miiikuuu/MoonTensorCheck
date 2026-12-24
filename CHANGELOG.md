@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- Execute TensorRT channel layouts with ordinary logical inputs and outputs. Check device strides and vector widths for each binding, restore channel order and validate sizes including padding.
+- Share up to 512 KiB of pinned staging per formatted session. Expose `channel_staging_bytes` in memory statistics for both native sessions and Python plugin workers.
+- Add a [packed example](examples/trt/layout), [hardware checks](tests/accelerators/test_layouts.py) and [CPU byte comparisons](benchmarks/trt_layout.py) against Polygraphy.
+
 ## 0.22.0
 
 - [Constrain TensorRT I/O types and layouts](docs/TRT_IO.md#english) by tensor name or across every port, after intermediate output selection. Support network inspection, snapshots, engine builds and trusted Python plugins.

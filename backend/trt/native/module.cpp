@@ -98,10 +98,13 @@ MtcTrtView Session::get(int item, int index) {
   switch (item) {
   case MTC_TRT_INFO:
     return {info.data(), info.size()};
-  case MTC_TRT_MEMORY_STATS:
+  case MTC_TRT_MEMORY_STATS: {
     require(context != nullptr, "no active TensorRT context");
-    activation_stats = activations.stats(true).dump();
+    auto stats = activations.stats(true);
+    stats["channel_staging_bytes"] = channels.staging_bytes();
+    activation_stats = stats.dump();
     return {activation_stats.data(), activation_stats.size()};
+  }
   case MTC_TRT_ENGINE:
     require(plan != nullptr, "no serialized engine");
     return {plan->data(), plan->size()};

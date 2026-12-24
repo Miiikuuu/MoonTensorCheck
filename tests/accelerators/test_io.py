@@ -186,14 +186,20 @@ class TensorRTIO(unittest.TestCase):
         for port in info["inputs"] + info["outputs"]:
             self.assertEqual(port["format_name"], "chw2")
             self.assertEqual(port["vectorized_dim"], 1)
-        self.assertIn("only linear", call("run", plan, status=2))
+        x = np.arange(-15, 15, dtype=np.float16).reshape(1, 3, 2, 5)
+        feed = self.root / "vector.npz"
+        np.savez(feed, x=x)
+        row = report("run", plan, "--load-inputs", feed)["runners"][0]["iterations"][0]
+        (tensor,) = row["outputs"]["tensors"]
+        self.assertEqual(tensor["shape"], list(x.shape))
+        np.testing.assert_array_equal(tensor["data"], np.maximum(x, 0).ravel())
 
     def test_bilingual_port_guide(self):
         en, zh = (ROOT / "docs/TRT_IO.md").read_text(encoding="utf8").split("## 简体中文\n")
         pattern = r"\x60{3}sh\n(.*?)\n\x60{3}"
         blocks = re.findall(pattern, en, re.DOTALL)
         self.assertEqual(blocks, re.findall(pattern, zh, re.DOTALL))
-        self.assertEqual(len(blocks), 1)
+        self.assertEqual(len(blocks), 2)
         lines = blocks[0].splitlines()
         self.assertEqual(
             lines[:3],

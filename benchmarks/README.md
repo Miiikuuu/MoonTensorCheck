@@ -199,6 +199,27 @@ The [resized](trt-memory-resized.csv) and [default](trt-memory-fixed.csv) plans 
 
 The first batch requested 19.6% fewer bytes with resizing. After batch 64 the session kept its capacity for the remaining batch. The four-batch peak was unchanged. The 65,664-byte resident weight budget still required 131,584 bytes of streaming scratch space on this tiny model. Measure both before trading host memory for a smaller resident budget.
 
+### TensorRT channel packing
+
+[Reproduce the CPU comparison](trt_layout.py) after installing [the comparison dependencies](../tests/requirements.txt). Use a C++17 compiler and an available logical CPU. This check needs no GPU or TensorRT installation.
+
+```sh
+taskset --cpu-list 6 python benchmarks/trt_layout.py --trials 5 --repeats 51
+```
+
+The [five trials](trt-layout.csv) ran on CPU 6 of an i7-13700H with GCC 15.2 at `-O3`, Python 3.14.4, NumPy 2.5.5 and Polygraphy 0.53.6. Inputs are contiguous FP16 buffers of shape `[2,C,89,113]`. Each time is the median of five medians in microseconds. Within a trial, 51 repetitions alternate task order after one warm-up. Successive trials reverse the case order. Every row checks the packed bytes against Polygraphy, including zero padding, and the unpacked bytes against the original bit patterns.
+
+| C | Vector lanes | Native pack (µs) | Native unpack (µs) | Polygraphy pack (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 2 | 39.35 | 42.38 | 167.86 |
+| 3 | 16 | 29.19 | 42.05 | 168.29 |
+| 16 | 16 | 67.67 | 132.44 | 106.83 |
+| 33 | 16 | 209.25 | 283.20 | 439.49 |
+| 32 | 32 | 131.14 | 263.20 | 165.70 |
+| 35 | 32 | 223.88 | 312.88 | 1593.45 |
+
+The native harness calls the [production layout code](../backend/trt/native/layout.hpp) through ctypes with a preallocated destination, processing up to 256 KiB at a time. For verification, the harness keeps a complete physical buffer. The [runtime](../docs/TRT_IO.md#run-channel-layouts) streams through two 256 KiB blocks. Polygraphy's `convert_linear_to_vectorized_format` uses a shape and vector descriptor, then NumPy materializes its transpose as a contiguous buffer. Times include this allocation. The comparison covers host layout conversion only. It excludes PCIe transfers, inference and automatic format selection. The vector sizes exercise the helper's arithmetic without assuming that every FP16 combination can run on a particular GPU.
+
 ### TensorRT-RTX
 
 Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for the upstream runner with `POLYGRAPHY_USE_TENSORRT_RTX=1`. Run `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71` on the same machine, adjusting CPU affinity as needed. Each process builds a shared FP32 plan per size, warms up each runner five times and verifies 17 samples and the row sum. The [three trials](rtx.csv) use an i7-13700H, GeForce RTX 4060 Laptop GPU, TensorRT-RTX 1.8.2.18 and Polygraphy 0.53.6. Wall times below are medians of the three per-process medians in microseconds. They include validation, process communication, computation and owned host outputs. Model loading and activation are excluded.
@@ -422,6 +443,27 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 按[显存示例](../docs/TRT_MEMORY.md#测试小型引擎)构建引擎，去掉 `--preview-features runtime_activation_resize_10_10` 再构建 `target/memory/fixed.engine`，按[上表的命令](#tensorrt-context-memory)分别运行。实测使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、50% 常驻权重预算，逐元素和逐批次字节数均与 Polygraphy 0.53.6 对照。[启用调整](trt-memory-resized.csv)后首批所需上下文显存比[默认设置](trt-memory-fixed.csv)少 19.6%。批次从 64 降回 1 时保留已有容量，整组峰值相同。
 
 这组统计包含流式权重所需的临时显存，不计权重本身、输入输出和进程 RAM。小模型的常驻权重预算是 65,664 字节，临时显存为 131,584 字节。减小权重预算前需要同时核对这两项和主机内存余量。
+
+### TensorRT 通道打包
+
+在 CPU 上[复现实验](trt_layout.py)只需 C++17 编译器和[对照依赖](../tests/requirements.txt)，无需安装 GPU 或 TensorRT。请按实际机器调整 CPU 编号。
+
+```sh
+taskset --cpu-list 6 python benchmarks/trt_layout.py --trials 5 --repeats 51
+```
+
+[五轮原始数据](trt-layout.csv)采集于 i7-13700H 的逻辑 CPU 6，使用 GCC 15.2、`-O3`、Python 3.14.4、NumPy 2.5.5 和 Polygraphy 0.53.6。输入是形状为 `[2,C,89,113]` 的连续 FP16 数据。每轮预热一次，交替执行 51 次，下一轮倒转样例顺序。下表报告每轮耗时中位数的中位数。逐字节对照 Polygraphy 的打包结果及零填充，再核对解包后是否保留原始位模式。
+
+| 通道数 | 向量宽度 | 原生打包（微秒） | 原生解包（微秒） | Polygraphy 打包（微秒） |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 2 | 39.35 | 42.38 | 167.86 |
+| 3 | 16 | 29.19 | 42.05 | 168.29 |
+| 16 | 16 | 67.67 | 132.44 | 106.83 |
+| 33 | 16 | 209.25 | 283.20 | 439.49 |
+| 32 | 32 | 131.14 | 263.20 | 165.70 |
+| 35 | 32 | 223.88 | 312.88 | 1593.45 |
+
+测试通过 ctypes 调用[生产代码](../backend/trt/native/layout.hpp)，复用预分配的目标缓冲，每次最多处理 256 KiB。为核对字节，测试保存完整的物理缓冲区。[实际推理](../docs/TRT_IO.md#执行通道布局转换)仅复用两块 256 KiB 中转内存。Polygraphy 的 `convert_linear_to_vectorized_format` 使用形状和向量描述，计时包含 NumPy 将转置视图写入连续缓冲区时的分配。结果仅代表主机端布局转换，不含 PCIe 传输、模型执行和格式选择。测试不同向量宽度用于验证排列计算，硬件支持的 FP16 组合取决于具体设备。
 
 ### TensorRT-RTX 推理
 

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../mtc_trt.h"
+#include "layout.hpp"
 #include <NvInfer.h>
 #include <NvOnnxParser.h>
 #include <cuda_runtime_api.h>
@@ -58,6 +59,8 @@ Json network_info(nvinfer1::INetworkDefinition &network, bool attributes);
 const char *type_name(nvinfer1::DataType type);
 const char *format_name(nvinfer1::TensorFormat format);
 Json configure_io(nvinfer1::INetworkDefinition &network, const Json &rules);
+ChannelLayout tensor_layout(const nvinfer1::ICudaEngine &engine,
+                            const char *name, int profile, size_t width);
 
 class Buffer final : public nvinfer1::IOutputAllocator {
   void *device_{};
@@ -83,12 +86,15 @@ public:
   bool bound{};
   bool dynamic{};
   bool deferred{};
-  Buffer(std::string tensor, size_t item_size, bool host, bool direct)
-      : is_host_(host), direct_(direct && !host), name(std::move(tensor)),
-        width(item_size) {}
+  ChannelLayout layout;
+  Buffer(std::string tensor, size_t item_size, bool host, bool direct,
+         ChannelLayout order)
+      : is_host_(host), direct_(direct && !host && !order.enabled()),
+        name(std::move(tensor)), width(item_size), layout(order) {}
   Buffer(const Buffer &) = delete;
   ~Buffer() override;
   void resize(const Dims &dims, bool allocate);
+  void check_strides(const nvinfer1::IExecutionContext &context) const;
   void *address() const { return is_host_ ? host_ : device_; }
   void *host() const { return host_; }
   bool direct() const { return direct_size(length); }
@@ -99,6 +105,25 @@ public:
   void notifyShape(const char *, const Dims &dims) noexcept override {
     shape = dims;
   }
+};
+
+// All formatted buffers in one session share these two staging blocks.
+class ChannelTransfer {
+  static constexpr size_t block_size = 256 * 1024;
+  unsigned char *slots_{};
+  cudaEvent_t events_[2]{};
+  void reserve();
+
+public:
+  ChannelTransfer() = default;
+  ChannelTransfer(const ChannelTransfer &) = delete;
+  ChannelTransfer &operator=(const ChannelTransfer &) = delete;
+  ~ChannelTransfer();
+  size_t staging_bytes() const { return slots_ ? 2 * block_size : 0; }
+  void upload(Buffer &input, const void *data, bool narrow,
+              cudaStream_t stream);
+  void download(const Buffer &output, void *dest, bool widen,
+                cudaStream_t stream);
 };
 
 Json configure_weights(nvinfer1::ICudaEngine &engine, const Json &options);
@@ -144,6 +169,7 @@ struct Session {
   std::unique_ptr<nvinfer1::IRuntime> runtime;
   std::unique_ptr<nvinfer1::ICudaEngine> engine;
   ActivationMemory activations;
+  ChannelTransfer channels;
   std::string activation_stats;
   std::vector<std::unique_ptr<Buffer>> inputs, outputs;
   std::unique_ptr<nvinfer1::IExecutionContext> context;

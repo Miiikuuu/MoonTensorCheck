@@ -61,7 +61,7 @@ void Buffer::reserve_data(size_t size) {
     cuda_check(cudaMalloc(&device_, size), "allocate device memory");
     device_size_ = size;
   }
-  if (!direct_size(size))
+  if (!layout.enabled() && !direct_size(size))
     reserve_host(size);
 }
 
@@ -91,20 +91,23 @@ void Buffer::resize(const Dims &dims, bool allocate) {
     length *= static_cast<size_t>(n);
   }
   shape = dims;
+  if (layout.enabled())
+    layout.resize(extents, width);
+  const auto physical = layout.enabled() ? layout.bytes() : length;
   if (allocate)
-    reserve_data(length);
+    reserve_data(physical);
   else {
-    require(address() && length <= (is_host_ ? host_size_ : device_size_),
+    require(address() && physical <= (is_host_ ? host_size_ : device_size_),
             name + ": output exceeds allocation");
     // The allocator may have been asked for a larger, padded buffer before
     // TensorRT notified us of the actual data-dependent dimensions.
-    if (!is_host_ && !direct())
+    if (!is_host_ && !direct() && !layout.enabled())
       reserve_host(std::max<size_t>(length, 1));
   }
 }
 
 void Buffer::transfer(bool input, cudaStream_t stream) {
-  if (is_host_ || direct() || length == 0)
+  if (is_host_ || direct() || layout.enabled() || length == 0)
     return;
   const auto direction =
       input ? cudaMemcpyHostToDevice : cudaMemcpyDeviceToHost;

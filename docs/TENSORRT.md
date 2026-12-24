@@ -37,7 +37,7 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 
 Expect 5/5 streamed and 3/3 cached matches for this FP32 example. Exact agreement is model-dependent. For a new model, choose tolerances using its reference outputs. `inspect capability` returns 1 for unsupported graphs, with parser diagnostics. An accepted graph still needs a successful build. `inspect model MODEL.onnx --trt` lists the network before optimization. [Export the network for offline viewing](NETWORK.md#english) to inspect layer connections and selected attributes without retaining any weights.
 
-Repeat the min, opt and max groups to build multiple profiles, then select a zero-based `--optimization-profile N`. Without profile groups, `--input-shapes` fixes the supplied inputs. Other dynamic extents default to 1. For a shape tensor, supply values in the profile and use `--values` for execution. Only linear CPU and device I/O are supported. The backend handles FP32, FP16, BF16, INT8, UINT8, INT32, INT64 and bool, including data-dependent output sizes. Use [packed sessions](../backend/trt/runner.mbt) to keep raw bytes and preserve integer precision.
+Repeat the min, opt and max groups to build multiple profiles, then select a zero-based `--optimization-profile N`. Without profile groups, `--input-shapes` fixes the supplied inputs. Other dynamic extents default to 1. For a shape tensor, supply values in the profile and use `--values` for execution. CPU and device ports support linear I/O. Device ports also support [channel layouts](TRT_IO.md#run-channel-layouts). The backend handles FP32, FP16, BF16, INT8, UINT8, INT32, INT64 and bool, including data-dependent output sizes. Use [packed sessions](../backend/trt/runner.mbt) to keep raw bytes and preserve integer precision.
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
@@ -68,10 +68,10 @@ The comparison should return empty `candidates`. To investigate inconsistent bui
 
 ### Verification
 
-The [hardware suite](../tests/accelerators) requires a working GPU, `MTC_TRT_BRIDGE`, the CPU runtime and the [pinned Python oracle dependencies](../tests/accelerators/requirements.txt). Test the optional backend in a separate Python 3.13 environment with matching libraries. Build the [optional plugin extension](PYTHON_PLUGINS.md#english) before running the full suite. The native module itself has no Python dependency.
+The [hardware suite](../tests/accelerators) requires a working GPU, `MTC_TRT_BRIDGE`, the CPU runtime and the [pinned Python oracle dependencies](../tests/accelerators/requirements.txt). Test the optional backend in a separate Python 3.13 environment with matching libraries. Build the [optional plugin extension](PYTHON_PLUGINS.md#english) before running the full suite. The native module itself has no Python dependency. The [test script](../tests/accelerators/check.sh) runs one file per process so the next suite can reuse the RAM. Pass `test_memory` or `test_layouts` to run a single file.
 
 ```sh
-PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v
+bash tests/accelerators/check.sh
 python benchmarks/runner.py --backend trt --repeats 51
 ```
 
@@ -110,7 +110,7 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 
 本例使用 FP32，流式运行应通过 5 轮，缓存运行应通过 3 轮。其他模型是否能完全一致取决于具体计算，请根据参考输出设置容差。`inspect capability` 遇到不支持的图会输出诊断并返回 1。通过解析后仍须验证能否成功构建。`inspect model MODEL.onnx --trt` 可查看优化前的网络。还可[导出网络并离线查看](NETWORK.md#简体中文)，检查层间连接和部分属性，快照中不含权重。
 
-重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。目前支持主机和设备上的线性输入输出，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
+重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。支持主机和设备上的线性输入输出，设备端另有[通道布局转换](TRT_IO.md#执行通道布局转换)，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
 
@@ -141,9 +141,9 @@ moon run cmd/moontensorcheck -- inspect diff-tactics --good target/trt-demo/firs
 
 ### 验证
 
-[硬件测试](../tests/accelerators)需要可用的 GPU、`MTC_TRT_BRIDGE`、CPU 运行库和[固定版本的 Python 对照依赖](../tests/accelerators/requirements.txt)。建议单独使用 Python 3.13 环境并匹配底层库版本。执行完整测试前请构建[可选插件扩展](PYTHON_PLUGINS.md#简体中文)。原生模块本身不依赖 Python 包。
+[硬件测试](../tests/accelerators)需要可用的 GPU、`MTC_TRT_BRIDGE`、CPU 运行库和[固定版本的 Python 对照依赖](../tests/accelerators/requirements.txt)。建议单独使用 Python 3.13 环境并匹配底层库版本。执行完整测试前请构建[可选插件扩展](PYTHON_PLUGINS.md#简体中文)。原生模块本身不依赖 Python 包。[测试脚本](../tests/accelerators/check.sh)逐个启动进程，前一组释放内存后再运行下一组。可传入 `test_memory` 或 `test_layouts` 单独运行指定文件。
 
 ```sh
-PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v
+bash tests/accelerators/check.sh
 python benchmarks/runner.py --backend trt --repeats 51
 ```

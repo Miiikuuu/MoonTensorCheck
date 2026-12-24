@@ -5,8 +5,8 @@
 namespace mtc {
 using namespace nvinfer1;
 
-// getTensorBytesPerComponent is only defined for vectorized formats.
-static size_t linear_width(DataType type) {
+// Logical byte width for both linear and channel-vectorized ports.
+static size_t component_width(DataType type) {
   switch (type) {
   case DataType::kINT64:
     return 8;
@@ -136,12 +136,11 @@ void Session::load(const Json &cfg, MtcTrtView source) {
     }
     description[input ? "inputs" : "outputs"].push_back(port);
     if (run) {
-      auto width = linear_width(dtype);
-      require(engine->getTensorFormat(name, profile) == TensorFormat::kLINEAR,
-              std::string(name) + ": only linear I/O tensors are supported");
+      auto width = component_width(dtype);
+      auto order = tensor_layout(*engine, name, profile, width);
       auto &buffers = input ? inputs : outputs;
       buffers.push_back(std::make_unique<Buffer>(
-          name, width, host, cfg.value("direct_io", false)));
+          name, width, host, cfg.value("direct_io", false), order));
     }
   }
   info = description.dump();
@@ -177,7 +176,7 @@ static void copy_direct(void *dest, const void *source, size_t bytes,
 }
 
 static void stage(Buffer &input, MtcTrtView data, bool narrow,
-                  cudaStream_t stream) {
+                  cudaStream_t stream, ChannelTransfer &channels) {
   if (narrow) {
     require(data.size % sizeof(double) == 0 &&
                 data.size / sizeof(double) == input.length / sizeof(float),
@@ -185,6 +184,10 @@ static void stage(Buffer &input, MtcTrtView data, bool narrow,
   } else {
     require(input.length == data.size,
             input.name + ": input byte count mismatch");
+  }
+  if (input.layout.enabled()) {
+    channels.upload(input, data.data, narrow, stream);
+    return;
   }
   if (input.direct()) {
     require(!narrow, "worker input must be packed");
@@ -245,7 +248,7 @@ void Session::bind(int32_t i, const int32_t *dims, size_t rank, MtcTrtView data,
   input.resize(shape, true);
   require(!narrow || engine->getTensorDataType(name) == DataType::kFLOAT,
           input.name + ": expected a float32 input");
-  stage(input, data, narrow, stream);
+  stage(input, data, narrow, stream, channels);
   require(context->setTensorAddress(name, input.address()),
           input.name + ": cannot bind input");
   input.bound = true;
@@ -270,6 +273,9 @@ void Session::run() {
     require(unresolved == 0, missing
                                  ? std::string("missing shape for ") + missing
                                  : "cannot infer output shapes");
+    for (const auto &in : inputs)
+      if (in->layout.enabled())
+        in->check_strides(*context);
     bool delayed = false;
     for (auto &out : outputs) {
       auto *name = out->name.c_str();
@@ -283,6 +289,8 @@ void Session::run() {
                 out->name + ": cannot register output allocator");
       } else {
         out->resize(dims, true);
+        if (out->layout.enabled())
+          out->check_strides(*context);
         require(context->setOutputAllocator(name, nullptr) &&
                     context->setTensorAddress(name, out->address()),
                 out->name + ": cannot bind output");
@@ -294,9 +302,12 @@ void Session::run() {
       cuda_check(cudaStreamSynchronize(stream),
                  "resolve data-dependent output sizes");
     for (auto &out : outputs) {
-      if (out->dynamic)
+      if (out->dynamic) {
         out->resize(out->shape, false);
-      out->deferred = out->direct() || pipeline(*out);
+        if (out->layout.enabled())
+          out->check_strides(*context);
+      }
+      out->deferred = out->layout.enabled() || out->direct() || pipeline(*out);
       if (!out->deferred)
         out->transfer(false, stream);
     }
@@ -321,6 +332,10 @@ void Session::download(int32_t i, void *dest, size_t bytes, bool widen) {
                    bytes % sizeof(double) == 0)
                 : out.length == bytes,
           "output size or type mismatch");
+  if (out.layout.enabled()) {
+    channels.download(out, dest, widen, stream);
+    return;
+  }
   if (out.direct()) {
     require(!widen, "worker output must be packed");
     copy_direct(dest, out.address(), bytes, cudaMemcpyDeviceToHost, stream);

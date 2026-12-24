@@ -30,6 +30,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.20, intermediate outputs | [Select and exclude TensorRT outputs](NETWORK.md#select-intermediate-tensorrt-outputs) during parsing and engine construction | [Output selection](../tests/accelerators/test_outputs.py) against Polygraphy, ONNX Runtime and plugin builds, plus [CPU checks](../tests/native/trt_outputs.cpp) |
 | v0.21, TensorRT memory | [Activation storage, V2 weight budgets and live memory counters](TRT_MEMORY.md#english) | [Packed sessions, Python plugins and Polygraphy](../tests/accelerators/test_memory.py), shape inputs and multiple profiles |
 | v0.22, TensorRT I/O | [Per-port and global datatypes and formats](TRT_IO.md#english), live network preview and final engine layouts | [Polygraphy API and plan comparison](../tests/accelerators/test_io.py), [CPU validation](../tests/test_trt_io.py) |
+| v0.23, TensorRT transport | [Convert channel layouts](TRT_IO.md#run-channel-layouts) with bounded staging across ports and batches | [CPU layout tests](../tests/native/trt_layout.cpp), [Polygraphy byte comparisons](../benchmarks/trt_layout.py), [mixed GPU layouts](../tests/accelerators/test_layouts.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -62,6 +63,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.20 中间输出 | [按名称、通配符或层类型选择 TensorRT 输出](NETWORK.md#选择-tensorrt-中间输出)，支持排除和插件构建 | 与 Polygraphy 和 ONNX Runtime 对照输出顺序及三轮数值，检查错误请求不会生成引擎或缓存 |
 | v0.21 推理内存 | [TensorRT 激活值分配、常驻权重预算及实时内存统计](TRT_MEMORY.md#简体中文) | 验证不同批次、优化配置和形状输入，对照 Polygraphy、ONNX Runtime 及插件进程 |
 | v0.22 引擎输入输出 | [按端口或全局指定类型和布局](TRT_IO.md#简体中文)，检查解析后的配置及引擎实际布局 | 对照 Polygraphy API、引擎推理和插件，并在 CPU 上验证无效参数 |
+| v0.23 通道布局 | [按引擎的实际布局传输](TRT_IO.md#执行通道布局转换)，复用有上限的锁页缓冲区 | 验证通道填充、不同批大小、Polygraphy 字节顺序和 ONNX Runtime 输出 |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

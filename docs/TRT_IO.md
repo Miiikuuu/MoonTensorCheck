@@ -35,7 +35,34 @@ Pass the result as `io~` to `@trt.network(File(path), io~)` or `@trt.config(io~)
 
 On strongly typed networks, TensorRT infers output types. A conflicting request fails. Shape tensors require linear storage. `--fp16` controls the builder's internal precision choices. To change a model's internal ONNX types, see [FP16 conversion](GRAPH.md#english). A serialized engine cannot be edited in place.
 
-The parser accepts TensorRT 10.16 layout names, including formats for specialized hardware. This release executes linear I/O with byte-addressable supported dtypes and rejects incompatible bindings before inference. [GPU tests](../tests/accelerators/test_io.py) compare SDK metadata and engine outputs with Polygraphy and test mixed runs with a trusted Python plugin.
+The parser accepts TensorRT 10.16 format names, including layouts for specialized hardware. [GPU tests](../tests/accelerators/test_io.py) compare SDK metadata and engine outputs with Polygraphy and exercise a trusted Python plugin.
+
+### Run channel layouts
+
+A network still sees dimensions in logical order, such as `[N,C,H,W]`. Give `run` and `@trt.open_packed` ordinary contiguous values in that order. The native module reads the engine's actual format for the selected profile, reorders the input, zeroes unused lanes and converts the result back to logical order. A saved engine works without repeating any format flags.
+
+[Build the module](TENSORRT.md#build-the-optional-module) first. Run these commands from the repository root with a fresh `target/layout` directory and the Python ONNX package installed.
+
+```sh
+moon build --release -j 1
+cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+mkdir -p target/layout
+python examples/trt/layout/generate.py target/layout/bias.onnx
+$cli convert target/layout/bias.onnx -o target/layout/bias.plan --tensor-formats 'x:[hwc]' 'y:[chw32]' --trt-min-shapes 'x:[1,3,91,257]' --trt-opt-shapes 'x:[2,3,91,257]' --trt-max-shapes 'x:[3,3,91,257]' --builder-optimization-level 0 --json
+$cli inspect model target/layout/bias.plan --json
+_build/native/release/build/examples/trt/layout/layout.exe target/layout/bias.plan
+```
+
+Inspect the plan for input `hwc` and output `chw32`. The [MoonBit example](../examples/trt/layout/main.mbt) checks every element of `Relu(x + channel_index)` at batch sizes 1, 3 and 1. The plan stores 32 components per output vector. The caller receives three channels. Expect `channel_staging_bytes` of 524288 after inference. These two reusable 256 KiB pinned blocks are shared across all formatted ports in a session. A session using only linear buffers reserves zero bytes for this step. The count excludes device buffers, the model and the logical input and output arrays.
+
+| Device layout | Channel axis | Storage |
+| --- | --- | --- |
+| `chw2`, `chw4`, `chw16`, `chw32` | Third from last | Channel groups before H and W, lanes last |
+| `hwc`, `hwc8`, `hwc16` | Third from last | Channels after H and W |
+| `cdhw32` | Fourth from last | Channel groups before D, H and W, lanes last |
+| `dhwc`, `dhwc8` | Fourth from last | Channels after D, H and W |
+
+The SDK determines valid format, datatype and hardware combinations. Only dense vector strides and byte-addressable types supported by the runner are accepted. Shape I/O and host bindings require `linear`. `dla_linear`, `dla_hwc4` and extra row padding are unsupported. Packed device storage must fit within 2³¹ − 1 bytes per tensor including padding. [CPU checks](../tests/native/trt_layout.cpp) cover all lane sizes, including `chw16` arithmetic. See [host packing timings](../benchmarks/README.md#tensorrt-channel-packing). Execution on DLA hardware remains unverified. [Hardware tests](../tests/accelerators/test_layouts.py) check mixed layouts, batch changes, ONNX Runtime parity and Python plugins.
 
 ## 简体中文
 
@@ -70,4 +97,31 @@ $cli run target/ports/half.engine --iterations 2 --json
 
 强类型网络的输出类型由 TensorRT 推断，冲突时会报错。形状张量只能采用线性布局。`--fp16` 控制构建时内部计算精度的选择。修改 ONNX 图内部类型可参阅 [FP16 转换](GRAPH.md#简体中文)。这些选项不能就地修改已有引擎。
 
-解析阶段支持 TensorRT 10.16 的格式名，包括专用硬件布局。本版本执行时支持可按字节访问且已适配的线性输入输出，遇到不兼容的绑定会在推理前报错。[GPU 测试](../tests/accelerators/test_io.py)与 Polygraphy 对照元数据和引擎输出，并验证了可信 Python 插件参与的混合运行。
+解析阶段支持 TensorRT 10.16 的格式名，包括专用硬件布局。[GPU 测试](../tests/accelerators/test_io.py)与 Polygraphy 对照元数据和引擎输出，并验证可信 Python 插件参与的混合运行。
+
+### 执行通道布局转换
+
+网络维度保持逻辑顺序，例如 `[N,C,H,W]`。向 `run` 和 `@trt.open_packed` 传入按该顺序连续存储的数据即可。原生模块读取选中配置的实际格式，对输入重排并为未用的分量补零，返回结果时恢复逻辑顺序。加载已保存的引擎时无需重复指定格式。
+
+先[构建可选模块](TENSORRT.md#构建可选模块)，并安装 Python 的 ONNX 包。在仓库根目录执行以下命令，使用新的 `target/layout` 目录。
+
+```sh
+moon build --release -j 1
+cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+mkdir -p target/layout
+python examples/trt/layout/generate.py target/layout/bias.onnx
+$cli convert target/layout/bias.onnx -o target/layout/bias.plan --tensor-formats 'x:[hwc]' 'y:[chw32]' --trt-min-shapes 'x:[1,3,91,257]' --trt-opt-shapes 'x:[2,3,91,257]' --trt-max-shapes 'x:[3,3,91,257]' --builder-optimization-level 0 --json
+$cli inspect model target/layout/bias.plan --json
+_build/native/release/build/examples/trt/layout/layout.exe target/layout/bias.plan
+```
+
+检查引擎的输入格式为 `hwc`、输出格式为 `chw32`。[MoonBit 示例](../examples/trt/layout/main.mbt)按 1、3、1 的顺序改变批大小，逐元素验证 `Relu(x + 通道编号)`。显存中的每个输出向量含 32 个分量，调用方只收到 3 个通道。推理后 `channel_staging_bytes` 应为 524288。同一会话的所有非线性端口复用两块 256 KiB 锁页内存。纯线性会话为此分配 0 字节。这个数字不含设备缓冲区、模型和输入输出逻辑数组。
+
+| 设备布局 | 通道轴 | 存储顺序 |
+| --- | --- | --- |
+| `chw2`、`chw4`、`chw16`、`chw32` | 倒数第三维 | 通道组在 H、W 之前，组内分量在最后 |
+| `hwc`、`hwc8`、`hwc16` | 倒数第三维 | 通道位于 H、W 之后 |
+| `cdhw32` | 倒数第四维 | 通道组在 D、H、W 之前，组内分量在最后 |
+| `dhwc`、`dhwc8` | 倒数第四维 | 通道位于 D、H、W 之后 |
+
+SDK 决定可用的布局、类型和硬件组合。执行时仅接受连续向量步长和运行器支持的可按字节访问类型。形状输入输出和主机端口要求 `linear`。不支持 `dla_linear`、`dla_hwc4` 或额外的行填充。单个张量包括填充在内最多占用 2³¹ − 1 字节。[CPU 检查](../tests/native/trt_layout.cpp)覆盖各种向量宽度，包括 `chw16` 的排列计算。另见[主机端打包性能](../benchmarks/README.md#tensorrt-通道打包)。尚未在 DLA 硬件上运行。[硬件测试](../tests/accelerators/test_layouts.py)覆盖混合布局、批大小变化、ONNX Runtime 对照和 Python 插件。

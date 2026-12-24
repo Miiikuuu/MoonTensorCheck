@@ -5,7 +5,7 @@
 set -euo pipefail
 moon_home=$(cd "$(dirname "$(command -v moon)")/.." && pwd)
 work=$(mktemp -d)
-trap 'rm -f "$work/check" "$work/worker" "$work/plan_file" "$work/trt_outputs" "$work/stream.plan" && rmdir "$work"' EXIT
+trap 'rm -f "$work/check" "$work/worker" "$work/plan_file" "$work/trt_outputs" "$work/trt_layout" "$work/stream.plan" && rmdir "$work"' EXIT
 cc -std=c11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
     -ffunction-sections -Wl,--gc-sections -I"$moon_home/include" \
     tests/native/pluginref.c backend/pluginref/normalize.c \
@@ -24,5 +24,9 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$work
 c++ -std=c++17 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined \
     -fno-omit-frame-pointer tests/native/trt_outputs.cpp -o "$work/trt_outputs"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$work/trt_outputs"
+
+c++ -std=c++17 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined \
+    -fno-omit-frame-pointer tests/native/trt_layout.cpp -o "$work/trt_layout"
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$work/trt_layout"
 
 bash tests/native/check_cuda.sh
