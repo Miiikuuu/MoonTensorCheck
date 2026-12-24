@@ -5,6 +5,8 @@ fn edit_model(data : Bytes, mode : String) -> Bytes raise @mtc.InputError {
   let graph = @onnx.parse(data)
   let result = if mode == "extract" {
     graph.extract(outputs=["mid"])
+  } else if mode == "bounds" {
+    graph.set_upper_bound({ "": 64L })
   } else {
     graph.prune()
   }

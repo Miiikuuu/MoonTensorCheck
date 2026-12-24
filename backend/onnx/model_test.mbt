@@ -236,3 +236,23 @@ test "rewrite enforces connectivity, valid domains and stable tensor names" {
     }),
   )
 }
+
+///|
+test "upper bounds are portable graph edits with visible, typed outputs" {
+  let model = @onnx.parse(baseline)
+  assert_true(model.unbounded_dds_tensors().is_empty())
+  assert_eq(model.set_upper_bound({ "": 4L }).serialize(), baseline)
+  let edited = model.set_upper_bound({ "y": 3L })
+  assert_eq(edited.info().nodes.length(), 4)
+  assert_eq(edited.info().outputs[0].name, "y")
+  assert_eq(edited.info().nodes[2].op, "Min")
+  assert_eq(edited.info().nodes[2].outputs[0], "y")
+  assert_eq(edited.info().nodes[3].inputs[0], "y")
+  let weight = edited.weight("y_upper_bound")
+  assert_eq(weight.dtype.name(), "float32")
+  assert_true(weight.unpack().data == [3.0])
+  assert_eq(@onnx.parse(edited.serialize()).info().nodes.length(), 4)
+  assert_eq(model.serialize(), baseline)
+  ignore(@test.expect_error(() => model.set_upper_bound({ "x": 1L })))
+  ignore(@test.expect_error(() => model.set_upper_bound({ "absent": 1L })))
+}

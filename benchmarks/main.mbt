@@ -188,7 +188,10 @@ async fn run(args : ArrayView[String]) -> Unit {
     repeats > 0 {
     return measure_lpips(args[3], n, repeats)
   }
-  if mode is ("extract" | "prune") && args.length() == 5 && n > 0 && repeats > 0 {
+  if mode is ("extract" | "prune" | "bounds") &&
+    args.length() == 5 &&
+    n > 0 &&
+    repeats > 0 {
     return run_graph(args[3], args[4], mode, repeats)
   }
   if mode == "trt-python" &&
