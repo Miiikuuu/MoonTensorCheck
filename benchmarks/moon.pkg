@@ -6,6 +6,7 @@ import {
   "Miiikuuu/moon_tensor_check/backend/pyt",
   "Miiikuuu/moon_tensor_check/backend/tf",
   "Miiikuuu/moon_tensor_check/backend/trt",
+  "Miiikuuu/moon_tensor_check/backend/tensorrt_rtx" @rtx,
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/bench",

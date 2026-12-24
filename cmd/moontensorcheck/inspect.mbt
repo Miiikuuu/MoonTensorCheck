@@ -3,7 +3,7 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
-  #|       moontensorcheck inspect runtime [--trt] [--json]
+  #|       moontensorcheck inspect runtime [--trt | --rtx] [--json]
   #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
   #|       moontensorcheck inspect tactics REPLAY.json [--json]
   #|       moontensorcheck inspect diff-tactics --good PATH --bad PATH [--json]
@@ -20,6 +20,15 @@ let inspect_usage =
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
   if !args.is_empty() && args[0] is ("tactics" | "diff-tactics") {
     return inspect_tactics(args)
+  }
+  if args is [action, .. tail] &&
+    action is ("runtime" | "model") &&
+    (
+      tail.contains("--rtx") ||
+      tail.contains("--tensorrt-rtx") ||
+      (action == "model" && tail.length() > 0 && rtx_path(tail[0]))
+    ) {
+    return rtx_command(action, tail)
   }
   if args is ["capability", .. tail] {
     return inspect_trt("capability", tail)

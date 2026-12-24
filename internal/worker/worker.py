@@ -11,6 +11,7 @@ import sys
 HEADER = struct.Struct("<I")
 CONTROL_LIMIT = 16 << 20
 SHARED_FLAG = 1 << 31
+SHARED_MIN = 32768
 
 
 def read_into(channel, data):
@@ -83,12 +84,35 @@ def read_feed(channel, entries, np, shared, borrow):
             raw = read_into(channel, np.empty(nbytes, dtype=np.uint8))
         array = np.frombuffer(raw, dtype=kind).reshape(item["shape"])
         feed[item["name"]] = array if kind.isnative else array.astype(kind.newbyteorder("="))
-    return feed
+    return feed, offset
 
 
-def write_outputs(channel, values, elapsed, np, shared):
+class OutputWindow:
+    """Let synchronous adapters fill the next shared frames in port order."""
+
+    def __init__(self, shared, input_size):
+        self.input_size = input_size
+        self.shared = shared
+        self.arrays = {}
+        self.offset = len(shared) // 2
+
+    def allocate(self, name, shape, kind, size, np):
+        if (
+            SHARED_MIN <= size <= len(self.shared) - self.offset
+            and kind.isnative
+            and sys.byteorder == "little"
+        ):
+            view = np.ndarray(shape, dtype=kind, buffer=self.shared, offset=self.offset)
+            self.arrays[name] = (view, self.offset)
+            self.offset += (size + 63) & ~63
+            return view
+        return np.empty(shape, dtype=kind)
+
+
+def write_outputs(channel, values, elapsed, np, shared, window=None):
     items = []
     buffers = []
+    offset = len(shared) // 2 if shared is not None else 0
     for name, array in values.items():
         value = np.asarray(array)
         if value.dtype.kind not in "fiub" and value.dtype.name != "bfloat16":
@@ -98,14 +122,27 @@ def write_outputs(channel, values, elapsed, np, shared):
         items.append({"name": name, "dtype": value.dtype.name, "shape": list(value.shape)})
         # ascontiguousarray converts scalars to vectors. Preserve the original
         # shape in metadata and expose only a flat byte view to the socket.
-        buf = np.ascontiguousarray(value, dtype=value.dtype.newbyteorder("<"))
-        buffers.append(buf.reshape(-1).view(np.uint8))
-    document(channel, {"outputs": items, "runtime": elapsed})
-    offset = len(shared) // 2 if shared is not None else 0
-    for buf in buffers:
-        if shared is not None and 32768 <= buf.nbytes <= len(shared) - offset:
-            shared[offset : offset + buf.nbytes] = memoryview(buf)
+        direct = window is not None and name in window.arrays
+        buf = (
+            value
+            if direct
+            else np.ascontiguousarray(value, dtype=value.dtype.newbyteorder("<"))
+        )
+        target = None
+        if shared is not None and SHARED_MIN <= buf.nbytes <= len(shared) - offset:
+            target = offset
             offset += (buf.nbytes + 63) & ~63
+        if direct:
+            view, start = window.arrays.pop(name)
+            # Validate all bindings before any copy can overwrite a later view.
+            if start != target or value is not view:
+                raise RuntimeError(f"{name}: shared output binding changed")
+        buffers.append((buf.reshape(-1).view(np.uint8), target, direct))
+    document(channel, {"outputs": items, "runtime": elapsed})
+    for buf, target, direct in buffers:
+        if target is not None:
+            if not direct:
+                shared[target : target + buf.nbytes] = memoryview(buf)
             channel.sendall(HEADER.pack(buf.nbytes | SHARED_FLAG))
         else:
             send(channel, buf)
@@ -128,11 +165,16 @@ def serve(create_session):
             session = create_session(config)
             document(channel, session.info)
             borrow = getattr(session, "borrow_inputs", False)
+            direct = shared is not None and getattr(session, "borrow_outputs", False)
             while True:
                 entries = json.loads(receive(channel, CONTROL_LIMIT))
-                feed = read_feed(channel, entries, np, shared, borrow)
+                feed, size = read_feed(channel, entries, np, shared, borrow)
+                window = None
+                if direct:
+                    window = session.output_window = OutputWindow(shared, size)
                 outputs, elapsed = session.infer(feed)
-                write_outputs(channel, outputs, elapsed, np, shared)
+                write_outputs(channel, outputs, elapsed, np, shared, window)
+                del outputs, feed
         except (EOFError, BrokenPipeError, ConnectionResetError):
             pass
         except BaseException as error:

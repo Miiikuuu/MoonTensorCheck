@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- [Build TensorRT-RTX engines](docs/RTX.md) with explicit compute capabilities or with the current GPU. Support offline CPU compilation, ONNX metadata and layer inspection, shared profile syntax and separate runtime caches.
+- Run a trusted plan or an ONNX file through an isolated SDK process. Share the MoonBit runner lifecycle, packed buffers, run reports and cached or streaming input replay.
+- Add [offline tests and optional GPU cross-loading checks](tests/rtx) against Polygraphy 0.53.6, a [packed example](examples/rtx) and [runner measurements](benchmarks/README.md#tensorrt-rtx). Bound CUDA host registration to 4 MiB in each direction and write eligible outputs directly to shared memory.
+
 ## 0.11.0
 
 - [Compare image outputs with LPIPS](docs/PERCEPTUAL.md) on the CPU using a local AlexNet 0.1 graph. Prepare and verify weights once, then score without Python or network access.

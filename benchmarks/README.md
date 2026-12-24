@@ -118,6 +118,18 @@ Prepare the [optional SDK module](../docs/TENSORRT.md#english) and run `python b
 
 The original local prototype used generic byte serialization. The optimized runner converts FP32 directly in pinned memory. Device buffers of at least 1 MiB transfer in 256 KiB blocks so CPU work overlaps with DMA. The packed API avoids conversion and returns owned bytes. Both native paths check all elements in separate [large-output tests](../tests/accelerators). This small graph measures binding, conversion and transfer costs. Results vary with GPU contention, model and driver.
 
+### TensorRT-RTX
+
+Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for the upstream runner with `POLYGRAPHY_USE_TENSORRT_RTX=1`. Run `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71` on the same machine, adjusting CPU affinity as needed. Each process builds a shared FP32 plan per size, warms up each runner five times and verifies 17 samples and the row sum. The [three trials](rtx.csv) use an i7-13700H, GeForce RTX 4060 Laptop GPU, TensorRT-RTX 1.8.2.18 and Polygraphy 0.53.6. Wall times below are medians of the three per-process medians in microseconds. They include validation, process communication, computation and owned host outputs. Model loading and activation are excluded.
+
+| Elements | Original runner | Original packed | Runner | PackedSession | Polygraphy TrtRunner |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 93.758 | 92.737 | 98.698 | 98.550 | 405.705 |
+| 65,536 | 207.890 | 195.916 | 154.991 | 143.939 | 478.452 |
+| 1,000,000 | 3,068.564 | 2,089.194 | 2,166.728 | 1,592.162 | 1,221.669 |
+
+The original worker copied device results into separate NumPy buffers before filling shared memory. The optimized path writes eligible outputs to the existing mapping and registers up to 4 MiB in each direction for CUDA transfers. Tiny inputs show a small overhead. Larger inputs benefit, but the packed million-element run still takes about 30% longer than Polygraphy. The [device checks](../tests/rtx/check_shapes.py) compare every element across three outputs with shared memory enabled and disabled.
+
 ### Plugin reference normalization
 
 Use `taskset -c 6 python benchmarks/runner.py --backend pluginref --repeats 51` in the [backend test environment](../tests/backends/requirements.txt). The model maps FP32 input of shape `[1, 1, N]` through InstanceNormalization and MeanVarianceNormalization. Both runners warm up five times. The driver compares 17 samples and the output mean outside the timer. [Full-array tests](../tests/backends/test_pluginref.py) also cover arbitrary axes and uneven tails.
@@ -221,6 +233,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 按[可选 SDK 模块说明](../docs/TENSORRT.md#简体中文)准备环境，运行 `python benchmarks/runner.py --backend trt --repeats 51`。同一个 FP32 引擎预热 5 次，每次测试检查 17 个采样值和行和。[实测记录](tensorrt.csv)使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、CUDA 13 和 Polygraphy 0.53.6。上表记录三组中位数，单位为微秒。计入输入校验、传输、同步和输出生成，排除构建、激活和生成样本。各后端的内部计时范围不同，跨工具对照以端到端时间为准。
 
 100 万个元素时，普通接口从 4.955 毫秒降到 1.070 毫秒，原始字节接口为 0.984 毫秒，Polygraphy 为 1.271 毫秒。优化包括直接在锁页内存中转换 FP32，以及对至少 1 MiB 的设备缓冲区按 256 KiB 分块传输。另有[硬件测试](../tests/accelerators)逐个核对输出。用例主要体现调用、转换和传输成本，不能外推到其他模型或设备。
+
+### TensorRT-RTX 推理
+
+按照 [RTX 指南](../docs/RTX.md#简体中文)准备环境，设置 `POLYGRAPHY_USE_TENSORRT_RTX=1`，再执行 `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71`。按本机情况选择 CPU 核心。每种规模共用一个 FP32 引擎，预热 5 次，核对 17 个采样值和行和。表中时间为[三组测量](rtx.csv)的中位数，单位为微秒，包含输入检查、进程通信、推理和生成独立输出，排除模型加载与激活。
+
+测试使用 i7-13700H、RTX 4060 笔记本 GPU、TensorRT-RTX 1.8.2.18 和 Polygraphy 0.53.6。工作进程将符合条件的输出直接写入共享区，输入和输出各自最多向 CUDA 注册 4 MiB。256 个元素时有少量额外开销。100 万个元素时，原始字节接口从 2.089 毫秒降至 1.592 毫秒，仍比 Polygraphy 的 1.222 毫秒多约 30%。[硬件测试](../tests/rtx/check_shapes.py)在启用和关闭共享内存时都逐元素核对三个输出。
 
 ### 插件参考计算
 

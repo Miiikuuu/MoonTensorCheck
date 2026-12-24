@@ -48,6 +48,8 @@ async fn measure_runner(
     @tf.runner(tf_benchmark(model))
   } else if mode is ("pyt" | "pyt-cuda") {
     @pyt.runner(torch_benchmark(mode, model, n))
+  } else if mode == "rtx" {
+    @rtx.runner(Engine(model))
   } else if mode == "trt" {
     @trt.runner(File(model))
   } else {
@@ -94,6 +96,10 @@ async fn measure_runner(
     } else {
       @pyt.open_packed(torch_benchmark(mode, model, n))
     }
+    defer session.close()
+    measure_packed(n, repeats, () => session.infer([packed]))
+  } else if mode == "rtx" {
+    let session = @rtx.open_packed(Engine(model))
     defer session.close()
     measure_packed(n, repeats, () => session.infer([packed]))
   } else if mode == "trt" {

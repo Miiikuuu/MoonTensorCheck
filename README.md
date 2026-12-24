@@ -23,6 +23,8 @@ Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.
 
 [Compare image outputs with LPIPS](docs/PERCEPTUAL.md#english), check per-iteration or average scores, and recheck a saved report offline.
 
+[Compile TensorRT-RTX plans offline](docs/RTX.md#english) and compare them with ONNX Runtime. Reuse a runtime cache when replaying dynamic shapes.
+
 [Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
 
 ### Quick start
@@ -232,7 +234,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.11.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.12.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -353,6 +355,8 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 [用同一组输入比较 PyTorch、TensorFlow 和 ONNX Runtime](docs/FRAMEWORKS.md#简体中文)。支持可信模型工厂、torch.export、TorchScript、TensorFlow 冻结图、Keras、SavedModel 和检查点。
 
 [用 LPIPS 比较图像输出](docs/PERCEPTUAL.md#简体中文)，支持逐轮判定、平均分和离线复查。
+
+[离线编译 TensorRT-RTX 引擎](docs/RTX.md#简体中文)，与 ONNX Runtime 对照，回放动态形状时复用运行时缓存。
 
 [使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
 
@@ -563,7 +567,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.11.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.12.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

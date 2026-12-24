@@ -4,6 +4,7 @@
 priv enum RunnerKind {
   Ort
   Trt
+  Rtx
   PluginRef
   Pyt
   Tf
@@ -14,6 +15,7 @@ fn RunnerKind::prefix(self : RunnerKind) -> String {
   match self {
     Ort => "onnxrt"
     Trt => "trt"
+    Rtx => "rtx"
     PluginRef => "pluginref"
     Pyt => "pyt"
     Tf => "tf"
@@ -28,17 +30,20 @@ priv struct RunnerSpec {
 
 ///|
 // Expand one model into multiple backend requests before allocating any
-// engines. Use stable ORT, TensorRT, reference ordering for runner names.
+// engines. Use stable ORT, TensorRT, RTX, reference ordering for runner names.
 fn BackendOptions::plan(
   self : BackendOptions,
   paths : Array[String],
   trt : TrtArgs,
+  rtx : RtxArgs,
   onnxrt~ : Bool,
   pluginref~ : Bool,
 ) -> Array[RunnerSpec] raise @mtc.InputError {
   let direct = trt.flags.contains("--trt")
   let ort = onnxrt || !self.providers.is_empty()
-  let multi = (direct && ort) || (pluginref && (ort || direct))
+  let multi = (direct && ort) ||
+    (rtx.enabled && (ort || direct)) ||
+    (pluginref && (ort || direct || rtx.enabled))
   guard !multi || (paths.length() == 1 && !engine_path(paths[0])) else {
     raise @mtc.InvalidInput(
       "use one ONNX model when comparing different backends",
@@ -63,12 +68,17 @@ fn BackendOptions::plan(
     }
   } else {
     for path in paths {
-      let kind : RunnerKind = if engine_path(path) {
+      let kind : RunnerKind = if rtx_path(path) ||
+        (engine_path(path) && rtx.enabled) {
+        Rtx
+      } else if engine_path(path) {
         Trt
       } else if ort {
         Ort
       } else if direct {
         Trt
+      } else if rtx.enabled {
+        Rtx
       } else if pluginref {
         PluginRef
       } else {
@@ -80,7 +90,10 @@ fn BackendOptions::plan(
   if direct && ort {
     selected.push({ path: paths[0], kind: Trt, })
   }
-  if pluginref && (direct || ort) {
+  if rtx.enabled && (direct || ort) {
+    selected.push({ path: paths[0], kind: Rtx, })
+  }
+  if pluginref && (direct || ort || rtx.enabled) {
     selected.push({ path: paths[0], kind: PluginRef, })
   }
   let builds = selected
@@ -89,12 +102,36 @@ fn BackendOptions::plan(
     .count()
   let has_trt = selected.any(s => s.kind is Trt)
   let has_ort = selected.any(s => s.kind is Ort)
-  guard trt.is_empty() || has_trt else {
+  let rtx_count = selected.iter().filter(s => s.kind is Rtx).count()
+  let rtx_builds = selected
+    .iter()
+    .filter(s => s.kind is Rtx && !engine_path(s.path))
+    .count()
+  guard rtx_count > 0 || rtx.is_empty() else {
+    raise @mtc.InvalidInput(
+      "TensorRT-RTX options require --rtx or a .rtx engine",
+    )
+  }
+  guard rtx_builds > 0 || !rtx.building() else {
+    raise @mtc.InvalidInput("TensorRT-RTX targets require an ONNX model")
+  }
+  guard rtx_count == 1 || !rtx.values.contains("--save-runtime-cache") else {
+    raise @mtc.InvalidInput(
+      "saving a runtime cache requires one TensorRT-RTX runner",
+    )
+  }
+  if rtx_count > 0 && !has_trt {
+    check_rtx_args(trt)
+  }
+  guard !trt.values.contains("--save-engine") || builds + rtx_builds == 1 else {
+    raise @mtc.InvalidInput("saving an engine requires a single builder")
+  }
+  guard trt.is_empty() || has_trt || rtx_count > 0 else {
     raise @mtc.InvalidInput(
       "TensorRT options require --trt or a serialized engine",
     )
   }
-  guard !trt.has_builder_args() || builds > 0 else {
+  guard !trt.has_builder_args() || builds > 0 || rtx_builds > 0 else {
     raise @mtc.InvalidInput("builder options require an ONNX model and --trt")
   }
   guard has_ort ||
@@ -106,11 +143,10 @@ fn BackendOptions::plan(
     ) else {
     raise @mtc.InvalidInput("ONNX Runtime options need an ONNX runner")
   }
-  guard has_ort || has_trt || self.device is None else {
+  guard has_ort || has_trt || rtx_count > 0 || self.device is None else {
     raise @mtc.InvalidInput("--device requires ONNX Runtime or TensorRT")
   }
-  guard !(trt.values.contains("--save-engine") ||
-    trt.values.contains("--save-timing-cache") ||
+  guard !(trt.values.contains("--save-timing-cache") ||
     trt.values.contains("--calibration-cache") ||
     trt.values.contains("--save-tactics")) ||
     builds == 1 else {

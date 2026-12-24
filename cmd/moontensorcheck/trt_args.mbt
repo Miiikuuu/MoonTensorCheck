@@ -46,7 +46,8 @@ fn engine_path(path : String) -> Bool {
   let file = path.to_lower()
   file.has_suffix(".engine") ||
   file.has_suffix(".plan") ||
-  file.has_suffix(".trt")
+  file.has_suffix(".trt") ||
+  rtx_path(file)
 }
 
 ///|

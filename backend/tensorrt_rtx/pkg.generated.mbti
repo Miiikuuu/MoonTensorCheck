@@ -1,0 +1,47 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/tensorrt_rtx"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/trt",
+  "Miiikuuu/moon_tensor_check/internal/worker",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build(String, builder? : Config, settings? : Options) -> BuildResult raise @moon_tensor_check.InputError
+
+pub fn config(use_gpu? : Bool, compute_capabilities? : ArrayView[(Int32, Int32)], profiles? : ArrayView[Map[String, @trt.ShapeRange]], workspace? : Int64, tf32? : Bool) -> Config raise @moon_tensor_check.InputError
+
+pub fn inspect(Source, builder? : Config, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn open_packed(Source, builder? : Config, settings? : Options) -> @worker.PackedSession raise @moon_tensor_check.InputError
+
+pub fn options(device? : Int32, profile? : Int32, load_cache? : String, save_cache? : String, specialization? : String, timeout_ms? : Int32) -> Options raise @moon_tensor_check.InputError
+
+pub fn runner(Source, builder? : Config, settings? : Options, name? : String) -> @base.Runner raise @moon_tensor_check.InputError
+
+pub fn runtime(timeout_ms? : Int32) -> @json.Json raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+pub struct BuildResult {
+  engine : Bytes
+  metadata : @json.Json
+}
+
+type Config
+
+type Options
+
+pub(all) enum Source {
+  Onnx(String)
+  Engine(String)
+}
+
+// Type aliases
+pub using @worker {type PackedSession}
+
+// Traits

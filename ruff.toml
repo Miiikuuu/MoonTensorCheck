@@ -9,6 +9,7 @@ extend-exclude = [".local", "_build", ".mooncakes"]
 "tests/frameworks/*.py" = "py312"
 "examples/perceptual/*.py" = "py312"
 "tests/perceptual/*.py" = "py312"
+"tests/rtx/*.py" = "py313"
 
 [lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]

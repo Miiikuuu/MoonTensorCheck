@@ -1,0 +1,29 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/trt",
+  "Miiikuuu/moon_tensor_check/internal/worker",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "pre-build": [
+    {
+      "input": "config.py",
+      "output": "config.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name config_code",
+    },
+    {
+      "input": "runner.py",
+      "output": "runner.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name runner_code",
+    },
+  ],
+)
+
+import {
+  "moonbitlang/core/test",
+} for "test"

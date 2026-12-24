@@ -1,0 +1,8 @@
+# Optional SDK on Linux x86_64 and CPython 3.13.
+tensorrt-rtx==1.8.2.18
+cuda-bindings==13.5.1
+onnx==1.24.0
+onnxruntime==1.32.0
+numpy==2.5.5
+ml-dtypes==0.7.0
+polygraphy==0.53.6

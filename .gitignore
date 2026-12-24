@@ -10,3 +10,4 @@ __pycache__/
 internal/worker/*.generated.mbt
 backend/pyt/*.generated.mbt
 backend/tf/*.generated.mbt
+backend/tensorrt_rtx/*.generated.mbt

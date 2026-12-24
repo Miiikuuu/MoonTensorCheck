@@ -45,7 +45,7 @@ def normalization(n):
 
 
 def upstream(backend, path, n, repeats):
-    if backend == "trt":
+    if backend in {"trt", "rtx"}:
         from polygraphy.backend.trt import EngineFromBytes, TrtRunner
 
         runner = TrtRunner(EngineFromBytes(path.read_bytes()))
@@ -82,8 +82,9 @@ def upstream(backend, path, n, repeats):
 
 def compare(backend, path, n, repeats):
     save_model(normalization(n) if backend == "pluginref" else build(0.125, width=n), path)
-    if backend == "trt":
-        engine = path.with_suffix(f".{n}.engine")
+    if backend in {"trt", "rtx"}:
+        suffix = "rtx" if backend == "rtx" else "engine"
+        engine = path.with_suffix(f".{n}.{suffix}")
         subprocess.run(
             [CLI, "convert", path, "-o", engine], check=True, stdout=subprocess.DEVNULL
         )
@@ -115,7 +116,7 @@ def compare(backend, path, n, repeats):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--backend", choices=["onnxrt", "trt", "pluginref"], default="onnxrt")
+    p.add_argument("--backend", choices=["onnxrt", "trt", "rtx", "pluginref"], default="onnxrt")
     p.add_argument("--sizes", type=int, nargs="+", default=[256, 65536, 1000000])
     p.add_argument("--repeats", type=int, default=51)
     args = p.parse_args()
@@ -125,6 +126,15 @@ def main():
         print(
             f"ONNX Runtime {ort.__version__}, CPU, 1 intra-op thread, median of {args.repeats}"
         )
+    elif args.backend == "rtx":
+        from polygraphy import config
+
+        if not config.USE_TENSORRT_RTX:
+            p.error("set POLYGRAPHY_USE_TENSORRT_RTX=1 for RTX measurements")
+        details = json.loads(
+            subprocess.check_output([CLI, "inspect", "runtime", "--rtx", "--json"])
+        )
+        print(f"TensorRT-RTX {details['version']}, median of {args.repeats}")
     elif args.backend == "pluginref":
         print(
             f"InstanceNormalization + MeanVarianceNormalization, CPU, median of {args.repeats}"

@@ -27,6 +27,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [Plugin matching][plugin-base], [replacement][plugin-replace], [tuning][plugin-tune] and [search][plugin-search] | [Rules and search](../tools/plugin), [CLI](../cmd/moontensorcheck/plugin.mbt) and [guide](PLUGINS.md) | Closed subgraphs, YAML exchange, optional hooks, per-occurrence greedy and exhaustive search, validated CPU and TensorRT trials |
 | [PyTorch][pyt-runner], [TF runner][tf-runner], [loaders][tf-loader] and [graph helpers][tf-util] | [PyTorch](../backend/pyt), [TensorFlow](../backend/tf) and [worker](../internal/worker) | Explicit trusted sources, persistent CPU or CUDA runners, TF2 compatibility sessions, graph freezing, port aliases, packed I/O and traces |
 | [PerceptualMetricsCompareFunc][lpips] | [MoonBit scorer](../metrics/lpips), [model preparation](../examples/perceptual/prepare.py) | AlexNet 0.1, strict shapes, batch mean and maximum score. Unavailable scores are errors. |
+| [TensorRT-RTX configuration][rtx-config] | [Target checks](../backend/tensorrt_rtx/config.mbt), [compiler](../backend/tensorrt_rtx/config.py), [execution](../backend/tensorrt_rtx/runner.py) | Explicit GPU or target SMs, engine and JIT cache handling |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -97,6 +98,10 @@ The external data reader and writer share the graph codec. The reader uses bound
 The [pruner](../backend/onnx/sparse.mbt) compares magnitude bits of float32, float16 and bfloat16. Equal magnitudes lose earlier positions first. Already sparse groups remain unchanged. Polygraphy 0.53.6 uses fixed positions for raw bfloat16, so the [tests](../tests/backends/test_sparse.py) use an independent stable sort for that format. The native implementation uses the actual ONNX permutation and batch rank and skips conflicting uses of a shared weight.
 
 Stripping removes both typed protobuf fields and raw bytes. It targets initializer operands of MatMul, Gemm, Conv and ConvTranspose, plus large data operands of Gather, Slice and custom-domain nodes. Cast, identity, transpose and quantization chains are followed. Unknown operators, small shape tensors and uint8 initializers may remain. The operation is unsuitable for sanitizing a model for disclosure. The `TRT_WEIGHTLESS/` and `TRT_WEIGHTLESS/SPARSE_2_4` markers replace the selected tensor docstrings. Reconstruction removes these markers and uses a seeded standard normal stream. The tests verify both directions of interchange with Polygraphy.
+
+## TensorRT-RTX
+
+The optional [TensorRT-RTX backend](RTX.md#english) follows the pinned [CreateConfigRTX][rtx-config] target selection and uses the installed SDK in a dedicated worker. Explicit target lists and current-device targeting are mutually exclusive. The CLI makes backend selection explicit with `--rtx` or the `.rtx` extension and leaves the standard TensorRT SDK in its own process. Engine bytes are SDK-specific. The [interoperability tests](../tests/rtx) compare actual bindings, profiles, shapes and results rather than requiring deterministic plan bytes. TF32 is off by default in MoonTensorCheck. The `--tf32` flag keeps the SDK default enabled.
 
 ## JSON decoding
 
@@ -305,5 +310,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [tf-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/loader.py
 [tf-util]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/util.py
 [lpips]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1596-L1867
+[rtx-config]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tensorrt_rtx/config.py
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

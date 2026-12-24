@@ -9,6 +9,7 @@ let model_usage =
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
+  #|  --rtx                           TensorRT-RTX (see convert --convert-to rtx --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model
   #|  --pluginref                     Run CPU reference operators alone or alongside other backends
   #|  --pyt FILE                      Trusted .py factory, .pt2 export or TorchScript file
@@ -246,6 +247,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let mut warm = None
   let backend = BackendOptions::new()
   let trt = TrtArgs::new()
+  let rtx = RtxArgs::new()
   let generation = Generation::new()
   let comparison = ["--runs"]
   for i = 0; i < args.length(); i = i + 1 {
@@ -254,6 +256,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       continue next
     }
     let next = backend.consume(args, i)
+    if next != i {
+      continue next
+    }
+    let next = rtx.consume(args, i)
     if next != i {
       continue next
     }
@@ -323,6 +329,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let selected = backend.plan(
     paths,
     trt,
+    rtx,
     onnxrt=args.contains("--onnxrt"),
     pluginref~,
   )
@@ -373,6 +380,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       save_outputs,
       mode.save_accuracy,
       trt.values.get("--save-engine"),
+      rtx.values.get("--save-runtime-cache"),
       trt.values.get("--save-timing-cache"),
       trt.values.get("--calibration-cache"),
       trt.values.get("--save-tactics"),
@@ -391,6 +399,11 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     omitted is Some(_) ||
     by_type is Some(_) ||
     files.directory is Some(_) {
+    guard !selected.any(s => s.kind is Rtx && !engine_path(s.path)) else {
+      raise @mtc.InvalidInput(
+        "save ONNX edits to a file before building a TensorRT-RTX engine",
+      )
+    }
     guard paths.any(path => !engine_path(path)) else {
       raise @mtc.InvalidInput("ONNX graph options require an ONNX model")
     }
@@ -427,6 +440,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         None => load_graph(path, directory?=files.directory)
       }
       runners.push(@pluginref.runner(model, name~))
+    } else if kind is Rtx {
+      runners.push(
+        rtx.runner(path, name, trt, backend.device, generation.shapes),
+      )
     } else if kind is Trt {
       let settings = trt.settings(backend.device)
       let source : @trt.Source = match prepared.get(path) {

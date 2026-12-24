@@ -11,7 +11,9 @@ let usage =
   #|       moontensorcheck template shard-hints MODEL.onnx -o HINTS.json
   #|       moontensorcheck multi-device shard MODEL.onnx --hint HINTS.json -o OUTPUT.onnx
   #|       moontensorcheck template onnx-gs|trt-network|trt-config [MODEL.onnx] -o FILE.py
-  #|       moontensorcheck inspect runtime [--trt] [--json]
+  #|       moontensorcheck inspect runtime [--trt | --rtx] [--json]
+  #|       moontensorcheck convert MODEL.onnx -o MODEL.rtx [--compute-capabilities 8.9]
+  #|       moontensorcheck run MODEL.onnx --onnxrt --rtx
   #|       moontensorcheck inspect capability MODEL.onnx [--json]
   #|       moontensorcheck convert MODEL.onnx -o MODEL.engine [--convert-to trt]
   #|       moontensorcheck run MODEL.engine | MODEL.onnx --onnxrt --trt
