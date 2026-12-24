@@ -3,11 +3,11 @@
 [![CI](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[English](#english) · [简体中文](#简体中文)
+[English](#english) · [简体中文](#简体中文) · [Run the three examples](docs/REVIEW.md#english) · [评审入口 · 一键复现三个场景](docs/REVIEW.md#简体中文)
 
 ## English
 
-MoonTensorCheck compares two sets of model or operator outputs by tensor name. It identifies the first failing layer and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
+MoonTensorCheck compares two sets of model or operator outputs by tensor name. It reports the first failing output in reference order and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
 Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
@@ -35,7 +35,7 @@ The last line should read `PASS`. Supply the reference file first and the actual
 
 ### Three reproducible examples
 
-Each command below demonstrates a failure and should exit with code `1`. The repository includes all input files. See [generate.py](examples/generate.py) for the calculations behind them.
+[Run all three examples](docs/REVIEW.md#english) with `bash examples/review.sh` or use the individual commands below. Each command demonstrates a failure and should exit with code `1`. The repository includes all input files. See [generate.py](examples/generate.py) for the calculations behind them.
 
 #### 1. Locate a single error in a matrix product
 
@@ -343,7 +343,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 ## 简体中文
 
-用 MoonBit 比较两份模型或算子输出，按名称匹配张量，定位首个失败层和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
+用 MoonBit 比较两份模型或算子输出，按名称匹配张量，按参考文件顺序定位首个失败输出和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
 支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
@@ -371,7 +371,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 ### 三个可复现的场景
 
-以下三个命令都刻意展示失败，预期退出码为 `1`。输入文件已随仓库提供，可通过 [generate.py](examples/generate.py) 查看计算过程。
+运行 `bash examples/review.sh` 可[一次验证三个场景](docs/REVIEW.md#简体中文)，也可以逐条执行以下命令。三个命令均演示失败，预期退出码为 `1`。输入文件已随仓库提供，可通过 [generate.py](examples/generate.py) 查看计算过程。
 
 #### 1. 定位矩阵乘法的单点错误
 
