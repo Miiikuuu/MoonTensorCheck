@@ -83,7 +83,7 @@ fn render_template(
         key in [
           "--optimization-profile", "--load-tactics", "--save-tactics", "--save-timing-cache",
           "--save-engine", "--calibration-base-class", "--quantile", "--regression-cutoff",
-          "--calibration-data",
+          "--calibration-data", "--allocation-strategy", "--weight-streaming-budget",
         ] {
         guard !trt.values.contains(key) else {
           raise @mtc.InvalidInput(
@@ -93,15 +93,13 @@ fn render_template(
       }
       guard trt.plugins.is_empty() &&
         trt.python_plugins.is_empty() &&
+        (
+          !trt.flags.contains("--strongly-typed") ||
+          trt.flags.contains("--weight-streaming")
+        ) &&
         trt.flags
         .keys()
-        .all(key => {
-          !(key
-          is ("--trt"
-          | "--allow-host-code"
-          | "--strongly-typed"
-          | "--allow-python"))
-        }) else {
+        .all(key => !(key is ("--trt" | "--allow-host-code" | "--allow-python"))) else {
         raise @mtc.InvalidInput(
           "network and runtime options cannot configure a builder",
         )

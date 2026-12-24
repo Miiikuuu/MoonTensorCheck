@@ -181,6 +181,8 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
   for key in trt.values.keys() {
     guard key
       is ("--optimization-profile"
+      | "--allocation-strategy"
+      | "--weight-streaming-budget"
       | "--precision-constraints"
       | "--memory-pool-limit"
       | "--builder-optimization-level"

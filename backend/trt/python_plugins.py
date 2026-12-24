@@ -97,6 +97,9 @@ class PluginSession:
             info["inspector"] = json.loads(self.engine.metadata(True))
         self.info = info if self.action == "load" else {"inputs": [], "result": info}
 
+    def describe(self):
+        return json.loads(self.engine.memory_stats())
+
     def close(self):
         self.engine = None
         for region in (self.upload, self.download):

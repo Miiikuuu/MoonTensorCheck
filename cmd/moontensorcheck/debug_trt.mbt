@@ -109,6 +109,7 @@ fn parse_debug_builder(
   }
   guard !trt.values.contains("--save-engine") &&
     !trt.values.contains("--optimization-profile") &&
+    !trt.has_memory_options() &&
     !trt.flags.contains("--allow-host-code") else {
     raise @mtc.InvalidInput(
       "debug accepts builder options and -o for the final engine",

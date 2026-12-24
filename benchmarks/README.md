@@ -179,6 +179,26 @@ cmake --build target/reader-bridge --parallel 1
 python benchmarks/engine_io.py --weight-mib 1 16 32 64 --trials 6 --baseline-bridge "$PWD/target/reader-bridge/libmtc_trt.so" --output target/engine-io.csv
 ```
 
+### TensorRT context memory
+
+Follow the [weight streaming example](../docs/TRT_MEMORY.md#measure-a-small-engine). Build a second plan named `target/memory/fixed.engine` by repeating its conversion command without `--preview-features runtime_activation_resize_10_10`. Keep the same profile, workspace limit and builder optimization level. Run the two checks separately with the [GPU test dependencies](../tests/accelerators/requirements.txt).
+
+```sh
+python benchmarks/trt_memory.py target/memory/stream.engine --output target/memory/resized.csv
+python benchmarks/trt_memory.py target/memory/fixed.engine --output target/memory/fixed.csv
+```
+
+The [resized](trt-memory-resized.csv) and [default](trt-memory-fixed.csv) plans use the same two FP32 projections on an RTX 4060 Laptop GPU with TensorRT 10.16.1.11. The driver checks every element and byte count against Polygraphy 0.53.6. Each strategy runs four batches in one context with a 50% weight budget. These are SDK context sizes including streaming scratch space. The counters exclude weights, inputs, outputs and process RAM.
+
+| Batch in order | Static or profile (bytes) | Runtime with default previews (bytes) | Runtime with resizing, required / reserved (bytes) |
+| ---: | ---: | ---: | ---: |
+| 1 | 164,352 | 164,352 | 132,096 / 132,096 |
+| 8 | 164,352 | 164,352 | 135,680 / 135,680 |
+| 64 | 164,352 | 164,352 | 164,352 / 164,352 |
+| 1 | 164,352 | 164,352 | 132,096 / 164,352 |
+
+The first batch requested 19.6% fewer bytes with resizing. After batch 64 the session kept its capacity for the remaining batch. The four-batch peak was unchanged. The 65,664-byte resident weight budget still required 131,584 bytes of streaming scratch space on this tiny model. Measure both before trading host memory for a smaller resident budget.
+
 ### TensorRT-RTX
 
 Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for the upstream runner with `POLYGRAPHY_USE_TENSORRT_RTX=1`. Run `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71` on the same machine, adjusting CPU affinity as needed. Each process builds a shared FP32 plan per size, warms up each runner five times and verifies 17 samples and the row sum. The [three trials](rtx.csv) use an i7-13700H, GeForce RTX 4060 Laptop GPU, TensorRT-RTX 1.8.2.18 and Polygraphy 0.53.6. Wall times below are medians of the three per-process medians in microseconds. They include validation, process communication, computation and owned host outputs. Model loading and activation are excluded.
@@ -396,6 +416,12 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 | 64 | 384.4 / 551.8 | 364.5 / 529.6 | 444.0 / 540.6 |
 
 64 MiB 权重时，新版峰值比旧版少 22.2 MiB。1 和 16 MiB 时差异小于 1.3 MiB，1 MiB 时新版稍慢。实测中 TensorRT 定位五次，权重通过两块 512 KiB 缓冲写入显存。`staging_bytes` 只统计这两块缓冲。CUDA、TensorRT 的其他分配和共享库的驻留页面都会影响整体峰值。各实现的计时区间有重叠。参见[复测命令](#engine-loading)，内存有限时可先指定 `--weight-mib 1`。
+
+### TensorRT 上下文内存
+
+按[显存示例](../docs/TRT_MEMORY.md#测试小型引擎)构建引擎，去掉 `--preview-features runtime_activation_resize_10_10` 再构建 `target/memory/fixed.engine`，按[上表的命令](#tensorrt-context-memory)分别运行。实测使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、50% 常驻权重预算，逐元素和逐批次字节数均与 Polygraphy 0.53.6 对照。[启用调整](trt-memory-resized.csv)后首批所需上下文显存比[默认设置](trt-memory-fixed.csv)少 19.6%。批次从 64 降回 1 时保留已有容量，整组峰值相同。
+
+这组统计包含流式权重所需的临时显存，不计权重本身、输入输出和进程 RAM。小模型的常驻权重预算是 65,664 字节，临时显存为 131,584 字节。减小权重预算前需要同时核对这两项和主机内存余量。
 
 ### TensorRT-RTX 推理
 

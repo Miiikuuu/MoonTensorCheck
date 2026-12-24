@@ -101,6 +101,13 @@ fn BackendOptions::plan(
     .filter(s => s.kind is Trt && !engine_path(s.path))
     .count()
   let has_trt = selected.any(s => s.kind is Trt)
+  guard builds == 0 ||
+    !trt.values.contains("--weight-streaming-budget") ||
+    trt.flags.contains("--weight-streaming") else {
+    raise @mtc.InvalidInput(
+      "new engines need --weight-streaming to set a weight streaming budget",
+    )
+  }
   let has_ort = selected.any(s => s.kind is Ort)
   let rtx_count = selected.iter().filter(s => s.kind is Rtx).count()
   let rtx_builds = selected

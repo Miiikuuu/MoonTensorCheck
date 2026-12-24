@@ -14,6 +14,8 @@ struct Options {
   python_plugins : ReadOnlyArray[String]
   timeout_ms : Int32
   host_code : Bool
+  allocation_strategy : AllocationStrategy
+  weight_budget : Json?
 }
 
 ///|
@@ -21,6 +23,8 @@ struct Options {
 /// Pass only trusted plugins and engines. Embedded host code is disabled
 /// unless explicitly enabled for a version-compatible engine. Python plugins
 /// require allow_python and run in a fresh process per build or active session.
+/// By default the SDK preallocates for the largest optimization profile.
+/// Weight budgets require a plan built with weight_streaming=true.
 pub fn options(
   device~ : Int32 = 0,
   profile~ : Int32 = 0,
@@ -30,6 +34,8 @@ pub fn options(
   allow_python~ : Bool = false,
   timeout_ms~ : Int32 = 120000,
   host_code~ : Bool = false,
+  allocation_strategy~ : AllocationStrategy = Static,
+  weight_streaming_budget? : WeightBudget,
 ) -> Options raise @mtc.InputError {
   guard device >= 0 && profile >= 0 else {
     raise @mtc.InvalidInput("TensorRT device and profile must be nonnegative")
@@ -67,6 +73,11 @@ pub fn options(
     python_plugins: ReadOnlyArray::from_array(python_plugins.to_owned()),
     timeout_ms,
     host_code,
+    allocation_strategy,
+    weight_budget: match weight_streaming_budget {
+      Some(budget) => Some(budget.encode())
+      None => None
+    },
   }
 }
 
@@ -83,6 +94,7 @@ struct Config {
   tf32 : Bool
   sparse : Bool
   strongly_typed : Bool
+  weight_streaming : Bool
   version_compatible : Bool
   refittable : Bool
   precisions : Map[String, String]
@@ -90,6 +102,7 @@ struct Config {
   workspace : Double
   optimization_level : Int32
   timing_iterations : Int32
+  preview_features : ReadOnlyArray[String]?
   verbosity : String
   timing_cache : String
   collect_timing : Bool
@@ -112,6 +125,7 @@ pub fn config(
   tf32~ : Bool = false,
   sparse~ : Bool = false,
   strongly_typed~ : Bool = false,
+  weight_streaming~ : Bool = false,
   version_compatible~ : Bool = false,
   refittable~ : Bool = false,
   precisions~ : Map[String, String] = {},
@@ -119,12 +133,18 @@ pub fn config(
   workspace~ : Int64 = 0L,
   optimization_level~ : Int32 = 3,
   timing_iterations~ : Int32 = 1,
+  preview_features? : ReadOnlyArray[String],
   verbosity~ : String = "detailed",
   timing_cache? : String,
   collect_timing~ : Bool = false,
   tactics? : @tactics.Replay,
   collect_tactics~ : Bool = false,
 ) -> Config raise @mtc.InputError {
+  guard !weight_streaming || strongly_typed else {
+    raise @mtc.InvalidInput(
+      "TensorRT weight streaming requires --strongly-typed",
+    )
+  }
   guard calibration is None || int8 else {
     raise @mtc.InvalidInput("calibration requires INT8")
   }
@@ -190,6 +210,7 @@ pub fn config(
     tf32,
     sparse,
     strongly_typed,
+    weight_streaming,
     version_compatible,
     refittable,
     precisions: precisions.copy(),
@@ -197,6 +218,10 @@ pub fn config(
     workspace: workspace.to_double(),
     optimization_level,
     timing_iterations,
+    preview_features: match preview_features {
+      None => None
+      Some(names) => Some(preview_names(names))
+    },
     verbosity,
     timing_cache: timing_cache.unwrap_or(""),
     collect_timing,

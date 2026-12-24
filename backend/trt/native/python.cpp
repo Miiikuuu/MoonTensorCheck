@@ -71,6 +71,11 @@ public:
     api->destroy(handle);
   }
 
+  py::bytes memory_stats() const {
+    const auto data = get(MTC_TRT_MEMORY_STATS);
+    return py::bytes(static_cast<const char *>(data.data), data.size);
+  }
+
   py::bytes metadata(bool layers) const {
     const auto data = get(layers ? MTC_TRT_LAYERS : MTC_TRT_INFO);
     return py::bytes(static_cast<const char *>(data.data), data.size);
@@ -151,6 +156,7 @@ PYBIND11_MODULE(_mtc_trt_plugins, m) {
       .def(py::init<const std::string &, const std::string &,
                     const py::list &>())
       .def("metadata", &Session::metadata)
+      .def("memory_stats", &Session::memory_stats)
       .def("artifact", &Session::artifact)
       .def("bind", &Session::bind)
       .def("execute", &Session::execute)

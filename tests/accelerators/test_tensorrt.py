@@ -189,6 +189,7 @@ class NativeTensorRT(EngineTest):
         info = report("inspect", "model", engine, "--profile", "1")
         self.assertEqual(info["num_profiles"], 2)
         self.assertEqual(info["inputs"][0]["min_shape"], [16, 2])
+        self.assertLessEqual(info["activation_memory"]["profile_bytes"], info["device_memory"])
         for profile, size in [(0, 1), (0, 8), (1, 16), (1, 32), (1, 64)]:
             with self.subTest(profile=profile, size=size):
                 result = report(
@@ -202,6 +203,8 @@ class NativeTensorRT(EngineTest):
                     f"{size},2",
                     "--optimization-profile",
                     str(profile),
+                    "--allocation-strategy",
+                    "profile" if size in (8, 16, 64) else "runtime",
                     "--iterations",
                     "2",
                     *EXACT,
@@ -251,6 +254,8 @@ class NativeTensorRT(EngineTest):
                     engine,
                     "--load-inputs",
                     feeds,
+                    "--allocation-strategy",
+                    "runtime",
                     "--threads",
                     "1",
                     *EXACT,
@@ -295,6 +300,8 @@ class NativeTensorRT(EngineTest):
                     "--values",
                     "shape",
                     "3,2",
+                    "--allocation-strategy",
+                    "runtime",
                     "--threads",
                     "1",
                     *EXACT,

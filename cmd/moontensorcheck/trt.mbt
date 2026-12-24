@@ -141,6 +141,7 @@ async fn convert_trt(
     out is Some(target) &&
     !trt.values.contains("--save-engine") &&
     !trt.values.contains("--optimization-profile") &&
+    !trt.has_memory_options() &&
     !trt.flags.contains("--allow-host-code") else {
     raise @mtc.InvalidInput(trt_usage)
   }
@@ -260,6 +261,11 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
     path.to_lower().has_suffix(".onnx")
   guard !trt.has_builder_args(allow_selection=parsed_network) else {
     raise @mtc.InvalidInput("inspect does not accept builder options")
+  }
+  guard !trt.has_memory_options() || (command == "model" && !parsed_network) else {
+    raise @mtc.InvalidInput(
+      "TensorRT allocation and weight budgets require an engine",
+    )
   }
   let settings = trt.settings(device)
   let report = match (command, source) {

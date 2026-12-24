@@ -41,6 +41,10 @@ Repeat the min, opt and max groups to build multiple profiles, then select a zer
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
+### Execution memory
+
+Choose [activation storage and weight residency](TRT_MEMORY.md#english) separately. Weight streaming is opt-in and may increase host RAM usage. An engine can use the file reader below with all weights resident on the GPU.
+
 ### Streaming engine files
 
 After rebuilding the optional module, `inspect model` and `run` load trusted `.engine` and `.plan` files through TensorRT's [IStreamReaderV2](https://docs.nvidia.com/deeplearning/tensorrt/latest/_static/c-api/classnvinfer1_1_1v__1__0_1_1_i_stream_reader_v2.html). This also applies to `@trt.inspect(File(path))` and packed sessions. Use a regular, non-empty file and leave it unchanged while the engine loads. `--stream` controls iteration retention independently.
@@ -109,6 +113,10 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。目前支持主机和设备上的线性输入输出，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### 推理显存
+
+[激活值分配与常驻权重预算](TRT_MEMORY.md#简体中文)可分别设置。权重流式加载需要显式启用，并可能增加主机内存用量。权重全部常驻 GPU 时仍可使用下文的文件读取方式。
 
 ### 流式加载引擎文件
 

@@ -228,6 +228,10 @@ def serve(create_session):
             direct = shared is not None and getattr(session, "borrow_outputs", False)
             while True:
                 entries = json.loads(receive(channel, CONTROL_LIMIT))
+                if isinstance(entries, dict) and entries == {"operation": "describe"}:
+                    describe = getattr(session, "describe", None)
+                    document(channel, describe() if describe else session.info)
+                    continue
                 feed, size = read_feed(channel, entries, np, shared, borrow)
                 window = None
                 if direct:

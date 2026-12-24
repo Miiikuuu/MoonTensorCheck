@@ -88,7 +88,13 @@ void Session::load(const Json &cfg, MtcTrtView source) {
   require(profile >= 0 && profile < count,
           "optimization profile index out of range");
   const bool run = cfg.at("action") == "load";
+  // The weight budget affects context scratch sizes. Set it first and
+  // never mix legacy budget calls with the V2 allocation interface.
+  const auto weights = configure_weights(*engine, cfg);
+  activations.configure(*engine, profile, cfg);
   Json description{{"name", engine->getName()},
+                   {"weight_streaming", weights},
+                   {"activation_memory", activations.stats(run)},
                    {"deserialization", std::move(input)},
                    {"tensorrt", getInferLibVersion()},
                    {"device", device},
@@ -141,7 +147,7 @@ void Session::load(const Json &cfg, MtcTrtView source) {
   require(!outputs.empty(), "expected at least one output");
   cuda_check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking),
              "create CUDA stream");
-  context.reset(engine->createExecutionContext());
+  context.reset(engine->createExecutionContext(activations.policy()));
   require(context != nullptr, "cannot create execution context");
   require(context->setOptimizationProfileAsync(profile, stream),
           "cannot activate optimization profile");
@@ -279,6 +285,7 @@ void Session::run() {
                 out->name + ": cannot bind output");
       }
     }
+    activations.prepare(*context);
     require(context->enqueueV3(stream), "inference failed");
     if (delayed)
       cuda_check(cudaStreamSynchronize(stream),

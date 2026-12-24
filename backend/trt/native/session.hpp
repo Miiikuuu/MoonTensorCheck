@@ -99,6 +99,27 @@ public:
   }
 };
 
+Json configure_weights(nvinfer1::ICudaEngine &engine, const Json &options);
+
+class ActivationMemory {
+  std::string strategy_{"static"};
+  size_t static_bytes_{}, profile_bytes_{}, required_{}, reserved_{};
+  size_t allocations_{};
+  void *buffer_{};
+  bool fallback_{};
+
+public:
+  ActivationMemory() = default;
+  ActivationMemory(const ActivationMemory &) = delete;
+  ActivationMemory &operator=(const ActivationMemory &) = delete;
+  ~ActivationMemory();
+  void configure(const nvinfer1::ICudaEngine &engine, int profile,
+                 const Json &cfg);
+  nvinfer1::ExecutionContextAllocationStrategy policy() const;
+  void prepare(nvinfer1::IExecutionContext &context);
+  Json stats(bool active) const;
+};
+
 struct Session {
   explicit Session(int index) : device(index) {}
   Session(const Session &) = delete;
@@ -120,6 +141,8 @@ struct Session {
   Bytes calibration_cache;
   std::unique_ptr<nvinfer1::IRuntime> runtime;
   std::unique_ptr<nvinfer1::ICudaEngine> engine;
+  ActivationMemory activations;
+  std::string activation_stats;
   std::vector<std::unique_ptr<Buffer>> inputs, outputs;
   std::unique_ptr<nvinfer1::IExecutionContext> context;
   cudaStream_t stream{};

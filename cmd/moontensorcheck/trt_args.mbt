@@ -19,6 +19,10 @@ let trt_usage =
   #|  --trt-outputs-by-type TYPE...      Select by TensorRT layer type instead
   #|  --trt-exclude-outputs NAME...      Remove names or patterns after selection
   #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
+  #|  --weight-streaming                 Enable streaming in a strongly typed engine
+  #|  --weight-streaming-budget SIZE     Run/inspect a plan with -2, -1, bytes or 0..100%
+  #|  --allocation-strategy MODE         static (default), profile or runtime
+  #|  --preview-features [NAME...]       Enable only these mutable builder previews
   #|  --calibration-cache PATH           Read or create TensorRT INT8 scales
   #|  --calibration-data PATH            Input file or directory of batches
   #|  --calibration-base-class NAME      Default IInt8EntropyCalibrator2
@@ -38,6 +42,7 @@ priv struct TrtArgs {
   flags : Map[String, Bool]
   values : Map[String, String]
   shapes : Map[String, Array[Map[String, ReadOnlyArray[Int32]]]]
+  mut preview_features : ReadOnlyArray[String]?
   plugins : Array[String]
   python_plugins : Array[String]
   precisions : Map[String, String]
@@ -50,6 +55,7 @@ fn TrtArgs::new() -> TrtArgs {
     flags: {},
     values: {},
     shapes: {},
+    preview_features: None,
     plugins: [],
     python_plugins: [],
     precisions: {},
@@ -106,6 +112,7 @@ fn TrtArgs::consume(
     | "--allow-host-code"
     | "--allow-python"
     | "--strongly-typed"
+    | "--weight-streaming"
     | "--version-compatible"
     | "--refittable"
     | "--sparse-weights"
@@ -116,7 +123,19 @@ fn TrtArgs::consume(
       self.flags[flag] = true
       i + 1
     }
+    "--preview-features" => {
+      guard self.preview_features is None else {
+        raise @mtc.InvalidInput("duplicate --preview-features")
+      }
+      let end = list_end(args, i + 1)
+      self.preview_features = Some(
+        ReadOnlyArray::from_array(args[i + 1:end].to_owned()),
+      )
+      end
+    }
     "--optimization-profile"
+    | "--allocation-strategy"
+    | "--weight-streaming-budget"
     | "--calibration-cache"
     | "--calibration-data"
     | "--calibration-base-class"
@@ -134,7 +153,10 @@ fn TrtArgs::consume(
     | "--profiling-verbosity" => {
       guard !self.values.contains(flag) &&
         i + 1 < args.length() &&
-        !args[i + 1].has_prefix("-") &&
+        (
+          !args[i + 1].has_prefix("-") ||
+          (flag == "--weight-streaming-budget" && args[i + 1] is ("-2" | "-1"))
+        ) &&
         !args[i + 1].is_blank() else {
         raise @mtc.InvalidInput("duplicate or missing value for \{flag}")
       }
@@ -224,6 +246,8 @@ fn TrtArgs::settings(
     python_plugins=self.python_plugins,
     allow_python=self.flags.contains("--allow-python"),
     host_code=self.flags.contains("--allow-host-code"),
+    allocation_strategy=self.allocation_strategy(),
+    weight_streaming_budget?=self.weight_budget(),
   )
 }
 
@@ -327,6 +351,7 @@ fn TrtArgs::builder(
     int8=self.flags.contains("--int8"),
     calibration?,
     strongly_typed=self.flags.contains("--strongly-typed"),
+    weight_streaming=self.flags.contains("--weight-streaming"),
     version_compatible=self.flags.contains("--version-compatible"),
     refittable=self.flags.contains("--refittable"),
     sparse=self.flags.contains("--sparse-weights"),
@@ -335,6 +360,7 @@ fn TrtArgs::builder(
     workspace~,
     optimization_level?=self.number("--builder-optimization-level"),
     timing_iterations?=self.number("--avg-timing-iters"),
+    preview_features?=self.preview_features,
     verbosity?=self.values.get("--profiling-verbosity"),
     timing_cache?=self.values.get("--load-timing-cache"),
     collect_timing=self.values.contains("--save-timing-cache"),
@@ -366,11 +392,19 @@ fn TrtArgs::has_builder_args(
 ) -> Bool {
   (!allow_selection && !self.output_options.is_empty()) ||
   !self.shapes.is_empty() ||
+  self.preview_features is Some(_) ||
   !self.precisions.is_empty() ||
   self.flags
   .keys()
   .any(k => !(k is ("--trt" | "--allow-host-code" | "--allow-python"))) ||
-  self.values.keys().any(k => k != "--optimization-profile")
+  self.values
+  .keys()
+  .any(k => {
+    !(k
+    is ("--optimization-profile"
+    | "--weight-streaming-budget"
+    | "--allocation-strategy"))
+  })
 }
 
 ///|
@@ -378,6 +412,7 @@ fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.flags.is_empty() &&
   self.output_options.is_empty() &&
   self.values.is_empty() &&
+  self.preview_features is None &&
   self.shapes.is_empty() &&
   self.precisions.is_empty() &&
   self.plugins.is_empty() &&

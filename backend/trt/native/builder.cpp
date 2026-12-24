@@ -148,6 +148,33 @@ static void set_precision(INetworkDefinition &network, const Json &settings) {
 }
 
 static void configure(IBuilderConfig &config, const Json &options) {
+  if (options.contains("preview_features") &&
+      !options.at("preview_features").is_null()) {
+    const auto selected =
+        options.at("preview_features").get<std::set<std::string>>();
+    auto feature = [&](PreviewFeature flag, const char *name) {
+      const bool enabled = selected.count(name) != 0;
+      config.setPreviewFeature(flag, enabled);
+      require(config.getPreviewFeature(flag) == enabled,
+              std::string("TensorRT rejected preview feature: ") + name);
+    };
+    feature(PreviewFeature::kALIASED_PLUGIN_IO_10_03,
+            "ALIASED_PLUGIN_IO_10_03");
+    feature(PreviewFeature::kRUNTIME_ACTIVATION_RESIZE_10_10,
+            "RUNTIME_ACTIVATION_RESIZE_10_10");
+#if NV_TENSORRT_VERSION >= 101600
+    feature(PreviewFeature::kMULTIDEVICE_RUNTIME_10_16,
+            "MULTIDEVICE_RUNTIME_10_16");
+#else
+    require(!selected.count("MULTIDEVICE_RUNTIME_10_16"),
+            "multi-device preview requires TensorRT 10.16 or later");
+#endif
+  }
+  if (options.value("weight_streaming", false)) {
+    require(options.at("strongly_typed").get<bool>(),
+            "weight streaming requires a strongly typed network");
+    config.setFlag(BuilderFlag::kWEIGHT_STREAMING);
+  }
   if (options.at("fp16").get<bool>())
     config.setFlag(BuilderFlag::kFP16);
   if (options.at("bf16").get<bool>())
@@ -265,11 +292,16 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     timing.reset(cache->serialize());
     require(timing != nullptr, "cannot serialize timing cache");
   }
-  Json result{{"size", plan->size()},
-              {"tactics", tactics},
-              {"calibration", calibrated},
-              {"num_layers", network->getNbLayers()},
-              {"num_profiles", config->getNbOptimizationProfiles()}};
+  Json result{
+      {"size", plan->size()},
+      {"weight_streaming", config->getFlag(BuilderFlag::kWEIGHT_STREAMING)},
+      {"tactics", tactics},
+      {"calibration", calibrated},
+      {"num_layers", network->getNbLayers()},
+      {"num_profiles", config->getNbOptimizationProfiles()}};
+  if (options.contains("preview_features") &&
+      !options.at("preview_features").is_null())
+    result["preview_features"] = options.at("preview_features");
   if (!selected.empty())
     result["selected_outputs"] = selected;
   info = result.dump();

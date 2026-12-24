@@ -130,6 +130,7 @@ fn check_rtx_args(shared : TrtArgs) -> Unit raise @mtc.InputError {
       s is ("--memory-pool-limit" | "--optimization-profile" | "--save-engine")
     }) &&
     shared.plugins.is_empty() &&
+    shared.preview_features is None &&
     shared.python_plugins.is_empty() &&
     shared.output_options.is_empty() &&
     shared.precisions.is_empty() else {

@@ -79,6 +79,8 @@ fn acquire(
     "profile": @json.to_json(opts.profile),
     "plugins": @json.to_json(opts.plugins),
     "host_code": @json.to_json(opts.host_code),
+    "allocation_strategy": @json.to_json(opts.allocation_strategy.name()),
+    "weight_streaming_budget": opts.weight_budget.unwrap_or(Json::null()),
     "network_attributes": @json.to_json(attributes),
     "build": if build is Some(spec) {
       @json.to_json(spec)
@@ -181,6 +183,18 @@ pub fn build(
   guard metadata is Object(fields) else {
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
   }
+  guard !spec.weight_streaming || fields.get("weight_streaming") is Some(True) else {
+    raise @mtc.InvalidInput(
+      "missing TensorRT weight streaming, rebuild the optional module",
+    )
+  }
+  if spec.preview_features is Some(preview) {
+    guard fields.get("preview_features") == Some(@json.to_json(preview)) else {
+      raise @mtc.InvalidInput(
+        "missing TensorRT preview features, rebuild the optional module",
+      )
+    }
+  }
   let record = fields.remove_and_get("tactics")
   let tactics = if spec.collect_tactics {
     guard record is Some(data) else {
@@ -250,6 +264,7 @@ pub fn inspect(
   let handle = acquire("inspect", Some(source), settings, layers~)
   defer handle.close()
   let result = handle.json()
+  verify_memory_options(result, settings)
   if layers && handle is Native(raw) && result is Object(map) {
     map["inspector"] = raw.json(kind=5)
   }

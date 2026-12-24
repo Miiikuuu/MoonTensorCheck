@@ -79,6 +79,12 @@ class TensorRTOptions(unittest.TestCase):
 
     def test_invalid_builder_arguments_rejected_before_activation(self):
         for options in [
+            ["--weight-streaming"],
+            ["--preview-features", "fake"],
+            ["--preview-features", "--preview-features"],
+            ["--weight-streaming", "--strongly-typed", "--fp16"],
+            ["--weight-streaming-budget", "0%"],
+            ["--allocation-strategy", "runtime"],
             ["--strongly-typed", "--fp16"],
             ["--layer-precisions", "add:float32"],
             ["--trt-min-shapes", "x:[2,2]", "--trt-opt-shapes", "x:[1,2]"],
@@ -103,6 +109,47 @@ class TensorRTOptions(unittest.TestCase):
             with self.subTest(options=options):
                 error = self.call("convert", "example.onnx", "-o", "out.engine", *options)
                 self.assertNotIn("MTC_TRT_BRIDGE", error)
+
+    def test_memory_options_are_scoped_and_validated_offline(self):
+        help_text = self.call("run", "--help", status=0)
+        self.assertIn("--allocation-strategy", help_text)
+        self.assertIn("--weight-streaming-budget", help_text)
+        for value in ["-3", "NaN", "1e100", "100.01%", "-1%", "1MB", "B", "%", "bad"]:
+            with self.subTest(value=value):
+                error = self.call("run", "a.plan", "--weight-streaming-budget", value)
+                self.assertNotIn("MTC_TRT_BRIDGE", error)
+        for cmd in [
+            ["run", "a.plan", "--allocation-strategy", "auto"],
+            ["run", "a.plan", "--weight-streaming"],
+            ["run", "a.onnx", "--trt", "--weight-streaming-budget", "1M"],
+            [
+                "run",
+                "a.plan",
+                "--weight-streaming-budget",
+                "-1",
+                "--weight-streaming-budget",
+                "-2",
+            ],
+            ["run", "a.onnx", "--allocation-strategy", "profile"],
+            ["run", "a.rtx", "--allocation-strategy", "profile"],
+            ["inspect", "runtime", "--trt", "--weight-streaming-budget", "1M"],
+            ["inspect", "model", "a.onnx", "--trt", "--allocation-strategy", "profile"],
+            ["inspect", "capability", "a.onnx", "--weight-streaming-budget", "10%"],
+            ["template", "trt-config", "-o", "x.py", "--weight-streaming-budget", "100%"],
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertNotIn("MTC_TRT_BRIDGE", self.call(*cmd))
+        for value in ["-2", "-1", "0", "0B", "0%", "12.5%", "100%", "0.25m", "1e3"]:
+            with self.subTest(value=value):
+                error = self.call(
+                    "run",
+                    "a.plan",
+                    "--allocation-strategy",
+                    "profile",
+                    "--weight-streaming-budget",
+                    value,
+                )
+                self.assertIn("MTC_TRT_BRIDGE", error)
 
     def test_run_options_must_have_an_applicable_backend(self):
         for options in [

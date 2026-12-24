@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- Control [TensorRT execution memory](docs/TRT_MEMORY.md#english) with static, per-profile and runtime activation allocation. Inspect memory bounds without creating a context and query required and reserved bytes in live packed sessions, including plugin workers.
+- Enable activation resizing through `--preview-features runtime_activation_resize_10_10` and opt in to weight streaming on strongly typed builds. Choose the resident GPU budget in bytes or percent, request automatic sizing or disable streaming. Keep existing default allocations. Provide a [two-projection example](examples/trt/memory) and [SDK checks](tests/accelerators/test_memory.py).
+
 ## 0.20.0
 
 - [Select TensorRT intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) by ordered names, globs or layer types. Apply exclusions and check the final output list during parsing and engine construction, including builds using trusted Python plugins.

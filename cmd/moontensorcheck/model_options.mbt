@@ -10,6 +10,10 @@ let model_usage =
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
+  #|  --allocation-strategy MODE      TensorRT activations: static, profile or runtime
+  #|  --weight-streaming              Build with --strongly-typed for streamed weights
+  #|  --preview-features [NAME...]    TensorRT builder previews
+  #|  --weight-streaming-budget SIZE  GPU weights: -2 off, -1 auto, bytes or 0..100%
   #|  --rtx                           TensorRT-RTX (see convert --convert-to rtx --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model
   #|  --pluginref                     Run CPU reference operators alone or alongside other backends

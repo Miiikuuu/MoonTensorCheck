@@ -117,11 +117,23 @@ pub fn trt_config(
     #|def load_config(builder, network):
     #|    """Create a builder configuration. Add custom options before returning."""
     #|    config = builder.create_builder_config()
+    #|    preview = SETTINGS.get("preview_features")
+    #|    if preview is not None:
+    #|        for name in ("ALIASED_PLUGIN_IO_10_03", "RUNTIME_ACTIVATION_RESIZE_10_10", "MULTIDEVICE_RUNTIME_10_16"):
+    #|            feature = getattr(trt.PreviewFeature, name, None)
+    #|            if feature is None:
+    #|                if name in preview:
+    #|                    raise ValueError(f"Unsupported TensorRT preview feature: {name}")
+    #|                continue
+    #|            config.set_preview_feature(feature, name in preview)
+    #|            if config.get_preview_feature(feature) != (name in preview):
+    #|                raise ValueError(f"TensorRT rejected preview feature: {name}")
     #|    _precision(network, config)
     #|    for key, option in (
     #|        ("sparse", trt.BuilderFlag.SPARSE_WEIGHTS),
     #|        ("refittable", trt.BuilderFlag.REFIT),
     #|        ("version_compatible", trt.BuilderFlag.VERSION_COMPATIBLE),
+    #|        ("weight_streaming", trt.BuilderFlag.WEIGHT_STREAMING),
     #|    ):
     #|        if SETTINGS[key]:
     #|            config.set_flag(option)

@@ -66,6 +66,15 @@ pub fn Session::info(self : Session) -> Json {
 }
 
 ///|
+/// Query a running adapter without sending a tensor or running inference.
+/// Adapters without live diagnostics return their activation metadata.
+pub fn Session::describe(self : Session) -> Json raise @mtc.InputError {
+  errdefer self.close()
+  self.handle.request({ "operation": "describe" })
+  self.handle.response(preserve_number_repr=true)
+}
+
+///|
 /// Explicit close is idempotent. The native handle is also finalized on drop.
 pub fn Session::close(self : Session) -> Unit {
   self.handle.release()

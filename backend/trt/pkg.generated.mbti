@@ -18,7 +18,7 @@ pub fn calibration(feed? : CalibrationFeed, cache? : Bytes, algorithm? : String,
 
 pub fn capability(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
 
-pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], outputs? : OutputSelection, fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
+pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], outputs? : OutputSelection, fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, weight_streaming? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, preview_features? : ReadOnlyArray[String], verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
 
 pub fn inspect(Source, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
 
@@ -28,7 +28,7 @@ pub fn onnx_like_from_network(@json.Json) -> @onnx.Model raise @moon_tensor_chec
 
 pub fn open_packed(Source, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
 
-pub fn options(device? : Int32, profile? : Int32, library? : String, plugins? : ArrayView[String], python_plugins? : ArrayView[String], allow_python? : Bool, timeout_ms? : Int32, host_code? : Bool) -> Options raise @moon_tensor_check.InputError
+pub fn options(device? : Int32, profile? : Int32, library? : String, plugins? : ArrayView[String], python_plugins? : ArrayView[String], allow_python? : Bool, timeout_ms? : Int32, host_code? : Bool, allocation_strategy? : AllocationStrategy, weight_streaming_budget? : WeightBudget) -> Options raise @moon_tensor_check.InputError
 
 pub fn runner(Source, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 
@@ -41,6 +41,12 @@ pub fn shape_range(ReadOnlyArray[Int32], min? : ReadOnlyArray[Int32], max? : Rea
 // Errors
 
 // Types and methods
+pub(all) enum AllocationStrategy {
+  Static
+  Profile
+  Runtime
+}
+
 pub struct BuildResult {
   engine : Bytes
   timing_cache : Bytes?
@@ -69,6 +75,7 @@ type PackedSession
 pub fn PackedSession::close(Self) -> Unit
 pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
 pub fn PackedSession::input_metadata(Self) -> @common.TensorMetadata
+pub fn PackedSession::memory_stats(Self) -> @json.Json raise @moon_tensor_check.InputError
 
 #derive(@json.ToJson)
 pub struct ShapeRange {
@@ -80,6 +87,13 @@ pub struct ShapeRange {
 pub(all) enum Source {
   File(String)
   Memory(Bytes)
+}
+
+pub(all) enum WeightBudget {
+  Disabled
+  Automatic
+  Limit(Int64)
+  Percent(Double)
 }
 
 // Type aliases

@@ -22,6 +22,7 @@ pub fn open_packed(
   let handle = acquire("load", Some(engine), settings)
   errdefer handle.close()
   let info = handle.json()
+  verify_memory_options(info, settings)
   guard info is Object(fields) && fields.get("outputs") is Some(raw) else {
     raise @mtc.InvalidInput("malformed TensorRT engine description")
   }
