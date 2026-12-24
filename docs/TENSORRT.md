@@ -14,13 +14,13 @@ The tested combination is Linux x86-64, TensorRT 10.16.1, CUDA 13, a compatible 
 
 ```sh
 cmake -S backend/trt/native -B target/trt -DCMAKE_BUILD_TYPE=Release
-cmake --build target/trt --parallel 2
+cmake --build target/trt --parallel 1
 export MTC_TRT_BRIDGE="$PWD/target/trt/libmtc_trt.so"
 moon build --release --deny-warn
 moon run cmd/moontensorcheck -- inspect runtime --trt --json
 ```
 
-Only load trusted engines, modules and plugins. A plan can contain executable code. Embedded host code requires explicit `--allow-host-code`. Use a compatible device and SDK to reload a plan. The optional module keeps registered plugins loaded until process exit. CPU comparisons need the [ONNX Runtime setup](BACKENDS.md#english).
+Register [TensorRT Python plugins](PYTHON_PLUGINS.md#english) in a dedicated worker with `--python-plugins FILE.py... --allow-python`. Only load trusted engines, modules and plugins. A plan can contain executable code. Embedded host code requires explicit `--allow-host-code`. Use a compatible device and SDK to reload a plan. The optional module keeps registered plugins loaded until process exit. CPU comparisons need the [ONNX Runtime setup](BACKENDS.md#english).
 
 ### Build, inspect and compare
 
@@ -56,7 +56,7 @@ The comparison should return empty `candidates`. To investigate inconsistent bui
 
 ### Verification
 
-The [hardware suite](../tests/accelerators) requires a working GPU, `MTC_TRT_BRIDGE`, the CPU runtime and the [pinned Python oracle dependencies](../tests/accelerators/requirements.txt). Test the optional backend in a separate Python 3.13 environment with matching libraries. No Python package is imported by the native module.
+The [hardware suite](../tests/accelerators) requires a working GPU, `MTC_TRT_BRIDGE`, the CPU runtime and the [pinned Python oracle dependencies](../tests/accelerators/requirements.txt). Test the optional backend in a separate Python 3.13 environment with matching libraries. Build the [optional plugin extension](PYTHON_PLUGINS.md#english) before running the full suite. The native module itself has no Python dependency.
 
 ```sh
 PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v
@@ -75,13 +75,13 @@ python benchmarks/runner.py --backend trt --repeats 51
 
 ```sh
 cmake -S backend/trt/native -B target/trt -DCMAKE_BUILD_TYPE=Release
-cmake --build target/trt --parallel 2
+cmake --build target/trt --parallel 1
 export MTC_TRT_BRIDGE="$PWD/target/trt/libmtc_trt.so"
 moon build --release --deny-warn
 moon run cmd/moontensorcheck -- inspect runtime --trt --json
 ```
 
-只加载可信的引擎、模块和插件。引擎可能包含可执行代码。嵌入的主机代码需要显式启用 `--allow-host-code`。加载引擎时需要兼容的设备和 SDK。已注册插件会保留到进程退出。对照 CPU 时请先配置 [ONNX Runtime](BACKENDS.md#简体中文)。
+用 `--python-plugins FILE.py... --allow-python` 在独立工作进程中注册 [TensorRT Python 插件](PYTHON_PLUGINS.md#简体中文)。只加载可信的引擎、模块和插件。引擎可能包含可执行代码。嵌入的主机代码需要显式启用 `--allow-host-code`。加载引擎时需要兼容的设备和 SDK。已注册插件会保留到进程退出。对照 CPU 时请先配置 [ONNX Runtime](BACKENDS.md#简体中文)。
 
 ### 构建、检查和对照
 
@@ -117,7 +117,7 @@ moon run cmd/moontensorcheck -- inspect diff-tactics --good target/trt-demo/firs
 
 ### 验证
 
-[硬件测试](../tests/accelerators)需要可用的 GPU、`MTC_TRT_BRIDGE`、CPU 运行库和[固定版本的 Python 对照依赖](../tests/accelerators/requirements.txt)。建议单独使用 Python 3.13 环境并匹配底层库版本。原生模块不依赖 Python 包。
+[硬件测试](../tests/accelerators)需要可用的 GPU、`MTC_TRT_BRIDGE`、CPU 运行库和[固定版本的 Python 对照依赖](../tests/accelerators/requirements.txt)。建议单独使用 Python 3.13 环境并匹配底层库版本。执行完整测试前请构建[可选插件扩展](PYTHON_PLUGINS.md#简体中文)。原生模块本身不依赖 Python 包。
 
 ```sh
 PYTHONPATH=tests:tests/backends python -m unittest discover -s tests/accelerators -v

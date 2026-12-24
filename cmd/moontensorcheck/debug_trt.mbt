@@ -216,6 +216,10 @@ async fn debug_trt(mode : String, argv : ArrayView[String]) -> Int32 {
     )
     let fingerprint = if args.values.contains("--save-debug-replay") ||
       args.values.contains("--load-debug-replay") {
+      let modules = []
+      for path in trt.python_plugins {
+        modules.push((path, @debugger.signature(@fs.read_binary(path))))
+      }
       let details : Json = {
         "config": @json.to_json(trt.builder(tactics, sample, calibration?)),
         "calibration": if calibration is Some(cal) {
@@ -230,6 +234,9 @@ async fn debug_trt(mode : String, argv : ArrayView[String]) -> Int32 {
         "precision": @json.to_json(dtype),
         "layers": @json.to_json(names),
         "model": @json.to_json(@debugger.signature(bytes)),
+      }
+      if !modules.is_empty() && details is Object(fields) {
+        fields["python_plugins"] = @json.to_json(modules)
       }
       @debugger.signature(@utf8.encode(details.stringify()))
     } else {

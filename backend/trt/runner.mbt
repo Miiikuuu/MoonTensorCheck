@@ -7,7 +7,7 @@
 ///|
 /// TensorRT execution with packed CPU tensors and a selected profile.
 struct PackedSession {
-  handle : Handle
+  handle : Connection
   inputs : @mtc.TensorMetadata
   outputs : ReadOnlyArray[@mtc.TensorSpec]
   mut closed : Bool
@@ -58,8 +58,11 @@ pub fn PackedSession::infer(
   guard !self.closed else {
     raise @mtc.InvalidInput("TensorRT session is closed")
   }
+  let handle = match self.handle {
+    Worker(session) => return session.packed().infer(feed)
+    Native(raw) => raw
+  }
   let ordered = @mtc.check_packed_inputs(self.inputs, feed)
-  let handle = self.handle
   let start = @bench.monotonic_clock_start()
   for i, input in ordered {
     let dims = FixedArray::makei(input.shape.length(), j => input.shape[j])
@@ -85,7 +88,10 @@ fn PackedSession::evaluate(
   self : PackedSession,
   feed : @mtc.Tensors,
 ) -> @mtc.IterationResult raise @mtc.InputError {
-  let handle = self.handle
+  let handle = match self.handle {
+    Worker(session) => return session.infer(feed)
+    Native(raw) => raw
+  }
   let start = @bench.monotonic_clock_start()
   // BaseRunner has already validated every input name, dtype and shape.
   for i, input in self.inputs.inputs {

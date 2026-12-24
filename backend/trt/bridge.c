@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Only this small loader is compiled by a regular MoonBit build.
-#include "mtc_trt.h"
+#include "module_loader.h"
 #include <limits.h>
 #include <moonbit.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifndef _WIN32
-#include <dlfcn.h>
-#endif
 
 typedef struct {
   void *library;
@@ -43,23 +39,9 @@ MOONBIT_FFI_EXPORT MtcEngine *mtc_trt_open(moonbit_bytes_t library,
   snprintf(h->status.message, sizeof(h->status.message),
            "the optional TensorRT module requires Linux");
 #else
-  int flags = RTLD_LOCAL | RTLD_NOW;
-#ifdef RTLD_NODELETE
-  // CUDA plugins have process-wide registries with callbacks into this module.
-  flags |= RTLD_NODELETE;
-#endif
-  h->library = dlopen((const char *)library, flags);
-  if (!h->library) {
-    snprintf(h->status.message, sizeof(h->status.message),
-             "cannot load TensorRT module (set MTC_TRT_BRIDGE): %s", dlerror());
+  h->api = mtc_trt_load((const char *)library, &h->library, &h->status);
+  if (!h->api)
     return h;
-  }
-  MtcTrtEntry entry = (MtcTrtEntry)dlsym(h->library, "mtc_trt_get_api");
-  if (!entry || !(h->api = entry(MTC_TRT_ABI))) {
-    snprintf(h->status.message, sizeof(h->status.message),
-             "incompatible TensorRT module, rebuild for ABI %u", MTC_TRT_ABI);
-    return h;
-  }
   MtcTrtView model = {source, (size_t)Moonbit_array_length(source)};
   const size_t count = (size_t)Moonbit_array_length(calibration);
   MtcTrtView *buffers = count ? calloc(count, sizeof(*buffers)) : NULL;

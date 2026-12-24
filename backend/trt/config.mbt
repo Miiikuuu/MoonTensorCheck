@@ -11,18 +11,24 @@ struct Options {
   profile : Int32
   device : Int32
   plugins : ReadOnlyArray[String]
+  python_plugins : ReadOnlyArray[String]
+  timeout_ms : Int32
   host_code : Bool
 }
 
 ///|
 /// Select the optional module, CUDA device and optimization profile.
 /// Pass only trusted plugins and engines. Embedded host code is disabled
-/// unless explicitly enabled for a version-compatible engine.
+/// unless explicitly enabled for a version-compatible engine. Python plugins
+/// require allow_python and run in a fresh process per build or active session.
 pub fn options(
   device~ : Int32 = 0,
   profile~ : Int32 = 0,
   library? : String,
   plugins~ : ArrayView[String] = [],
+  python_plugins~ : ArrayView[String] = [],
+  allow_python~ : Bool = false,
+  timeout_ms~ : Int32 = 120000,
   host_code~ : Bool = false,
 ) -> Options raise @mtc.InputError {
   guard device >= 0 && profile >= 0 else {
@@ -35,11 +41,31 @@ pub fn options(
   for path in plugins {
     valid_name(path)
   }
+  guard python_plugins.is_empty() || allow_python else {
+    raise @mtc.InvalidInput(
+      "--python-plugins requires --allow-python for trusted TensorRT code",
+    )
+  }
+  guard timeout_ms > 0 else {
+    raise @mtc.InvalidInput(
+      "expected a positive TensorRT plugin worker timeout",
+    )
+  }
+  let seen = Map([])
+  for path in python_plugins {
+    valid_name(path)
+    guard path.has_suffix(".py") && !seen.contains(path) else {
+      raise @mtc.InvalidInput("expected unique .py plugin files: \{path}")
+    }
+    seen[path] = true
+  }
   {
     library,
     device,
     profile,
     plugins: ReadOnlyArray::from_array(plugins.to_owned()),
+    python_plugins: ReadOnlyArray::from_array(python_plugins.to_owned()),
+    timeout_ms,
     host_code,
   }
 }

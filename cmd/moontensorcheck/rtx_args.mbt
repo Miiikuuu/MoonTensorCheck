@@ -130,6 +130,7 @@ fn check_rtx_args(shared : TrtArgs) -> Unit raise @mtc.InputError {
       s is ("--memory-pool-limit" | "--optimization-profile" | "--save-engine")
     }) &&
     shared.plugins.is_empty() &&
+    shared.python_plugins.is_empty() &&
     shared.precisions.is_empty() else {
     raise @mtc.InvalidInput(
       "unsupported TensorRT-RTX option, see convert --convert-to rtx --help",

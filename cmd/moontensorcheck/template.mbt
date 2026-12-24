@@ -92,10 +92,15 @@ fn render_template(
         }
       }
       guard trt.plugins.is_empty() &&
+        trt.python_plugins.is_empty() &&
         trt.flags
         .keys()
         .all(key => {
-          !(key is ("--trt" | "--allow-host-code" | "--strongly-typed"))
+          !(key
+          is ("--trt"
+          | "--allow-host-code"
+          | "--strongly-typed"
+          | "--allow-python"))
         }) else {
         raise @mtc.InvalidInput(
           "network and runtime options cannot configure a builder",

@@ -9,6 +9,10 @@ from graph_support import FP, graph, node, port
 from onnx import TensorProto as T
 from trt_support import BOUNDS, EXACT, EngineTest, call, report, upstream
 
+from cli_support import EXAMPLES
+
+PLUGIN_WORKER = ["--allow-python", "--python-plugins", EXAMPLES / "plugins/qdp/copy_plugin.py"]
+
 
 class NativeTensorRT(EngineTest):
     def test_runtime_network_profiles_and_inspector(self):
@@ -191,13 +195,25 @@ class NativeTensorRT(EngineTest):
                 }
             )
         )
-        result = report("run", model, engine, "--load-inputs", feeds, "--threads", "1", *EXACT)
-        self.assert_exact(result, 4)
-        iterations = result["pairs"][0]["iterations"]
-        self.assertEqual(
-            [row["checks"][0]["actual"]["shape"] for row in iterations],
-            [[2, 3], [2, 0], [2, 6], [2, 2]],
-        )
+        for mode in ([], PLUGIN_WORKER):
+            with self.subTest(worker=bool(mode)):
+                result = report(
+                    "run",
+                    model,
+                    engine,
+                    "--load-inputs",
+                    feeds,
+                    "--threads",
+                    "1",
+                    *EXACT,
+                    *mode,
+                )
+                self.assert_exact(result, 4)
+                iterations = result["pairs"][0]["iterations"]
+                self.assertEqual(
+                    [row["checks"][0]["actual"]["shape"] for row in iterations],
+                    [[2, 3], [2, 0], [2, 6], [2, 2]],
+                )
 
     def test_shape_tensor_input(self):
         model = self.root / "reshape.onnx"
@@ -222,13 +238,24 @@ class NativeTensorRT(EngineTest):
             "--trt-max-shapes",
             "shape:[6,6]",
         )
-        result = report(
-            "run", model, engine, "--values", "shape", "3,2", "--threads", "1", *EXACT
-        )
-        self.assert_exact(result, 1)
-        self.assertEqual(
-            result["pairs"][0]["iterations"][0]["checks"][0]["actual"]["shape"], [3, 2]
-        )
+        for mode in ([], PLUGIN_WORKER):
+            with self.subTest(worker=bool(mode)):
+                result = report(
+                    "run",
+                    model,
+                    engine,
+                    "--values",
+                    "shape",
+                    "3,2",
+                    "--threads",
+                    "1",
+                    *EXACT,
+                    *mode,
+                )
+                self.assert_exact(result, 1)
+                self.assertEqual(
+                    result["pairs"][0]["iterations"][0]["checks"][0]["actual"]["shape"], [3, 2]
+                )
 
     def test_capability_and_rejected_network(self):
         self.assertTrue(report("inspect", "capability", self.model)["supported"])

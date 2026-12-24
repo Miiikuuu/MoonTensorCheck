@@ -12,12 +12,14 @@ struct Session {
 
 ///|
 /// Activate an adapter using a private socket. The deadline applies to
-/// activation and then separately to each inference transaction.
+/// activation and then separately to each inference transaction. An adapter
+/// can borrow binary attachments during create_session(config, blobs).
 pub fn start(
   adapter : String,
   config : Json,
   interpreter? : String,
   timeout_ms~ : Int32 = 120000,
+  attachments~ : ArrayView[Bytes] = [],
 ) -> Session raise @mtc.InputError {
   let python = interpreter.unwrap_or_else(() => {
     @env.get_env_var("MTC_PYTHON").unwrap_or("python")
@@ -38,7 +40,18 @@ pub fn start(
   )
   errdefer handle.release()
   handle.check()
-  handle.request(config)
+  if attachments.is_empty() {
+    handle.request(config)
+  } else {
+    let sizes = attachments.iter().map(blob => blob.length()).to_array()
+    handle.request({ "__mtc_blobs__": @json.to_json(sizes), "config": config })
+    for i, blob in attachments {
+      if handle.put_bytes(blob) == 0 {
+        handle.check()
+        raise @mtc.InvalidInput("failed to send worker attachment \{i}")
+      }
+    }
+  }
   let info = handle.response()
   let inputs = @mtc.parse_metadata(info.stringify())
   { handle, inputs, info, }

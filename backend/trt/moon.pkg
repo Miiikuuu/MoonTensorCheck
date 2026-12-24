@@ -2,6 +2,7 @@ import {
   "Miiikuuu/moon_tensor_check" @mtc,
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
+  "Miiikuuu/moon_tensor_check/internal/worker",
   "moonbitlang/core/bench",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
@@ -12,6 +13,13 @@ supported_targets = "-all+native"
 
 options(
   "native-stub": [ "bridge.c" ],
+  "pre-build": [
+    {
+      "input": "python_plugins.py",
+      "output": "python_plugins.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name python_plugins_code",
+    },
+  ],
 )
 
 import {

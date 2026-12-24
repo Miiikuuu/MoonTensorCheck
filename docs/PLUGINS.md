@@ -29,7 +29,7 @@ The report covers four choices including the original graph. Check `trials` for 
 
 - Default `greedy` tries one more occurrence at a time. `exhaustive` searches subsets lazily, up to `--max-combinations` (default 1000, including baseline). A fractional `--threshold` of 0.1 stops exhaustive search above a 10% latency reduction. Zero disables early exit.
 - Use representative data via `--load-inputs` in place of generation options. Every trial checks finite values, names, types, shapes and tolerances on identical inputs before and after timing. The median of 11 timed passes follows 3 warm-ups by default. Each pass averages reported backend inference times over the inputs. Compilation and comparison are excluded.
-- For [TensorRT](TENSORRT.md#english), replace `--onnxrt --optimization disabled` with `--trt` and specify profiles if needed. `--plugin-libraries` loads trusted shared libraries. `--timing-cache FILE` reads an existing cache or creates a new one. `--no-timing-cache` disables reuse across builds. Use distinct output filenames. `--skip-autotuning --save-config-yaml FILE` only exports matches.
+- For [TensorRT](TENSORRT.md#english), replace `--onnxrt --optimization disabled` with `--trt` and specify profiles if needed. `--plugin-libraries` loads trusted shared libraries. Register [TensorRT Python plugins](PYTHON_PLUGINS.md#english) with `--python-plugins FILE.py... --allow-python`. `--timing-cache FILE` reads an existing cache or creates a new one. `--no-timing-cache` disables reuse across builds. Use distinct output filenames. `--skip-autotuning --save-config-yaml FILE` only exports matches.
 
 ### Write a rule or reuse a Polygraphy hook
 
@@ -64,7 +64,7 @@ moon run cmd/moontensorcheck -- run target/plugins-demo/activations.onnx target/
 
 - 默认 `greedy` 每次多试一个位置。`exhaustive` 按需枚举子集。`--max-combinations` 默认最多测 1000 种，包含原图。`--threshold 0.1` 表示耗时降低超过 10% 后结束穷举，设为 0 关闭提前结束。
 - 可用 `--load-inputs` 替代生成参数，回放代表性样本。计时前后都用相同输入检查输出是否有限、名称、类型、形状和误差。默认预热 3 次，随后测 11 轮，每轮取各样本的后端推理平均耗时，最后取各轮的中位数。编译与比对耗时另计。
-- 使用 [TensorRT](TENSORRT.md#简体中文) 时把 `--onnxrt --optimization disabled` 换成 `--trt`，按需指定形状范围。`--plugin-libraries` 加载受信任的共享库。`--timing-cache FILE` 读取已有缓存或新建文件。`--no-timing-cache` 关闭构建间的缓存复用。请使用新的输出文件名。`--skip-autotuning --save-config-yaml FILE` 仅导出匹配。
+- 使用 [TensorRT](TENSORRT.md#简体中文) 时把 `--onnxrt --optimization disabled` 换成 `--trt`，按需指定形状范围。`--plugin-libraries` 加载受信任的共享库。用 `--python-plugins FILE.py... --allow-python` 注册 [TensorRT Python 插件](PYTHON_PLUGINS.md#简体中文)。`--timing-cache FILE` 读取已有缓存或新建文件。`--no-timing-cache` 关闭构建间的缓存复用。请使用新的输出文件名。`--skip-autotuning --save-config-yaml FILE` 仅导出匹配。
 
 ### 编写规则或复用 Polygraphy 脚本
 

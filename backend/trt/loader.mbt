@@ -23,12 +23,44 @@ pub struct BuildResult {
 }
 
 ///|
+// The plugin registry is process-local. A registered Python creator and
+// its TensorRT session must share one interpreter for their full lifetime.
+priv enum Connection {
+  Native(Handle)
+  Worker(@worker.Session)
+}
+
+///|
+fn Connection::close(self : Connection) -> Unit {
+  match self {
+    Native(handle) => handle.close()
+    Worker(session) => session.close()
+  }
+}
+
+///|
+fn Connection::json(self : Connection) -> Json raise @mtc.InputError {
+  match self {
+    Native(handle) => handle.json()
+    Worker(session) => {
+      let info = session.info()
+      if info is Object(fields) && fields.get("result") is Some(doc) {
+        doc
+      } else {
+        info
+      }
+    }
+  }
+}
+
+///|
 fn acquire(
   action : String,
   source : Source?,
   settings : Options?,
   build? : Config,
-) -> Handle raise @mtc.InputError {
+  layers~ : Bool = false,
+) -> Connection raise @mtc.InputError {
   let opts = if settings is Some(x) { x } else { options() }
   let (path, data) = match source {
     Some(File(path)) => {
@@ -52,19 +84,41 @@ fn acquire(
       Json::null()
     },
   }
+  let samples : FixedArray[Bytes] = if build is Some(spec) &&
+    spec.calibration is Some(calibrator) {
+    calibrator.buffers
+  } else {
+    []
+  }
+  if !opts.python_plugins.is_empty() {
+    let config : Json = {
+      "request": request,
+      "library": @json.to_json(opts.library),
+      "plugins": @json.to_json(opts.python_plugins),
+      "layers": @json.to_json(layers),
+    }
+    let attachments = [data]
+    for sample in samples {
+      attachments.push(sample)
+    }
+    let session = @worker.start(
+      python_plugins_code,
+      config,
+      attachments~,
+      interpreter?=@env.get_env_var("MTC_TRT_PYTHON"),
+      timeout_ms=opts.timeout_ms,
+    )
+    return Worker(session)
+  }
   let handle = open_native(
     @utf8.encode(opts.library + "\u0000"),
     @utf8.encode(request.stringify() + "\u0000"),
     data,
-    if build is Some(spec) && spec.calibration is Some(calibrator) {
-      calibrator.buffers
-    } else {
-      []
-    },
+    samples,
   )
   errdefer handle.close()
   handle.check()
-  handle
+  Native(handle)
 }
 
 ///|
@@ -108,11 +162,6 @@ pub fn build(
   let spec = if builder is Some(x) { x } else { config() }
   let handle = acquire("build", Some(source), settings, build=spec)
   defer handle.close()
-  let timing_cache = if spec.collect_timing {
-    Some(handle.bytes(2))
-  } else {
-    None
-  }
   let metadata = handle.json()
   guard metadata is Object(fields) else {
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
@@ -126,20 +175,50 @@ pub fn build(
   } else {
     None
   }
-  let calibration_cache = if spec.calibration is Some(_) {
-    let bytes = handle.bytes(6)
-    if bytes.is_empty() {
-      None
-    } else {
-      Some(bytes)
+  let (engine, timing, calibration) = match handle {
+    Native(raw) =>
+      (
+        raw.bytes(1),
+        if spec.collect_timing {
+          raw.bytes(2)
+        } else {
+          b""
+        },
+        if spec.calibration is Some(_) {
+          raw.bytes(6)
+        } else {
+          b""
+        },
+      )
+    Worker(session) => {
+      let (outputs, _) = session.packed().infer([])
+      guard outputs[:] is [plan, timing, calibration] &&
+        plan.name == "engine" &&
+        plan.dtype == U8 &&
+        timing.name == "timing" &&
+        timing.dtype == U8 &&
+        calibration.name == "calibration" &&
+        calibration.dtype == U8 else {
+        raise @mtc.InvalidInput("malformed TensorRT build response")
+      }
+      (plan.data, timing.data, calibration.data)
     }
-  } else {
-    None
+  }
+  guard !engine.is_empty() else {
+    raise @mtc.InvalidInput("empty TensorRT engine")
   }
   {
-    engine: handle.bytes(1),
-    timing_cache,
-    calibration_cache,
+    engine,
+    timing_cache: if spec.collect_timing {
+      Some(timing)
+    } else {
+      None
+    },
+    calibration_cache: if calibration.is_empty() {
+      None
+    } else {
+      Some(calibration)
+    },
     metadata,
     tactics,
   }
@@ -153,11 +232,11 @@ pub fn inspect(
   settings? : Options,
   layers~ : Bool = false,
 ) -> Json raise @mtc.InputError {
-  let handle = acquire("inspect", Some(source), settings)
+  let handle = acquire("inspect", Some(source), settings, layers~)
   defer handle.close()
   let result = handle.json()
-  if layers && result is Object(map) {
-    map["inspector"] = handle.json(kind=5)
+  if layers && handle is Native(raw) && result is Object(map) {
+    map["inspector"] = raw.json(kind=5)
   }
   result
 }

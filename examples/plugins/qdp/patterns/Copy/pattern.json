@@ -1,0 +1,12 @@
+{
+  "name": "Copy",
+  "op": "Copy",
+  "domain": "mtc",
+  "opset": 1,
+  "inputs": ["source"],
+  "outputs": ["copy"],
+  "nodes": [
+    {"op": "Identity", "inputs": ["source"], "outputs": ["copy"]}
+  ],
+  "attributes": {"plugin_namespace": "mtc", "plugin_version": "1", "precision": "float32"}
+}

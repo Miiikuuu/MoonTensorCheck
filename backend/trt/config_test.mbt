@@ -20,6 +20,14 @@ test "builder checks are independent of the installed SDK" {
   ignore(@test.expect_error(() => @trt.options(device=-1)))
   ignore(@test.expect_error(() => @trt.options(profile=-1)))
   ignore(@test.expect_error(() => @trt.options(plugins=["test\u0000"])))
+  ignore(@test.expect_error(() => @trt.options(python_plugins=["p.py"])))
+  ignore(@test.expect_error(() => @trt.options(timeout_ms=0)))
+  ignore(
+    @test.expect_error(() => {
+      @trt.options(allow_python=true, python_plugins=["a.py", "a.py"])
+    }),
+  )
+  ignore(@trt.options(allow_python=true, python_plugins=["a.py", "b.py"]))
   ignore(
     @trt.config(
       precisions={ "add": "float32" },

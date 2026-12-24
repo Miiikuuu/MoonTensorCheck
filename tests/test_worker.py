@@ -9,12 +9,47 @@ from unittest.mock import Mock
 import numpy as np
 
 from internal.worker.worker import (
+    HEADER,
     SHARED_FLAG,
     OutputWindow,
+    activate,
+    document,
     frame_size,
     receive,
+    send,
     write_outputs,
 )
+
+
+class Activation(unittest.TestCase):
+    def test_binary_attachments_on_both_transports(self):
+        tx, rx = socket.socketpair()
+        with tx, rx:
+            tx.settimeout(1)
+            rx.settimeout(1)
+            shared = memoryview(bytearray(128 << 10))
+            shared[:32769] = b"x" * 32769
+            config = {"path": "/example"}
+            document(tx, {"config": config, "__mtc_blobs__": [0, 32769, 5]})
+            send(tx, b"")
+            tx.sendall(HEADER.pack(SHARED_FLAG | 32769))
+            send(tx, b"small")
+            info, blobs = activate(rx, shared, np, lambda info, blobs: (info, blobs))
+            self.assertEqual(info, config)
+            self.assertEqual([x.tobytes() for x in blobs], [b"", b"x" * 32769, b"small"])
+            self.assertTrue(np.shares_memory(blobs[1], np.frombuffer(shared, np.uint8)))
+            document(tx, config)
+            self.assertEqual(activate(rx, None, np, lambda info: info), config)
+
+    def test_attachment_length_is_checked_before_the_adapter_runs(self):
+        tx, rx = socket.socketpair()
+        callback = Mock()
+        with tx, rx:
+            document(tx, {"config": {}, "__mtc_blobs__": [6]})
+            send(tx, b"short")
+            with self.assertRaisesRegex(ValueError, "frame size mismatch"):
+                activate(rx, None, np, callback)
+            callback.assert_not_called()
 
 
 @unittest.skipUnless(sys.byteorder == "little", "in-place byte order")

@@ -12,6 +12,41 @@ from cli_support import CLI
 
 
 class TensorRTOptions(unittest.TestCase):
+    def test_python_registration_needs_explicit_trust(self):
+        for args in [
+            ("convert", "m.onnx", "-o", "out.engine"),
+            ("inspect", "model", "saved.engine"),
+            ("inspect", "capability", "m.onnx"),
+            ("run", "saved.engine"),
+            ("plugin", "autotune", "m.onnx", "--plugin-dir", "patterns"),
+        ]:
+            with self.subTest(args=args):
+                reason = self.call(*args, "--python-plugins", "register.py")
+                self.assertIn("--allow-python", reason)
+                self.assertNotIn("worker", reason)
+        for args in [
+            ["run", "saved.engine", "--allow-python"],
+            ["run", "saved.engine", "--python-plugins", "a.py", "a.py", "--allow-python"],
+            ["run", "saved.engine", "--python-plugins", "x.so", "--allow-python"],
+            ["run", "saved.rtx", "--python-plugins", "x.py", "--allow-python"],
+            ["template", "trt-config", "-o", "x.py", "--python-plugins", "x.py"],
+            [
+                "plugin",
+                "autotune",
+                "m.onnx",
+                "--onnxrt",
+                "--plugin-dir",
+                "dir",
+                "--python-plugins",
+                "a.py",
+                "--allow-python",
+            ],
+        ]:
+            with self.subTest(args=args):
+                reason = self.call(*args)
+                self.assertNotIn("worker", reason)
+                self.assertNotIn("MTC_TRT_BRIDGE", reason)
+
     def call(self, *args, status=2):
         with tempfile.TemporaryDirectory() as tmp:
             case = subprocess.run(

@@ -87,6 +87,53 @@ def read_feed(channel, entries, np, shared, borrow):
     return feed, offset
 
 
+class RegisteredRegion:
+    """Lazily pin up to four MiB of the existing, page-aligned host mapping."""
+
+    def __init__(self, api):
+        self.api = api
+        self.size = self.address = 0
+        self.disabled = False
+
+    def prepare(self, shared, offset, size):
+        if self.disabled or size <= self.size:
+            return
+        self.close()
+        if size < 256 * 1024 or size > 4 * 1024 * 1024:
+            return
+        length = 1 << (size - 1).bit_length()
+        if offset + length > len(shared):
+            return
+        import numpy as np
+
+        address = int(np.frombuffer(shared, dtype=np.uint8).ctypes.data) + offset
+        (status,) = self.api.cudaHostRegister(address, length, 0)
+        if int(status):
+            # Drivers may not support registering a shared mapping. Fall
+            # back to ordinary transfers without retrying on every frame.
+            failures = self.api.cudaError_t
+            if status not in (
+                failures.cudaErrorInvalidValue,
+                failures.cudaErrorMemoryAllocation,
+                failures.cudaErrorNotSupported,
+                failures.cudaErrorNotPermitted,
+                failures.cudaErrorHostMemoryAlreadyRegistered,
+                failures.cudaErrorOperatingSystem,
+            ):
+                raise RuntimeError(f"CUDA error {status} while registering shared memory")
+            self.api.cudaGetLastError()
+            self.disabled = True
+            return
+        self.size, self.address = length, address
+
+    def close(self):
+        if self.address:
+            (status,) = self.api.cudaHostUnregister(self.address)
+            if int(status):
+                raise RuntimeError(f"CUDA error {status} while unregistering shared memory")
+            self.size = self.address = 0
+
+
 class OutputWindow:
     """Let synchronous adapters fill the next shared frames in port order."""
 
@@ -148,6 +195,20 @@ def write_outputs(channel, values, elapsed, np, shared, window=None):
             send(channel, buf)
 
 
+def activate(channel, shared, np, create_session):
+    config = json.loads(receive(channel, CONTROL_LIMIT))
+    if "__mtc_blobs__" not in config:
+        return create_session(config)
+    entries = [
+        {"name": index, "dtype": "uint8", "shape": [size]}
+        for index, size in enumerate(config["__mtc_blobs__"])
+    ]
+    # Shared views are valid until the next request. Adapters complete
+    # parsing and calibration synchronously before we reply to the parent.
+    blobs, _ = read_feed(channel, entries, np, shared, True)
+    return create_session(config["config"], list(blobs.values()))
+
+
 def serve(create_session):
     os.set_inheritable(3, False)
     with socket.socket(fileno=3) as channel:
@@ -159,10 +220,9 @@ def serve(create_session):
                     shared = memoryview(mmap.mmap(4, 0, access=mmap.ACCESS_WRITE))
                 finally:
                     os.close(4)
-            config = json.loads(receive(channel, CONTROL_LIMIT))
             import numpy as np
 
-            session = create_session(config)
+            session = activate(channel, shared, np, create_session)
             document(channel, session.info)
             borrow = getattr(session, "borrow_inputs", False)
             direct = shared is not None and getattr(session, "borrow_outputs", False)

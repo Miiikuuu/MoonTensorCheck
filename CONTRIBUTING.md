@@ -15,6 +15,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Document decoding and special values | `json/` | `moon test json` |
 | Input contracts, packed storage and data loading | `common/`, `data/`, `storage.mbt` | `moon test .` |
 | Runner lifecycle and optional model execution | `backend/base/`, `backend/onnxrt/` | [Backend tests](docs/BACKENDS.md#english) |
+| TensorRT Python plugins | `backend/trt/`, `internal/worker/`, `examples/plugins/qdp/` | [Registration and GPU checks](docs/PYTHON_PLUGINS.md#english) |
 | TensorRT-RTX | `backend/tensorrt_rtx/`, `tests/rtx/` | [Offline builds and opt-in GPU tests](docs/RTX.md#reproduce-the-checks) |
 | Perceptual image checks | `metrics/lpips/`, `examples/perceptual/` | [LPIPS tests](docs/PERCEPTUAL.md#english) |
 | Trusted framework adapters | `backend/pyt/`, `backend/tf/`, `internal/worker/` | [Framework tests](docs/FRAMEWORKS.md#english) |

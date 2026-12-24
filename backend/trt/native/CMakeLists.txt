@@ -16,3 +16,19 @@ target_compile_options(mtc_trt PRIVATE -Wall -Wextra -Werror -Wno-deprecated-dec
 target_include_directories(mtc_trt SYSTEM PRIVATE ${TRT_INCLUDE})
 target_link_libraries(mtc_trt PRIVATE ${TRT_LIBRARY} ${ONNX_PARSER} ${TRT_PLUGINS}
                       CUDA::cudart nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+
+option(MTC_TRT_PYTHON_PLUGINS "Build the optional Python plugin host" OFF)
+if(MTC_TRT_PYTHON_PLUGINS)
+  find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+  if(NOT pybind11_DIR)
+    execute_process(COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
+                    OUTPUT_VARIABLE pybind11_DIR OUTPUT_STRIP_TRAILING_WHITESPACE
+                    COMMAND_ERROR_IS_FATAL ANY)
+  endif()
+  # TensorRT 10.16.1 Python callbacks use pybind11 internals version 11.
+  find_package(pybind11 3.0.1 EXACT CONFIG REQUIRED)
+  pybind11_add_module(_mtc_trt_plugins MODULE NO_EXTRAS python.cpp)
+  target_compile_features(_mtc_trt_plugins PRIVATE cxx_std_17)
+  target_compile_options(_mtc_trt_plugins PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(_mtc_trt_plugins PRIVATE ${CMAKE_DL_LIBS})
+endif()

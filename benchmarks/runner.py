@@ -4,6 +4,7 @@
 
 import argparse
 import json
+import runpy
 import statistics
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from polygraphy.backend.onnxrt import OnnxrtRunner
 from polygraphy.logger import G_LOGGER
 
 ROOT = Path(__file__).resolve().parents[1]
+COPY_PLUGIN = ROOT / "examples/plugins/qdp/copy_plugin.py"
 CLI = ROOT / "_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe"
 BENCH = ROOT / "_build/native/release/build/benchmarks/benchmarks.exe"
 sys.path.insert(0, str(ROOT / "examples/onnxrt"))
@@ -45,7 +47,7 @@ def normalization(n):
 
 
 def upstream(backend, path, n, repeats):
-    if backend in {"trt", "rtx"}:
+    if backend in {"trt", "trt-python", "rtx"}:
         from polygraphy.backend.trt import EngineFromBytes, TrtRunner
 
         runner = TrtRunner(EngineFromBytes(path.read_bytes()))
@@ -81,16 +83,42 @@ def upstream(backend, path, n, repeats):
 
 
 def compare(backend, path, n, repeats):
-    save_model(normalization(n) if backend == "pluginref" else build(0.125, width=n), path)
-    if backend in {"trt", "rtx"}:
+    model = normalization(n) if backend == "pluginref" else build(0.125, width=n)
+    registration, trust = [], []
+    if backend == "trt-python":
+        model.graph.node[0].input[0] = "copy"
+        model.graph.node.insert(
+            0,
+            helper.make_node(
+                "Copy",
+                ["x"],
+                ["copy"],
+                name="copy_input",
+                domain="mtc",
+                plugin_namespace="mtc",
+                plugin_version="1",
+                precision="float32",
+            ),
+        )
+        model.opset_import.append(helper.make_opsetid("mtc", 1))
+        registration = ["--allow-python", "--python-plugins", COPY_PLUGIN]
+        trust = ["--allow-python"]
+    save_model(model, path)
+    if backend in {"trt", "trt-python", "rtx"}:
         suffix = "rtx" if backend == "rtx" else "engine"
         engine = path.with_suffix(f".{n}.{suffix}")
         subprocess.run(
-            [CLI, "convert", path, "-o", engine], check=True, stdout=subprocess.DEVNULL
+            [CLI, "convert", path, "-o", engine, *registration],
+            check=True,
+            stdout=subprocess.DEVNULL,
         )
         path = engine
     results = json.loads(
-        subprocess.check_output([BENCH, str(n), str(repeats), backend, path], text=True)
+        subprocess.check_output(
+            [BENCH, str(n), str(repeats), backend, path, *trust],
+            cwd=ROOT if trust else None,
+            text=True,
+        )
     )
     oracle = upstream(backend, path, n, repeats)
     if backend == "pluginref":
@@ -116,12 +144,23 @@ def compare(backend, path, n, repeats):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--backend", choices=["onnxrt", "trt", "rtx", "pluginref"], default="onnxrt")
+    p.add_argument(
+        "--backend",
+        choices=["onnxrt", "trt", "trt-python", "rtx", "pluginref"],
+        default="onnxrt",
+    )
+    p.add_argument(
+        "--allow-python", action="store_true", help="run the bundled TensorRT copy plugin"
+    )
     p.add_argument("--sizes", type=int, nargs="+", default=[256, 65536, 1000000])
     p.add_argument("--repeats", type=int, default=51)
     args = p.parse_args()
     if min(*args.sizes, args.repeats) < 1:
         p.error("sizes and repeats must be positive")
+    if args.allow_python != (args.backend == "trt-python"):
+        p.error("use --backend trt-python and --allow-python together")
+    if args.backend == "trt-python":
+        runpy.run_path(str(COPY_PLUGIN))
     if args.backend == "onnxrt":
         print(
             f"ONNX Runtime {ort.__version__}, CPU, 1 intra-op thread, median of {args.repeats}"

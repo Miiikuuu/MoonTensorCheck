@@ -13,7 +13,7 @@ pub fn[T : @json.ToJson] optional(T?) -> @json.Json
 
 pub fn runner(String, String, @json.Json, interpreter? : String, timeout_ms? : Int32) -> @base.Runner raise @moon_tensor_check.InputError
 
-pub fn start(String, @json.Json, interpreter? : String, timeout_ms? : Int32) -> Session raise @moon_tensor_check.InputError
+pub fn start(String, @json.Json, interpreter? : String, timeout_ms? : Int32, attachments? : ArrayView[Bytes]) -> Session raise @moon_tensor_check.InputError
 
 // Errors
 

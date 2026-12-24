@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from cuda.bindings.runtime import cudaError_t
 
-from backend.tensorrt_rtx.runner import RegisteredRegion
+from internal.worker.worker import RegisteredRegion
 
 
 class Registration(unittest.TestCase):

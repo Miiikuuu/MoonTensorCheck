@@ -30,6 +30,18 @@ fn tf_benchmark(model : String) -> @tf.Options raise @mtc.InputError {
 }
 
 ///|
+fn trt_benchmark(mode : String) -> @trt.Options raise @mtc.InputError {
+  if mode == "trt-python" {
+    @trt.options(
+      python_plugins=["examples/plugins/qdp/copy_plugin.py"],
+      allow_python=true,
+    )
+  } else {
+    @trt.options()
+  }
+}
+
+///|
 async fn measure_runner(
   mode : String,
   model : String,
@@ -50,8 +62,8 @@ async fn measure_runner(
     @pyt.runner(torch_benchmark(mode, model, n))
   } else if mode == "rtx" {
     @rtx.runner(Engine(model))
-  } else if mode == "trt" {
-    @trt.runner(File(model))
+  } else if mode is ("trt" | "trt-python") {
+    @trt.runner(File(model), settings=trt_benchmark(mode))
   } else {
     @onnxrt.runner(File(model), settings=@onnxrt.options(threads=1))
   }
@@ -102,8 +114,8 @@ async fn measure_runner(
     let session = @rtx.open_packed(Engine(model))
     defer session.close()
     measure_packed(n, repeats, () => session.infer([packed]))
-  } else if mode == "trt" {
-    let session = @trt.open_packed(File(model))
+  } else if mode is ("trt" | "trt-python") {
+    let session = @trt.open_packed(File(model), settings=trt_benchmark(mode))
     defer session.close()
     measure_packed(n, repeats, () => session.infer([packed]))
   } else {

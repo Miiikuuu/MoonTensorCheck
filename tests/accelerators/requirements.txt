@@ -5,3 +5,4 @@ onnx_graphsurgeon==0.6.1
 tensorrt-cu13==10.16.1.11
 cuda-bindings==13.5.1
 PyYAML==6.0.5
+pybind11==3.0.1

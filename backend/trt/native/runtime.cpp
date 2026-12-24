@@ -122,7 +122,8 @@ void Session::load(const Json &cfg, MtcTrtView source) {
       require(engine->getTensorFormat(name, profile) == TensorFormat::kLINEAR,
               std::string(name) + ": only linear I/O tensors are supported");
       auto &buffers = input ? inputs : outputs;
-      buffers.push_back(std::make_unique<Buffer>(name, width, host));
+      buffers.push_back(std::make_unique<Buffer>(
+          name, width, host, cfg.value("direct_io", false)));
     }
   }
   info = description.dump();
@@ -145,6 +146,18 @@ static bool pipeline(const Buffer &input) {
   return input.address() != input.host() && input.length >= 4 * chunk_size;
 }
 
+// A worker passes packed NumPy buffers and can register the existing shared
+// mapping with CUDA. Keep both registered and ordinary transfers synchronous
+// at the ABI boundary so the caller may reuse its storage immediately.
+static void copy_direct(void *dest, const void *source, size_t bytes,
+                        cudaMemcpyKind direction, cudaStream_t stream) {
+  if (!bytes)
+    return;
+  cuda_check(cudaMemcpyAsync(dest, source, bytes, direction, stream),
+             "copy worker tensor");
+  cuda_check(cudaStreamSynchronize(stream), "finish worker transfer");
+}
+
 static void stage(Buffer &input, MtcTrtView data, bool narrow,
                   cudaStream_t stream) {
   if (narrow) {
@@ -154,6 +167,12 @@ static void stage(Buffer &input, MtcTrtView data, bool narrow,
   } else {
     require(input.length == data.size,
             input.name + ": input byte count mismatch");
+  }
+  if (input.direct()) {
+    require(!narrow, "worker input must be packed");
+    copy_direct(input.address(), data.data, data.size, cudaMemcpyHostToDevice,
+                stream);
+    return;
   }
   const bool chunked = pipeline(input);
   const size_t step = chunked ? chunk_size : input.length;
@@ -258,7 +277,7 @@ void Session::run() {
     for (auto &out : outputs) {
       if (out->dynamic)
         out->resize(out->shape, false);
-      out->deferred = pipeline(*out);
+      out->deferred = out->direct() || pipeline(*out);
       if (!out->deferred)
         out->transfer(false, stream);
     }
@@ -283,6 +302,11 @@ void Session::download(int32_t i, void *dest, size_t bytes, bool widen) {
                    bytes % sizeof(double) == 0)
                 : out.length == bytes,
           "output size or type mismatch");
+  if (out.direct()) {
+    require(!widen, "worker output must be packed");
+    copy_direct(dest, out.address(), bytes, cudaMemcpyDeviceToHost, stream);
+    return;
+  }
   for (auto &e : events)
     if (!e)
       cuda_check(cudaEventCreateWithFlags(&e, cudaEventDisableTiming),

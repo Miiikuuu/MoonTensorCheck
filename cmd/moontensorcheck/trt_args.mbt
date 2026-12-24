@@ -25,6 +25,7 @@ let trt_usage =
   #|  --load-tactics FILE --save-tactics FILE   Use instead of a timing cache
   #|  --profiling-verbosity none|layer_names_only|detailed
   #|  --device N --plugins PATH... --allow-host-code
+  #|  --python-plugins FILE.py... --allow-python   Register trusted TensorRT plugins
   #|  Use only trusted engines and plugins. See docs/TENSORRT.md for setup.
 
 ///|
@@ -33,12 +34,20 @@ priv struct TrtArgs {
   values : Map[String, String]
   shapes : Map[String, Array[Map[String, ReadOnlyArray[Int32]]]]
   plugins : Array[String]
+  python_plugins : Array[String]
   precisions : Map[String, String]
 }
 
 ///|
 fn TrtArgs::new() -> TrtArgs {
-  { flags: {}, values: {}, shapes: {}, plugins: [], precisions: {}, }
+  {
+    flags: {},
+    values: {},
+    shapes: {},
+    plugins: [],
+    python_plugins: [],
+    precisions: {},
+  }
 }
 
 ///|
@@ -88,6 +97,7 @@ fn TrtArgs::consume(
   match flag {
     "--trt"
     | "--allow-host-code"
+    | "--allow-python"
     | "--strongly-typed"
     | "--version-compatible"
     | "--refittable"
@@ -128,15 +138,21 @@ fn TrtArgs::consume(
     | "--trt-opt-shapes"
     | "--trt-max-shapes"
     | "--plugins"
+    | "--python-plugins"
     | "--layer-precisions" => {
       let end = list_end(args, i + 1)
       guard end > i + 1 else {
         raise @mtc.InvalidInput("missing value for \{flag}")
       }
       let values = args[i + 1:end]
-      if flag == "--plugins" {
+      if flag is ("--plugins" | "--python-plugins") {
+        let paths = if flag == "--plugins" {
+          self.plugins
+        } else {
+          self.python_plugins
+        }
         for path in values {
-          self.plugins.push(path)
+          paths.push(path)
         }
       } else if flag == "--layer-precisions" {
         for item in values {
@@ -177,10 +193,16 @@ fn TrtArgs::settings(
   self : TrtArgs,
   device : Int32?,
 ) -> @trt.Options raise @mtc.InputError {
+  guard !self.flags.contains("--allow-python") ||
+    !self.python_plugins.is_empty() else {
+    raise @mtc.InvalidInput("--allow-python requires --python-plugins")
+  }
   @trt.options(
     device?,
     profile?=self.number("--optimization-profile"),
     plugins=self.plugins,
+    python_plugins=self.python_plugins,
+    allow_python=self.flags.contains("--allow-python"),
     host_code=self.flags.contains("--allow-host-code"),
   )
 }
@@ -304,7 +326,9 @@ fn TrtArgs::builder(
 fn TrtArgs::has_builder_args(self : TrtArgs) -> Bool {
   !self.shapes.is_empty() ||
   !self.precisions.is_empty() ||
-  self.flags.keys().any(k => k != "--trt" && k != "--allow-host-code") ||
+  self.flags
+  .keys()
+  .any(k => !(k is ("--trt" | "--allow-host-code" | "--allow-python"))) ||
   self.values.keys().any(k => k != "--optimization-profile")
 }
 
@@ -314,5 +338,6 @@ fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.values.is_empty() &&
   self.shapes.is_empty() &&
   self.precisions.is_empty() &&
-  self.plugins.is_empty()
+  self.plugins.is_empty() &&
+  self.python_plugins.is_empty()
 }

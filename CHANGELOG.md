@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- [Register TensorRT Python plugins](docs/PYTHON_PLUGINS.md) with `--python-plugins` and explicit `--allow-python`. Run registration and the existing C++ SDK module in a dedicated worker with an optional pybind11 extension that preserves plugin fields during serialization. Keep native sessions independent of Python.
+- Exchange in-memory models, plans and calibration batches as bounded binary frames. Share shape checks, timing and calibration caches, tactic replay, packed sessions and inference reports.
+- Add a [CUDA operator and replacement rule](examples/plugins/qdp), a packed MoonBit example and [bidirectional Polygraphy checks](tests/accelerators/test_python_plugins.py). [Transfer large packed device tensors](benchmarks/README.md#tensorrt-python-plugins) without allocating a second pinned host buffer per port.
+
 ## 0.12.0
 
 - [Build TensorRT-RTX engines](docs/RTX.md) with explicit compute capabilities or with the current GPU. Support offline CPU compilation, ONNX metadata and layer inspection, shared profile syntax and separate runtime caches.

@@ -55,6 +55,18 @@ class Int8Calibration(unittest.TestCase):
         )
         return engine, cache, result["calibration"]
 
+    def test_binary_samples_and_cache_through_plugin_worker(self):
+        direct, expected, details = self.build("direct", *FORCE, *GENERATE)
+        plugin = EXAMPLES / "plugins/qdp/copy_plugin.py"
+        args = ["--allow-python", "--python-plugins", plugin]
+        worker, actual, info = self.build("worker", *FORCE, *GENERATE, *args)
+        self.assertEqual(info, details)
+        self.assertEqual(actual.read_bytes(), expected.read_bytes())
+        checked = report(
+            "run", direct, worker, "--input-shapes", "x:[4,64]", *GENERATE, *EXACT, *args
+        )
+        self.assertEqual(checked["pairs"][0]["matched"], 4)
+
     def test_generate_and_exchange_four_calibrator_types(self):
         for base in (
             "EntropyCalibrator2",

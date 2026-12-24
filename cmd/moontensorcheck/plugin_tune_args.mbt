@@ -36,6 +36,13 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
   let generation = Generation::new()
   let mut cpu = false
   for i = 0; i < args.length(); i = i + 1 {
+    if args[i] == "--allow-python" {
+      guard !flags.contains(args[i]) else {
+        raise @mtc.InvalidInput("duplicate --allow-python")
+      }
+      flags[args[i]] = true
+      continue
+    }
     if args[i] == "--plugin-libraries" {
       args[i] = "--plugins"
     }
@@ -108,6 +115,19 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
       _ => rest.push(flag)
     }
   }
+  if flags.contains("--allow-python") &&
+    (rest.contains("--plugin-dir") || trt.python_plugins.is_empty()) {
+    rest.push("--allow-python")
+  }
+  if !trt.python_plugins.is_empty() {
+    guard flags.contains("--allow-python") else {
+      raise @mtc.InvalidInput(
+        "--python-plugins requires --allow-python for trusted TensorRT code",
+      )
+    }
+    trt.flags["--allow-python"] = true
+    ignore(trt.settings(backend.device))
+  }
   let options = parse_plugin("autotune", rest)
   let mode = values.get("--autotune-mode").unwrap_or("greedy")
   let warm = counts.get("--warm-up").unwrap_or(3)
@@ -117,6 +137,11 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
   let cache = values.get("--timing-cache")
   let reuse = !flags.contains("--no-timing-cache")
   let skip = flags.contains("--skip-autotuning")
+  guard !skip || trt.python_plugins.is_empty() else {
+    raise @mtc.InvalidInput(
+      "--python-plugins needs an active TensorRT autotuning run",
+    )
+  }
   guard mode is ("greedy" | "exhaustive") &&
     warm >= 0 &&
     repeats > 0 &&

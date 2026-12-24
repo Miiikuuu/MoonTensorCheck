@@ -13,6 +13,8 @@ import numpy as np
 import tensorrt_rtx as rtx
 
 if TYPE_CHECKING:
+    from internal.worker.worker import RegisteredRegion
+
     from .config import Compilation, Document, array_dtype, runtime_info
 
 
@@ -26,49 +28,6 @@ def cuda(result):
     if int(error):
         raise RuntimeError(f"CUDA error {error}")
     return values[0] if values else None
-
-
-class RegisteredRegion:
-    """Lazily pin up to four MiB of the existing, page-aligned host mapping."""
-
-    def __init__(self, api):
-        self.api = api
-        self.size = self.address = 0
-        self.disabled = False
-
-    def prepare(self, shared, offset, size):
-        if self.disabled or size <= self.size:
-            return
-        self.close()
-        if size < 256 * 1024 or size > 4 * 1024 * 1024:
-            return
-        length = 1 << (size - 1).bit_length()
-        if offset + length > len(shared):
-            return
-        address = int(np.frombuffer(shared, dtype=np.uint8).ctypes.data) + offset
-        (status,) = self.api.cudaHostRegister(address, length, 0)
-        if int(status):
-            # Drivers may not support registering a shared mapping. Fall
-            # back to ordinary transfers without retrying on every frame.
-            failures = self.api.cudaError_t
-            if status not in (
-                failures.cudaErrorInvalidValue,
-                failures.cudaErrorMemoryAllocation,
-                failures.cudaErrorNotSupported,
-                failures.cudaErrorNotPermitted,
-                failures.cudaErrorHostMemoryAlreadyRegistered,
-                failures.cudaErrorOperatingSystem,
-            ):
-                raise RuntimeError(f"CUDA error {status} while registering shared memory")
-            self.api.cudaGetLastError()
-            self.disabled = True
-            return
-        self.size, self.address = length, address
-
-    def close(self):
-        if self.address:
-            cuda(self.api.cudaHostUnregister(self.address))
-            self.size = self.address = 0
 
 
 class DeviceBuffer:

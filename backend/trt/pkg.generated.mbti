@@ -25,7 +25,7 @@ pub fn network(Source, settings? : Options) -> @json.Json raise @moon_tensor_che
 
 pub fn open_packed(Source, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
 
-pub fn options(device? : Int32, profile? : Int32, library? : String, plugins? : ArrayView[String], host_code? : Bool) -> Options raise @moon_tensor_check.InputError
+pub fn options(device? : Int32, profile? : Int32, library? : String, plugins? : ArrayView[String], python_plugins? : ArrayView[String], allow_python? : Bool, timeout_ms? : Int32, host_code? : Bool) -> Options raise @moon_tensor_check.InputError
 
 pub fn runner(Source, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 

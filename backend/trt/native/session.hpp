@@ -59,6 +59,13 @@ class Buffer final : public nvinfer1::IOutputAllocator {
   size_t device_size_{};
   size_t host_size_{};
   bool is_host_;
+  bool direct_;
+  // Small packed tensors share the usual batched transfer. Extra stream
+  // synchronizations cost more than the host copy below this threshold.
+  bool direct_size(size_t bytes) const {
+    return direct_ && bytes >= 256 * 1024;
+  }
+  void reserve_host(size_t size);
   void reserve_data(size_t size);
 
 public:
@@ -70,13 +77,15 @@ public:
   bool bound{};
   bool dynamic{};
   bool deferred{};
-  Buffer(std::string tensor, size_t item_size, bool host)
-      : is_host_(host), name(std::move(tensor)), width(item_size) {}
+  Buffer(std::string tensor, size_t item_size, bool host, bool direct)
+      : is_host_(host), direct_(direct && !host), name(std::move(tensor)),
+        width(item_size) {}
   Buffer(const Buffer &) = delete;
   ~Buffer() override;
   void resize(const Dims &dims, bool allocate);
   void *address() const { return is_host_ ? host_ : device_; }
   void *host() const { return host_; }
+  bool direct() const { return direct_size(length); }
   void transfer(bool input, cudaStream_t stream);
   void *reallocateOutputAsync(const char *, void *, uint64_t size,
                               uint64_t alignment,

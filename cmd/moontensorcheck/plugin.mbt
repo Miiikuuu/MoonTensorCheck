@@ -11,12 +11,13 @@ let plugin_usage =
   #|       moontensorcheck plugin replace MODEL.onnx [--config FILE] [-o replaced.onnx]
   #|       moontensorcheck plugin autotune MODEL.onnx (--plugin-dir DIR | --load-config-yaml FILE)
   #|  --trt (default) | --onnxrt     --plugin-libraries FILE...    -o OUTPUT.onnx
+  #|  --python-plugins FILE.py... --allow-python   Register trusted TensorRT plugins
   #|  --autotune-mode greedy|exhaustive --max-combinations N --threshold FRACTION
   #|  --skip-autotuning --save-config-yaml [FILE] --report FILE --json
   #|  --timing-cache FILE | --no-timing-cache  --warm-up N --repeats N --atol V --rtol V
   #|  --load-inputs FILE or generation options, e.g. --input-shapes 'x:[1,32]'
   #|  --include NAME... | --exclude NAME...  Filter plugins by directory name
-  #|  --allow-python   Run trusted pattern.py files in the selected plugin directory
+  #|  --allow-python   Allow trusted pattern.py scripts and explicitly named plugins
   #|  --verify         Check the replaced graph with ONNX Runtime before saving
   #|  --json           Print the match counts and output path as JSON
   #|  --external-data-dir DIR  --save-external-data [BASENAME]

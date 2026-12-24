@@ -130,6 +130,26 @@ Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for th
 
 The original worker copied device results into separate NumPy buffers before filling shared memory. The optimized path writes eligible outputs to the existing mapping and registers up to 4 MiB in each direction for CUDA transfers. Tiny inputs show a small overhead. Larger inputs benefit, but the packed million-element run still takes about 30% longer than Polygraphy. The [device checks](../tests/rtx/check_shapes.py) compare every element across three outputs with shared memory enabled and disabled.
 
+### TensorRT Python plugins
+
+Set up the [optional extension and SDK](../docs/PYTHON_PLUGINS.md#english) and review the bundled copy plugin. Run the following loop three times on an idle GPU. Adjust the CPU affinity for your host. The command executes the trusted plugin in both clients.
+
+```sh
+for n in 256 65536 1000000; do
+  taskset -c 6,8 python benchmarks/runner.py --backend trt-python --allow-python --sizes "$n" --repeats 51
+done
+```
+
+Each run uses a shared FP32 engine with a Python device copy before the original network. Five warm-ups precede 51 timed calls. All three paths agree on 17 samples and the row sum. The table shows the median of the [three trial medians](trt-python.csv) in microseconds, including process communication and materializing outputs, excluding engine construction and activation. Hardware and software were an i7-13700H, RTX 4060 Laptop GPU, TensorRT 10.16.1.11 and Polygraphy 0.53.6. Polygraphy was remeasured in each phase.
+
+| Elements | Staged runner | Staged packed | First Polygraphy | Direct runner | Direct packed | Second Polygraphy |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 155.653 | 145.487 | 514.688 | 152.039 | 148.495 | 494.189 |
+| 65,536 | 244.282 | 237.410 | 567.375 | 250.887 | 254.546 | 563.472 |
+| 1,000,000 | 2,696.564 | 2,391.485 | 1,335.506 | 1,995.764 | 1,834.793 | 1,296.666 |
+
+The staged worker copied tensors through separate pinned host allocations for each port. The direct path reuses the existing mapping for transfers of at least 256 KiB, registering up to 4 MiB in each direction when supported. For a million elements, the runner took 26% less time and the packed session took 23% less. The packed session still took 42% longer than Polygraphy at that size. Both smaller cases remained faster than Polygraphy, though the packed session took about 7% longer than before at 65,536 elements. The [GPU tests](../tests/accelerators/test_python_plugins.py) verify full outputs across the transfer threshold and empty results.
+
 ### Plugin reference normalization
 
 Use `taskset -c 6 python benchmarks/runner.py --backend pluginref --repeats 51` in the [backend test environment](../tests/backends/requirements.txt). The model maps FP32 input of shape `[1, 1, N]` through InstanceNormalization and MeanVarianceNormalization. Both runners warm up five times. The driver compares 17 samples and the output mean outside the timer. [Full-array tests](../tests/backends/test_pluginref.py) also cover arbitrary axes and uneven tails.
@@ -239,6 +259,12 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 按照 [RTX 指南](../docs/RTX.md#简体中文)准备环境，设置 `POLYGRAPHY_USE_TENSORRT_RTX=1`，再执行 `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71`。按本机情况选择 CPU 核心。每种规模共用一个 FP32 引擎，预热 5 次，核对 17 个采样值和行和。表中时间为[三组测量](rtx.csv)的中位数，单位为微秒，包含输入检查、进程通信、推理和生成独立输出，排除模型加载与激活。
 
 测试使用 i7-13700H、RTX 4060 笔记本 GPU、TensorRT-RTX 1.8.2.18 和 Polygraphy 0.53.6。工作进程将符合条件的输出直接写入共享区，输入和输出各自最多向 CUDA 注册 4 MiB。256 个元素时有少量额外开销。100 万个元素时，原始字节接口从 2.089 毫秒降至 1.592 毫秒，仍比 Polygraphy 的 1.222 毫秒多约 30%。[硬件测试](../tests/rtx/check_shapes.py)在启用和关闭共享内存时都逐元素核对三个输出。
+
+### TensorRT Python 插件
+
+按照[插件指南](../docs/PYTHON_PLUGINS.md#简体中文)编译可选扩展，确认示例代码可信，再按[英文部分](#tensorrt-python-plugins)的命令运行三轮。使用 i7-13700H、RTX 4060 笔记本 GPU、TensorRT 10.16.1.11 和 Polygraphy 0.53.6。每次测试共用一个带设备复制节点的 FP32 引擎，预热 5 次后计时 51 次。三个接口的 17 个采样值和行和一致。[原始记录](trt-python.csv)包含进程通信和生成独立输出的耗时，不计构建和激活时间。
+
+百万元素的整次调用中位耗时由 2.697 毫秒降到 1.996 毫秒，原始字节接口由 2.391 毫秒降到 1.835 毫秒，后者仍比同期 Polygraphy 的 1.297 毫秒多用约 42%。两个较小规模都快于 Polygraphy，其中 65,536 个元素时原始字节接口比优化前多用约 7%。新路径在传输达到 256 KiB 时复用现有缓冲区，每个方向最多注册 4 MiB。[GPU 测试](../tests/accelerators/test_python_plugins.py)逐元素核对跨越阈值的输出和空输出。
 
 ### 插件参考计算
 
