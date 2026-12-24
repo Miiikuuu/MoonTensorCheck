@@ -22,6 +22,7 @@ let surgeon_usage =
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
   #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
   #|  --fold-constants              Evaluate pure constant regions in sanitize
+  #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip data-dependent sizes with Min
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --num-passes N                Limit folding passes (default until stable)
   #|  --no-fold-shapes              Keep Shape operations live
@@ -50,6 +51,7 @@ priv struct GraphEdit {
   trim_inputs : Bool
   infer : Bool?
   fold : FoldOptions?
+  bounds : Map[String, Int64]
   half : Bool
   verify : Bool
 }
@@ -67,6 +69,28 @@ fn list_end(args : ArrayView[String], start : Int32) -> Int32 {
 }
 
 ///|
+fn parse_bounds(
+  items : ArrayView[String],
+) -> Map[String, Int64] raise @mtc.InputError {
+  let bounds = Map([])
+  for item in items {
+    let (name, text) = match item.rev_split_once(":") {
+      None => ("", item)
+      Some((name, text)) if !name.is_blank() =>
+        (name.to_owned(), text.to_owned())
+      _ => raise @mtc.InvalidInput("expected [NAME:]N for an upper bound")
+    }
+    guard !bounds.contains(name) else {
+      raise @mtc.InvalidInput("duplicate upper bound: \{item}")
+    }
+    bounds[name] = @string.parse_int64(text) catch {
+      _ => raise @mtc.InvalidInput("expected integer upper bound: \{item}")
+    }
+  }
+  bounds
+}
+
+///|
 fn parse_graph_edit(
   command : String,
   args : ArrayView[String],
@@ -81,6 +105,7 @@ fn parse_graph_edit(
   let mut exclude = None
   let mut types = None
   let mut attrs = None
+  let mut bounds = None
   let mut name = None
   let mut op = None
   let mut domain = None
@@ -138,6 +163,7 @@ fn parse_graph_edit(
       | "--onnx-outputs-by-type"
       | "--exclude-outputs"
       | "--onnx-exclude-outputs"
+      | "--set-unbounded-dds-upper-bound"
       | "--attrs" => {
         let end = list_end(args, i + 1)
         let items = args[i + 1:end].to_owned()
@@ -154,6 +180,8 @@ fn parse_graph_edit(
           "--exclude-outputs" | "--onnx-exclude-outputs" if exclude is None =>
             exclude = Some(items)
           "--attrs" if attrs is None => attrs = Some(parse_attributes(items))
+          "--set-unbounded-dds-upper-bound" if bounds is None =>
+            bounds = Some(parse_bounds(items[:]))
           _ => raise @mtc.InvalidInput("duplicate option: \{option}")
         }
         continue end
@@ -183,6 +211,9 @@ fn parse_graph_edit(
   }
   guard !fold || command == "sanitize" else {
     raise @mtc.InvalidInput("--fold-constants requires surgeon sanitize")
+  }
+  guard bounds is None || command == "sanitize" else {
+    raise @mtc.InvalidInput("setting upper bounds requires surgeon sanitize")
   }
   guard fold || (fold_shapes && per_pass && passes is None && threshold is None) else {
     raise @mtc.InvalidInput("folding options require --fold-constants")
@@ -217,6 +248,7 @@ fn parse_graph_edit(
     types: types.unwrap_or([]),
     shapes,
     attrs: attrs.unwrap_or(Map([])),
+    bounds: bounds.unwrap_or(Map([])),
     name: name.unwrap_or(""),
     op: op.unwrap_or(""),
     domain: domain.unwrap_or(""),
@@ -364,6 +396,9 @@ fn GraphEdit::apply(
   }
   if self.fold is Some(options) {
     model = options.apply(model)
+  }
+  if !self.bounds.is_empty() {
+    model = model.set_upper_bound(self.bounds)
   }
   if self.half {
     model = half_graph(model, infer=self.infer != Some(false))

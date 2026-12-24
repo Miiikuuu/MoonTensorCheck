@@ -172,7 +172,10 @@ priv struct PrecisionPlan {
 }
 
 ///|
-fn Model::precision_plan(self : Model) -> PrecisionPlan raise @mtc.InputError {
+fn Model::precision_plan(
+  self : Model,
+  names : Map[String, Bool],
+) -> PrecisionPlan raise @mtc.InputError {
   let types = self.types()
   let floats = Map([])
   for key, port in types {
@@ -184,7 +187,7 @@ fn Model::precision_plan(self : Model) -> PrecisionPlan raise @mtc.InputError {
       floats[key] = port
     }
   }
-  let deps = self.dependencies()
+  let deps = self.dependencies(reserved=names)
   let half = Map([])
   let full = Map([])
   let produces_half = Map([])
@@ -237,11 +240,11 @@ pub fn Model::to_fp16(self : Model) -> Model raise @mtc.InputError {
   guard self.info.opsets.any(op => op.domain.is_empty() && op.version >= 9) else {
     raise @mtc.InvalidInput("float16 conversion requires ONNX opset 9 or newer")
   }
-  let plan = self.precision_plan()
+  let names = self.names()
+  let plan = self.precision_plan(names)
   if plan.half.is_empty() {
     return self
   }
-  let names = self.names()
   for node in self.info.nodes {
     names[node.name] = true
   }

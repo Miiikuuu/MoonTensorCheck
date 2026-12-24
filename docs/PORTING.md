@@ -29,6 +29,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [PerceptualMetricsCompareFunc][lpips] | [MoonBit scorer](../metrics/lpips), [model preparation](../examples/perceptual/prepare.py) | AlexNet 0.1, strict shapes, batch mean and maximum score. Unavailable scores are errors. |
 | [TensorRT-RTX configuration][rtx-config] | [Target checks](../backend/tensorrt_rtx/config.mbt), [compiler](../backend/tensorrt_rtx/config.py), [execution](../backend/tensorrt_rtx/runner.py) | Explicit GPU or target SMs, engine and JIT cache handling |
 | [TensorRT Python plugin imports][plugin-tune] | [Worker](../backend/trt/python_plugins.py), [callback host](../backend/trt/native/python.cpp), [MoonBit options](../backend/trt/config.mbt) | Explicit execution permission, module ordering, per-worker registration and validation on real engines |
+| [DDS discovery][onnx-dds], [model inspection][inspect-model] and [SetUpperBound][onnx-loader] | [ONNX size controls](../backend/onnx/upper_bound.mbt) | Top-level shape symbols, typed Min, broadcast bounds, explicit tensor names and defaults. Named controls must have a producer. |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -93,6 +94,12 @@ Bisection follows upstream midpoint rounding and uses extra keys to check the or
 `--fp-to-fp16` uses a shared cast for each boundary between an FP32 and FP16 region. The externally visible tensor retains its previous name. An intermediate that is also a graph output can still feed other FP16 nodes directly. With Polygraphy 0.53.6 and onnxconverter-common 1.16.0, the [changed graph](../examples/onnxrt/generate.py) instead feeds the public FP32 value into ReduceSum with a declared FP16 result. ONNX 1.24.0 full checking and ONNX Runtime 1.32.0 reject that graph. The [tests](../tests/backends/test_fp16.py) check this branch against explicit expected values and compare a single-output matrix with the upstream converter.
 
 The external data reader and writer share the graph codec. The reader uses bounded file slices. The writer recognizes both raw bytes and repeated scalar fields. The size threshold counts payload bytes. Shape-control values such as axes stay in the graph so readers can infer shapes before opening an external data file.
+
+### Data-dependent sizes
+
+[SetUpperBound][onnx-loader] adds a Min on a tensor that controls output size. [Discovery][onnx-dds] looks for the first appearance of a symbolic dimension or an unknown rank in topological order. A graph input, initializer, standard Constant or existing Min does not become an automatic target. An explicit name can also select another top-level node output.
+
+The [MoonBit implementation](../backend/onnx/upper_bound.mbt) inserts Min immediately after its producer and keeps the result name. The cap has the tensor's own element type and broadcasts from a scalar or a one-element vector. This avoids implicit int64 constants on int32 or floating outputs. An int64 limit stays in binary integer form, including values beyond the exact integer range of a double. A floating limit must be exactly representable within the safe integer range. Invalid targets, missing types and unsupported opsets fail before any output is written. See the [worked example](GRAPH.md#limit-data-dependent-sizes) for the effect on consumers.
 
 ## Structured sparsity and weightless graphs
 
@@ -312,5 +319,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [tf-util]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tf/util.py
 [lpips]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1596-L1867
 [rtx-config]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tensorrt_rtx/config.py
+[onnx-dds]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/util.py
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

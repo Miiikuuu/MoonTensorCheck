@@ -53,6 +53,24 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 
 The editor folds an allowlist of deterministic numeric operators and known slices of Shape. It retains runtime inputs, overridable weights, random operations, control flow and custom operators. `--no-fold-shapes` disables shape folding. `--num-passes N` limits passes, otherwise folding stops when the node count stabilizes. `--fold-size-threshold` accepts a byte count or a binary K, M or G suffix. It limits each retained tensor. The evaluator may still allocate larger working buffers. [Graph edits](../tests/backends/test_surgeon.py) and [folding](../tests/backends/test_fold.py) are checked with the ONNX checker, Polygraphy and CPU execution.
 
+### Limit data-dependent sizes
+
+For a model with a runtime-controlled output length, apply an upper bound only when clipping is part of the intended behavior. The [example](../examples/onnxrt/limits.py) takes an int64 scalar, routes it through `limit` and uses it as the exclusive upper end of [Range](https://onnx.ai/onnx/operators/onnx__Range.html).
+
+```sh
+python examples/onnxrt/limits.py target/limits-demo/original.onnx
+moon run cmd/moontensorcheck -- inspect model target/limits-demo/original.onnx --list-unbounded-dds --json
+moon run cmd/moontensorcheck -- surgeon sanitize target/limits-demo/original.onnx --set-unbounded-dds-upper-bound limit:4 -o target/limits-demo/bounded.onnx --verify
+moon run cmd/moontensorcheck -- run target/limits-demo/original.onnx target/limits-demo/bounded.onnx --values requested 3 --threads 1 --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- run target/limits-demo/bounded.onnx --values requested 7 --threads 1 --json
+```
+
+The inspection reports `unbounded_dds` as `["limit"]`. Both models return `[0, 1, 2]` for a request of 3. A request of 7 returns `[0, 1, 2, 3]` from the edited graph. The inserted [Min](https://onnx.ai/onnx/operators/onnx__Min.html) limits the value seen by every consumer. A bound on each component of a shape vector does not cap the total allocation.
+
+Pass the same bound to `run` to edit an ONNX source in memory or to `convert` to write a new ONNX model. A saved engine cannot be edited this way.
+
+Prepare a top-level graph with inferred types and folded constants. Use `--set-unbounded-dds-upper-bound 1000 limit:4` for a default and an override. Default discovery tracks new symbolic output dimensions and unknown ranks on Range (limit), Pad (pads), Resize (sizes), Tile (repeats) and Expand (shape). It skips directly supplied inputs, constants and existing Min controls. Named limits require a typed node output and can also target a statically shaped tensor. Integer Min requires opset 12 or later. The MoonBit API exposes `model.unbounded_dds_tensors()` and `model.set_upper_bound({ "": 1000L, "limit": 4L })`.
+
 ### Check sparsity and generate synthetic weights
 
 Use the 8 × 4 matrix generated above. Its eight groups of four initially violate the 2:4 pattern. After pruning, each group has at least two zeros. Strip the weight and generate a proxy with the same dimensions, storage type and sparsity. Both `--require-sparse` checks should pass.
@@ -147,6 +165,24 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 ```
 
 折叠范围为已支持的确定性数值算子和 Shape 中已知的维度切片。运行时输入、可覆盖权重、随机算子、控制流和自定义算子都会保留。`--no-fold-shapes` 禁止折叠 Shape，`--num-passes N` 限制轮数，默认在节点数稳定时停止。`--fold-size-threshold` 可使用字节数或二进制 K、M、G 后缀，限制每个写回张量的大小，求值时仍可能需要更大的临时内存。[图编辑](../tests/backends/test_surgeon.py)和[常量折叠](../tests/backends/test_fold.py)会经过 ONNX 检查器、Polygraphy 和 CPU 执行验证。
+
+### 限制依赖输入数据的尺寸
+
+输出长度由运行时数据决定时，只有在业务允许截断的情况下才设置上限。[示例](../examples/onnxrt/limits.py)接收 int64 标量，经由 `limit` 传给 [Range](https://onnx.ai/onnx/operators/onnx__Range.html)，用作不包含在结果中的终点。
+
+```sh
+python examples/onnxrt/limits.py target/limits-demo/original.onnx
+moon run cmd/moontensorcheck -- inspect model target/limits-demo/original.onnx --list-unbounded-dds --json
+moon run cmd/moontensorcheck -- surgeon sanitize target/limits-demo/original.onnx --set-unbounded-dds-upper-bound limit:4 -o target/limits-demo/bounded.onnx --verify
+moon run cmd/moontensorcheck -- run target/limits-demo/original.onnx target/limits-demo/bounded.onnx --values requested 3 --threads 1 --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- run target/limits-demo/bounded.onnx --values requested 7 --threads 1 --json
+```
+
+检查报告中 `unbounded_dds` 为 `["limit"]`。输入 3 时，两个模型都输出 `[0, 1, 2]`。输入 7 时，修改后的模型输出 `[0, 1, 2, 3]`。插入的 [Min](https://onnx.ai/onnx/operators/onnx__Min.html) 会影响该张量的所有使用方。限制形状向量中各个元素的取值仍然可能产生很大的张量。
+
+也可用 `run` 对 ONNX 源模型应用同样的上限，只修改内存中的图，或用 `convert` 另存为 ONNX 文件。已生成的引擎无法直接修改。
+
+先完成类型推断和常量折叠。`--set-unbounded-dds-upper-bound 1000 limit:4` 表示默认上限为 1000，`limit` 单独设为 4。自动扫描顶层图中引入新符号维度或未知秩的 Range、Pad、Resize、Tile 和 Expand，对应检查终点、填充量、目标尺寸、重复次数和形状。跳过直接图输入、常量以及已有 Min 的控制值。按名称指定时可以选择静态形状张量，但必须是类型已知的节点输出。整数 Min 需要 opset 12 或更高版本。MoonBit 可调用 `model.unbounded_dds_tensors()` 和 `model.set_upper_bound({ "": 1000L, "limit": 4L })`。
 
 ### 检查稀疏性和生成替代权重
 

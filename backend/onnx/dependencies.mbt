@@ -7,6 +7,7 @@
 fn captured_names(
   graph : Message,
   depth : Int32,
+  reserved : Map[String, Bool]?,
 ) -> Array[String] raise @mtc.InputError {
   guard depth <= 64 else {
     raise @mtc.InvalidInput("ONNX: nested graph depth exceeds 64")
@@ -29,6 +30,13 @@ fn captured_names(
       defined[out.text()] = true
     }
   }
+  // An inserted outer definition must not shadow a local definition in
+  // a nested graph. Record names during the existing capture traversal.
+  if reserved is Some(names) {
+    for name in defined.keys() {
+      names[name] = true
+    }
+  }
   let references = Map([])
   for n in nodes {
     for input in n.all(1) {
@@ -37,7 +45,7 @@ fn captured_names(
         references[name] = true
       }
     }
-    for name in hidden_inputs(n, depth) {
+    for name in hidden_inputs(n, depth, reserved?) {
       if !defined.contains(name) {
         references[name] = true
       }
@@ -56,12 +64,13 @@ fn captured_names(
 fn hidden_inputs(
   node : Message,
   depth : Int32,
+  reserved? : Map[String, Bool],
 ) -> Array[String] raise @mtc.InputError {
   let captures = []
   for attr in node.messages(5) {
     for tag in [6, 11] {
       for graph in attr.messages(tag) {
-        captures.append(captured_names(graph, depth + 1))
+        captures.append(captured_names(graph, depth + 1, reserved))
       }
     }
   }
@@ -74,6 +83,14 @@ fn hidden_inputs(
 pub fn Model::captures(
   self : Model,
 ) -> Map[Int32, Array[String]] raise @mtc.InputError {
+  self.collect_captures(None)
+}
+
+///|
+fn Model::collect_captures(
+  self : Model,
+  reserved : Map[String, Bool]?,
+) -> Map[Int32, Array[String]] raise @mtc.InputError {
   let result = Map([])
   let mut wires = []
   for node in self.info.nodes {
@@ -81,7 +98,7 @@ pub fn Model::captures(
       if wires.is_empty() {
         wires = self.graph.all(1)
       }
-      let reads = hidden_inputs(wires[node.index].message(), 0)
+      let reads = hidden_inputs(wires[node.index].message(), 0, reserved?)
       if !reads.is_empty() {
         result[node.index] = reads
       }
@@ -100,7 +117,10 @@ priv struct Dependencies {
 }
 
 ///|
-fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
+fn Model::dependencies(
+  self : Model,
+  reserved? : Map[String, Bool],
+) -> Dependencies raise @mtc.InputError {
   let constants = Map([])
   for item in self.info.initializers {
     constants[item.name] = true
@@ -112,7 +132,7 @@ fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
   }
   let producer = Map([])
   let reads = []
-  let captures = self.captures()
+  let captures = self.collect_captures(reserved)
   for n in self.info.nodes {
     let deps = []
     for name in n.inputs {
@@ -141,7 +161,25 @@ fn Model::dependencies(self : Model) -> Dependencies raise @mtc.InputError {
 /// Return an equivalent graph in dependency order using a linear-time
 /// queue. A missing producer or cycle is an error, including captured uses.
 pub fn Model::toposort(self : Model) -> Model raise @mtc.InputError {
-  let deps = self.dependencies()
+  let order = self.topological_order(self.dependencies())
+  for i, index in order {
+    if index != i {
+      let original = self.graph.all(1)
+      return self.edit_graph(
+        self.graph.replacing(1, order.map(j => original[j])),
+      )
+    }
+  }
+  self
+}
+
+///|
+// Pure inspection and transformations that emit new nodes can reuse this
+// index order without assembling an intermediate copy of the model.
+fn Model::topological_order(
+  self : Model,
+  deps : Dependencies,
+) -> Array[Int32] raise @mtc.InputError {
   let count = self.info.nodes.length()
   let indegree = FixedArray::make(count, 0)
   let users : FixedArray[Array[Int32]] = FixedArray::makei(count, _ => [])
@@ -180,6 +218,5 @@ pub fn Model::toposort(self : Model) -> Model raise @mtc.InputError {
   guard cursor == count else {
     raise @mtc.InvalidInput("graph contains a dependency cycle")
   }
-  let original = self.graph.all(1)
-  self.edit_graph(self.graph.replacing(1, queue.map(i => original[i])))
+  queue
 }

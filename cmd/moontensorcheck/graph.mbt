@@ -50,6 +50,7 @@ async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
   let mut layers = false
   let mut attrs = false
   let mut weights = false
+  let mut list_dds = false
   let mut metadata = None
   let mut visual = None
   let mut file = None
@@ -60,6 +61,7 @@ async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
         attrs = true
       }
       "--json" => json = true
+      "--list-unbounded-dds" if !list_dds => list_dds = true
       "--save-visual" if i + 1 < args.length() && visual is None => {
         visual = Some(args[i + 1])
         continue i + 2
@@ -104,6 +106,11 @@ async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
     read_model(path)
   }
   let data = if weights { Some(model.weights()) } else { None }
+  let controls = if list_dds {
+    Some(model.unbounded_dds_tensors())
+  } else {
+    None
+  }
   if metadata is Some(destination) {
     @fs.write_text(
       destination,
@@ -119,9 +126,15 @@ async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
     if data is Some(tensors) && graph is Object(fields) {
       fields["weights"] = @json.to_json(tensors)
     }
+    if controls is Some(names) && graph is Object(fields) {
+      fields["unbounded_dds"] = @json.to_json(names)
+    }
     println(graph.stringify())
   } else {
     show_graph(model.info(), layers, attrs)
+    if controls is Some(names) {
+      println("unbounded_dds=\{@json.to_json(names).stringify()}")
+    }
     if data is Some(tensors) {
       for tensor in tensors {
         println("weight \{@json.to_json(tensor).stringify()}")

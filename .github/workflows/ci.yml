@@ -95,7 +95,7 @@ jobs:
           python -m unittest discover -s tests/backends -v
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
-          python benchmarks/graph.py --sizes 4096 --repeats 2
+          python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
 
   frameworks:
     runs-on: ubuntu-latest

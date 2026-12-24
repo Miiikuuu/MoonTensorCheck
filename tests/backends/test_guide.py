@@ -45,7 +45,13 @@ class ModelWalkthrough(unittest.TestCase):
                         self.assertEqual(report["pairs"][0]["matched"], 7)
 
     def test_graph_walkthrough(self):
-        self.run_guide("GRAPH")
+        results = self.run_guide("GRAPH")
+        (index,) = [i for i, out in enumerate(results) if '"unbounded_dds"' in out]
+        self.assertEqual(json.loads(results[index])["unbounded_dds"], ["limit"])
+        self.assertTrue(json.loads(results[index + 2])["passed"])
+        result = json.loads(results[index + 3])
+        out = result["runners"][0]["iterations"][0]["outputs"]["tensors"][0]
+        self.assertEqual(out["data"], [0, 1, 2, 3])
 
     def test_shard_walkthrough(self):
         results = self.run_guide("SHARD")
@@ -102,6 +108,7 @@ class ModelWalkthrough(unittest.TestCase):
                             line,
                             {
                                 f"python examples/onnxrt/generate.py target/{name.lower()}-demo",
+                                "python examples/onnxrt/limits.py target/limits-demo/original.onnx",
                                 "python examples/shard/demo.py generate target/shard-demo",
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",

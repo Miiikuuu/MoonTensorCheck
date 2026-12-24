@@ -118,7 +118,6 @@ pub fn Model::insert(
 ) -> Model raise @mtc.InputError {
   let symbols = self.names()
   ensure_known(outputs, symbols)
-  let deps = self.dependencies()
   guard self.info.opsets.any(s => s.domain == domain) else {
     raise @mtc.InvalidInput("operator domain '\{domain}' is not imported")
   }
@@ -130,6 +129,8 @@ pub fn Model::insert(
       raise @mtc.InvalidInput("unknown input to \{op}: \{input}")
     }
   }
+  // Validate top-level inputs before reserving local subgraph names.
+  let deps = self.dependencies(reserved=symbols)
   let new_inputs = inputs.to_owned()
   let new_outputs = outputs.to_owned()
   let read_map = Map([])

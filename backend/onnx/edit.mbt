@@ -81,7 +81,9 @@ fn Model::edit_graph(
 }
 
 ///|
-fn Model::types(self : Model) -> Map[String, Value] raise @mtc.InputError {
+fn Model::declared_types(
+  self : Model,
+) -> Map[String, Value] raise @mtc.InputError {
   let entries = Map([])
   for tag in [13, 11, 12] {
     for data in self.graph.all(tag) {
@@ -91,6 +93,12 @@ fn Model::types(self : Model) -> Map[String, Value] raise @mtc.InputError {
       }
     }
   }
+  entries
+}
+
+///|
+fn Model::types(self : Model) -> Map[String, Value] raise @mtc.InputError {
+  let entries = self.declared_types()
   for t in self.info.initializers {
     if !entries.contains(t.name) && @mtc.DataType::parse(t.dtype) is Some(_) {
       let shape : ReadOnlyArray[@mtc.Dimension] = t.shape.map(d => Fixed(d))

@@ -4,6 +4,7 @@
 let model_usage =
   #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
   #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime
+  #|  --list-unbounded-dds            List unbounded controls of data-dependent sizes
   #|  --save-visual FILE.html         Save a standalone interactive graph
   #|  --external-data-dir DIR         Load external weights relative to DIR
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
@@ -33,6 +34,7 @@ let model_usage =
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
   #|  --onnx-outputs-by-type OP...   Select intermediate outputs by operator
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
+  #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
   #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
   #|  --load-outputs FILE_OR_DIR     Add saved results after the active runners
@@ -119,6 +121,7 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
     return inspect_framework(args)
   }
   if args.contains("--graph") ||
+    args.contains("--list-unbounded-dds") ||
     args.contains("--external-data-dir") ||
     args.contains("--load-external-data") ||
     args.contains("--ext") ||
@@ -234,6 +237,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let mut pluginref = false
   let frameworks = FrameworkArgs::new()
   let mut marked = None
+  let mut bounds = None
   let mut half = false
   let mut omitted = None
   let mut by_type = None
@@ -273,7 +277,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     }
     match args[i] {
       "--fp-to-fp16" | "--convert-to-fp16" => half = true
-      "--onnx-outputs" | "--onnx-exclude-outputs" | "--onnx-outputs-by-type" => {
+      "--onnx-outputs"
+      | "--onnx-exclude-outputs"
+      | "--onnx-outputs-by-type"
+      | "--set-unbounded-dds-upper-bound" => {
         let end = list_end(args, i + 1)
         let values = args[i + 1:end].to_owned()
         guard !values.is_empty() else {
@@ -281,6 +288,8 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         match args[i] {
           "--onnx-outputs" if marked is None => marked = Some(values)
+          "--set-unbounded-dds-upper-bound" if bounds is None =>
+            bounds = Some(parse_bounds(values[:]))
           "--onnx-exclude-outputs" if omitted is None => omitted = Some(values)
           "--onnx-outputs-by-type" if by_type is None => by_type = Some(values)
           _ => raise @mtc.InvalidInput("duplicate option: \{args[i]}")
@@ -395,6 +404,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   }
   let prepared = Map([])
   if marked is Some(_) ||
+    bounds is Some(_) ||
     half ||
     omitted is Some(_) ||
     by_type is Some(_) ||
@@ -412,7 +422,12 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         continue
       }
       let source = load_graph(path, directory?=files.directory)
-      let graph = if half { half_graph(source) } else { source }
+      let model = if bounds is Some(limits) {
+        source.set_upper_bound(limits)
+      } else {
+        source
+      }
+      let graph = if half { half_graph(model) } else { model }
       if marked is None && omitted is None && by_type is None {
         prepared[path] = graph.serialize()
         continue

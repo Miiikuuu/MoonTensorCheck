@@ -68,7 +68,8 @@ fn Model::extract_impl(
   let outs = outputs.unwrap_or_else(() => {
     self.info.outputs.iter().map(t => t.name).collect()
   })
-  let deps = self.dependencies()
+  let nested = Map([])
+  let deps = self.dependencies(reserved=nested)
   let symbols = self.names()
   for name, _ in deps.constants {
     symbols[name] = true
@@ -76,6 +77,9 @@ fn Model::extract_impl(
   let cuts = Map([])
   ensure_known(ins, symbols)
   ensure_known(outs, symbols)
+  for name in nested.keys() {
+    symbols[name] = true
+  }
   guard !outs.is_empty() else {
     raise @mtc.InvalidInput("no subgraph outputs selected")
   }

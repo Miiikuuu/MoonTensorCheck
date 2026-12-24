@@ -34,6 +34,7 @@ fn Model::shape_controls(
   self : Model,
   ports : Map[String, TensorInfo],
   graph : Dependencies,
+  order : ArrayView[Int32],
 ) -> Array[String] {
   let known = Map([])
   for port in self.info.inputs {
@@ -41,7 +42,8 @@ fn Model::shape_controls(
   }
   let found = Map([])
   let names = []
-  for node in self.info.nodes {
+  for id in order {
+    let node = self.info.nodes[id]
     let mut introduced = false
     for name in node.outputs {
       if !name.is_empty() && new_dimension(ports.get(name), known) {
@@ -79,8 +81,12 @@ fn Model::shape_controls(
 pub fn Model::unbounded_dds_tensors(
   self : Model,
 ) -> Array[String] raise @mtc.InputError {
-  let model = self.toposort()
-  model.shape_controls(model.value_info(), model.dependencies())
+  let graph = self.dependencies()
+  self.shape_controls(
+    self.value_info(),
+    graph,
+    self.topological_order(graph)[:],
+  )
 }
 
 ///|
@@ -160,12 +166,13 @@ pub fn Model::set_upper_bound(
   guard !upper_bounds.is_empty() else {
     raise @mtc.InvalidInput("expected at least one ONNX upper bound")
   }
-  let model = self.toposort()
-  let graph = model.dependencies()
-  let ports = model.value_info()
+  let names = Map([])
+  let graph = self.dependencies(reserved=names)
+  let order = self.topological_order(graph)
+  let ports = self.value_info()
   let limits = Map([])
   if upper_bounds.get("") is Some(limit) {
-    for name in model.shape_controls(ports, graph) {
+    for name in self.shape_controls(ports, graph, order[:]) {
       limits[name] = limit
     }
   }
@@ -182,11 +189,13 @@ pub fn Model::set_upper_bound(
   if limits.is_empty() {
     return self
   }
-  guard model.info.opsets.search_by(o => o.domain.is_empty()) is Some(idx) else {
+  guard self.info.opsets.search_by(o => o.domain.is_empty()) is Some(idx) else {
     raise @mtc.InvalidInput("expected an ONNX default-domain opset for Min")
   }
-  let opset = model.info.opsets[idx].version
-  let names = model.names()
+  let opset = self.info.opsets[idx].version
+  for key in graph.producer.keys() {
+    names[key] = true
+  }
   for key in ports.keys() {
     names[key] = true
   }
@@ -194,43 +203,47 @@ pub fn Model::set_upper_bound(
     names[key] = true
   }
   let nodes = Map([])
-  for node in model.info.nodes {
+  for node in self.info.nodes {
     nodes[node.name] = true
   }
-  let raw = model.graph.all(1)
-  let weights = model.graph.all(5)
-  let values = model.graph.all(13)
-  let types = model.types()
-  let inserted = []
+  let raw = self.graph.all(1)
+  let weights = self.graph.all(5)
+  let values = self.graph.all(13)
+  let types = self.declared_types()
   let rename = Map([])
-  for name in model.layer_outputs() {
-    guard limits.get(name) is Some(limit) else { continue }
-    guard ports.get(name) is Some(port) && port.dtype != "undefined" else {
-      raise @mtc.InvalidInput(
-        "\{name}: missing tensor type, run shape inference before setting upper bounds",
-      )
+  // Emit bounds immediately after the producer. Every consumer, including
+  // implicit reads inside subgraphs, still refers to the original name.
+  let changed = []
+  for index in order {
+    let node = self.info.nodes[index]
+    let pos = changed.length()
+    changed.push(raw[index])
+    for name in node.outputs {
+      guard limits.get(name) is Some(limit) else { continue }
+      guard ports.get(name) is Some(port) && port.dtype != "undefined" else {
+        raise @mtc.InvalidInput(
+          "\{name}: missing tensor type, run shape inference before setting upper bounds",
+        )
+      }
+      let copy = fresh_name(names, name + "_copy")
+      let cap = fresh_name(names, name + "_upper_bound")
+      let key = fresh_name(nodes, name + "_min")
+      rename[name] = copy
+      weights.push(bound_initializer(cap, port, limit, opset))
+      if types.get(name) is Some(original) {
+        values.push(
+          original.message().replacing(1, [string_value(copy)]).nested(),
+        )
+      }
+      changed.push(make_node("Min", [copy, cap], [name], key, "", {}))
     }
-    let copy = fresh_name(names, name + "_copy")
-    let cap = fresh_name(names, name + "_upper_bound")
-    let key = fresh_name(nodes, name + "_min")
-    rename[name] = copy
-    weights.push(bound_initializer(cap, port, limit, opset))
-    if types.get(name) is Some(original) {
-      values.push(
-        original.message().replacing(1, [string_value(copy)]).nested(),
-      )
+    if changed.length() > pos + 1 {
+      changed[pos] = renamed_node(raw[index], 2, rename)
     }
-    inserted.push(make_node("Min", [copy, cap], [name], key, "", {}))
   }
-  for i, node in model.info.nodes {
-    if node.outputs.any(name => rename.contains(name)) {
-      raw[i] = renamed_node(raw[i], 2, rename)
-    }
-  }
-  raw.append(inserted)
-  let updated = model.graph
-    .replacing(1, raw)
+  let updated = self.graph
+    .replacing(1, changed)
     .replacing(5, weights)
     .replacing(13, values)
-  model.edit_graph(updated).toposort()
+  self.edit_graph(updated)
 }

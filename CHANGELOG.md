@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- [Find unbounded shape controls](docs/GRAPH.md#limit-data-dependent-sizes) on Range, Pad, Resize, Tile and Expand using `inspect model --list-unbounded-dds`.
+- Apply default and per-tensor limits with `--set-unbounded-dds-upper-bound` in `surgeon sanitize`, `convert` or `run`, or call `Model::set_upper_bound`. Preserve tensor names and integer precision, reject incompatible types and opsets, and check [the exported graph](tests/backends/test_bounds.py) against Polygraphy and ONNX Runtime.
+- [Reuse the dependency order](benchmarks/README.md#upper-bounds-on-data-dependent-shapes) to avoid rebuilding intermediate graphs. Reserve local names inside control-flow branches during insertion, subgraph extraction, precision conversion and clipping.
+
 ## 0.13.0
 
 - [Register TensorRT Python plugins](docs/PYTHON_PLUGINS.md) with `--python-plugins` and explicit `--allow-python`. Run registration and the existing C++ SDK module in a dedicated worker with an optional pybind11 extension that preserves plugin fields during serialization. Keep native sessions independent of Python.

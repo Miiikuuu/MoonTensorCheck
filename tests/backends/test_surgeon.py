@@ -238,6 +238,71 @@ class Surgery(GraphCase):
         )
         np.testing.assert_array_equal(result[0], [2, 3])
 
+    def test_fresh_names_preserve_nested_definitions_across_graph_edits(self):
+        def branch(port_name):
+            return helper.make_graph(
+                [
+                    node("Identity", [port_name], ["left__original"]),
+                    node("Identity", ["left__original"], ["pair__fp16"]),
+                    node("Identity", ["pair__fp16"], ["left__unused"]),
+                ],
+                "local",
+                [],
+                [port("left__unused", FP, [1])],
+            )
+
+        source = graph(
+            [
+                node("Split", ["pair"], ["left", "right"]),
+                node(
+                    "If",
+                    ["cond"],
+                    ["result"],
+                    then_branch=branch("left"),
+                    else_branch=branch("right"),
+                ),
+            ],
+            [port("pair", FP, [2]), port("cond", TensorProto.BOOL, [])],
+            [port("left", FP, [1]), port("right", FP, [1]), port("result", FP, [1])],
+        )
+        self.save(source)
+        for operation, options, want in [
+            ("insert", ["--op", "Neg", "--inputs", "left", "--outputs", "left"], -2),
+            (
+                "extract",
+                ["--inputs", "pair", "left", "cond", "--outputs", "right", "result"],
+                8,
+            ),
+            ("sanitize", ["--fp-to-fp16", "--no-shape-inference"], 2),
+        ]:
+            path = self.root / f"{operation}.onnx"
+            with self.subTest(operation=operation):
+                edited = self.edit(operation, *options, model=self.model, path=path)
+                outer = {port for op in edited.graph.node for port in op.output}
+                self.assertFalse(outer & {"left__original", "pair__fp16", "left__unused"})
+                for condition in [True, False]:
+                    feed = {"pair": np.array([2, 5], dtype="f"), "cond": np.array(condition)}
+                    if operation == "extract":
+                        feed["left"] = np.array([8], dtype="f")
+                    actual = execute(path, feed)
+                    self.assertEqual(actual[-1].item(), want if condition else 5)
+        error = self.call(
+            "surgeon",
+            "insert",
+            self.model,
+            "--op",
+            "Neg",
+            "--inputs",
+            "left__original",
+            "--outputs",
+            "right",
+            "-o",
+            self.output,
+            status=2,
+        )
+        self.assertIn("unknown input", error)
+        self.assertFalse(self.output.exists())
+
     def test_bad_cuts_and_cycles_leave_no_result(self):
         for args in [
             ("extract", "--inputs", "--outputs", "sum"),

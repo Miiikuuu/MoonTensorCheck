@@ -213,6 +213,28 @@ Median milliseconds after one warm-up on the same i7-13700H, ONNX 1.24.0 and Pol
 | Prune | 1,048,576 | 6.583 | 1,188.387 |
 | Extract | 8,388,608 | 4.663 | 64.316 |
 
+### Upper bounds on data-dependent shapes
+
+After the release build, compile the initial implementation at `eaa2b1b` in a separate directory. Use the same MoonBit compiler and the ONNX environment above.
+
+```sh
+git worktree add --detach target/initial-bounds eaa2b1b
+(cd target/initial-bounds && moon build -j 1 --release benchmarks)
+taskset -c 6 python benchmarks/graph.py --modes bounds --controls 16 128 512 --repeats 11 --trials 6 --baseline target/initial-bounds/_build/native/release/build/benchmarks/benchmarks.exe
+```
+
+Each control feeds an independent Range. Each implementation adds one int64 Min per control with an upper bound of 64. The [paired trials](bounds.csv) alternate the order of the two native builds on one i7-13700H logical CPU. All three paths warm up once, then time 11 calls to parse, edit and serialize the same model. The table reports the median of six trial medians in milliseconds using ONNX 1.24.0 and Polygraphy 0.53.6.
+
+| Controls | Original | Optimized | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| 16 | 0.295 | 0.173 | 1.649 |
+| 128 | 2.362 | 1.397 | 11.089 |
+| 512 | 9.431 | 5.634 | 45.963 |
+
+The optimized implementation emits each Min immediately after its producer using a single dependency order. At 512 controls this reduced median wall time by 40%. In [earlier unpaired runs](bounds-exploratory.csv) the Polygraphy median varied from 44 to 75 ms, so use the paired comparison for this host.
+
+Outside timing, the benchmark checks ports, producer edges, bounds and both exported graphs. Polygraphy appends Min after consumers, so only its result is sorted before the ONNX checker runs. The [integration tests](../tests/backends/test_bounds.py) compare the actual ONNX Runtime outputs.
+
 ## 简体中文
 
 在 Python 3.14 环境安装[测试依赖](../tests/requirements.txt)，从仓库根目录执行上面的两条命令，分别保存改动前后的数据。建议两次使用同一台机器、相同 CPU 亲和性、电源模式和工具链。加 `--sizes 4096 --repeats 2` 可快速验证，`--modes median quantile --skip-json` 只测中位数与分位数。
@@ -289,3 +311,11 @@ TensorFlow 2.22.1 用兼容会话接入 Polygraphy 0.53.6。PyTorch 2.16.0 的 C
 准备[模型依赖](../docs/BACKENDS.md#简体中文)，运行 `moon build --release` 后执行[上方命令](#onnx-graph-edits)。测试在同一个逻辑核心上预热一次，计时九次取中位数。计入内存解析、编辑和序列化，排除读写文件、导入依赖和生成输入。每组都用 ONNX 检查模型并核对所有权重、节点类型和输入输出元数据。
 
 示例图由矩阵乘法和 Relu 组成。含 1,048,576 个 FP32 权重时，提取子图耗时 0.561 毫秒，Polygraphy 为 6.826 毫秒。沿第零轴剪枝耗时 6.583 毫秒，Polygraphy 的 Python 逐组实现为 1,188.387 毫秒。数据仅描述该模型的编辑耗时，不能据此推断 GPU 推理性能。
+
+### 数据依赖形状的上限
+
+按[英文部分](#upper-bounds-on-data-dependent-shapes)的命令编译初版和优化版。每个控制张量对应一个 Range，三种实现都为每处插入一个上限为 64 的 int64 Min。在同一个 i7-13700H 逻辑核上交替运行两个原生版本，使用 ONNX 1.24.0 和 Polygraphy 0.53.6。每轮预热一次，随后测量 11 次内存解析、改图和序列化，取[六轮中位时间](bounds.csv)的中位数。
+
+优化版只计算一次依赖顺序，在生成张量的节点之后直接插入 Min。512 个控制张量时，中位耗时由 9.43 毫秒降至 5.63 毫秒，减少约 40%，Polygraphy 为 45.96 毫秒。[先前分开测量](bounds-exploratory.csv)时，Polygraphy 的中位耗时在 44 至 75 毫秒之间波动，因此采用交替测量的数据。
+
+计时结束后检查各端口、每个上限和对应的连接。Polygraphy 将 Min 追加到使用方之后，因此仅对上游结果排序，再运行 ONNX 检查器。MoonTensorCheck 已按依赖顺序生成模型。[集成测试](../tests/backends/test_bounds.py)还会用 ONNX Runtime 对照实际输出。

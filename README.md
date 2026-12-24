@@ -11,23 +11,9 @@ MoonTensorCheck compares two sets of model or operator outputs by tensor name. I
 
 Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
-[Inspect and edit ONNX graphs](docs/GRAPH.md#english) locally. Trace intermediate outputs, extract subgraphs, insert operators and fold constants. Run ONNX models with the optional [native ONNX Runtime backend](docs/BACKENDS.md#english). Inspect symbolic shapes, replay identical inputs on CPU and GPU and compare the outputs with saved runs. [Repeat failing checks and reduce ONNX models](docs/DEBUG.md#english) with a custom command.
+[Quick start](#quick-start) · [Three examples](#three-reproducible-examples) · [Model tools](#model-tools) · [MoonBit API](#use-the-moonbit-library) · [Benchmarks](benchmarks/README.md#english)
 
-[Direct TensorRT](docs/TENSORRT.md#english) builds engines with dynamic profiles, runs them alongside ONNX Runtime and exchanges tactic replays with Polygraphy. The [packed GPU example](examples/trt) keeps outputs valid after a second inference. [Calibrate INT8](docs/CALIBRATION.md#english), [repeat builds and locate precision losses](docs/ENGINE_DEBUG.md#english).
-
-[Register CPU reference operators](docs/PLUGINREF.md#english) and compare them with ONNX Runtime. [Generate editable graph and builder scripts](docs/TEMPLATES.md#english). [Shard attention and gated MLPs](docs/SHARD.md#english) with Polygraphy-compatible hints and verify two simulated ranks on CPU.
-
-[Find and replace plugin subgraphs](docs/PLUGINS.md#english). Tune individual replacements with TensorRT or ONNX Runtime and check each candidate against the original outputs.
-
-[Compare PyTorch, TensorFlow and ONNX Runtime](docs/FRAMEWORKS.md#english) on identical inputs. Use trusted model factories, torch.export or TorchScript, frozen TensorFlow graphs, Keras, SavedModel and checkpoints.
-
-[Compare image outputs with LPIPS](docs/PERCEPTUAL.md#english), check per-iteration or average scores, and recheck a saved report offline.
-
-[Compile TensorRT-RTX plans offline](docs/RTX.md#english) and compare them with ONNX Runtime. Reuse a runtime cache when replaying dynamic shapes.
-
-[Register trusted TensorRT Python plugins](docs/PYTHON_PLUGINS.md#english) for engine builds, inspection, inference and validated plugin searches.
-
-[Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md) · [Benchmarks](benchmarks/README.md#english)
+[Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md)
 
 ### Quick start
 
@@ -80,6 +66,19 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 ```
 
 The report lists a shape change in `features`, out-of-tolerance values in `scores`, a missing `label`, and an unexpected `debug` output. In your own [CI workflow](.github/workflows/ci.yml), replace the second path with the new output file and propagate the CLI exit code.
+
+### Model tools
+
+The comparison library runs independently. Each guide lists the optional dependencies for its examples.
+
+| Task | Guides |
+| --- | --- |
+| Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
+| Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
+| Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Packed GPU example](examples/trt) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) |
+| Diagnose precision loss | [Calibrate INT8](docs/CALIBRATION.md#english) · [Repeat builds and isolate layers](docs/ENGINE_DEBUG.md#english) |
+| Develop custom operators | [CPU references](docs/PLUGINREF.md#english) · [Match, replace and tune subgraphs](docs/PLUGINS.md#english) · [TensorRT Python plugins](docs/PYTHON_PLUGINS.md#english) |
+| Adapt a model for deployment | [Graph and builder templates](docs/TEMPLATES.md#english) · [Attention and MLP sharding with two simulated CPU ranks](docs/SHARD.md#english) |
 
 ### Per-output tolerances
 
@@ -236,7 +235,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.13.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.14.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -346,23 +345,9 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
-支持[离线检查、可视化和编辑 ONNX 计算图](docs/GRAPH.md#简体中文)，可跟踪中间输出、提取子图、插入算子和折叠常量。通过可选的 [ONNX Runtime 原生后端](docs/BACKENDS.md#简体中文)运行模型，查看动态形状，用相同输入对照 CPU 和 GPU，并与已保存的结果比较。可以用自己的检查命令[重复执行、回放和缩减 ONNX 故障](docs/DEBUG.md#简体中文)。
+[快速开始](#快速开始) · [三个场景](#三个可复现的场景) · [模型工具](#模型工具) · [MoonBit 接口](#从-moonbit-调用) · [性能基准](benchmarks/README.md#简体中文)
 
-可[注册 CPU 参考算子](docs/PLUGINREF.md#简体中文)并与 ONNX Runtime 对照。可[生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文)，也可使用兼容 Polygraphy 的配置[切分注意力和门控 MLP](docs/SHARD.md#简体中文)，在 CPU 上模拟两个分片并对照原模型。
-
-[TensorRT 直接推理](docs/TENSORRT.md#简体中文)支持动态形状、多套优化配置、与 ONNX Runtime 对照和 Polygraphy 策略回放。[GPU 原始字节示例](examples/trt)演示如何在后续推理和关闭会话后保留先前的输出。也可[校准 INT8](docs/CALIBRATION.md#简体中文)、[重复构建并定位精度损失](docs/ENGINE_DEBUG.md#简体中文)。
-
-[匹配并替换插件子图](docs/PLUGINS.md#简体中文)，用 TensorRT 或 ONNX Runtime 逐处测量耗时，并将候选结果与原始输出对照。
-
-[用同一组输入比较 PyTorch、TensorFlow 和 ONNX Runtime](docs/FRAMEWORKS.md#简体中文)。支持可信模型工厂、torch.export、TorchScript、TensorFlow 冻结图、Keras、SavedModel 和检查点。
-
-[用 LPIPS 比较图像输出](docs/PERCEPTUAL.md#简体中文)，支持逐轮判定、平均分和离线复查。
-
-[离线编译 TensorRT-RTX 引擎](docs/RTX.md#简体中文)，与 ONNX Runtime 对照，回放动态形状时复用运行时缓存。
-
-[注册受信任的 TensorRT Python 插件](docs/PYTHON_PLUGINS.md#简体中文)，构建并检查引擎，运行推理并验证各个调优候选。
-
-[使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md) · [性能基准](benchmarks/README.md#简体中文)
+[使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md)
 
 ### 快速开始
 
@@ -415,6 +400,19 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 ```
 
 报告依次列出 `features` 形状变化、`scores` 数值超差、`label` 缺失以及新增的 `debug`。在自己的 CI 中将第二个路径替换为实际输出，并保留命令退出码。参见 [CI 配置](.github/workflows/ci.yml)。
+
+### 模型工具
+
+比较库可以独立使用。各指南列出了运行示例所需的可选依赖。
+
+| 任务 | 指南 |
+| --- | --- |
+| 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
+| 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
+| 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [GPU 原始字节示例](examples/trt) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) |
+| 定位精度损失 | [校准 INT8](docs/CALIBRATION.md#简体中文) · [重复构建并定位问题层](docs/ENGINE_DEBUG.md#简体中文) |
+| 开发自定义算子 | [CPU 参考实现](docs/PLUGINREF.md#简体中文) · [匹配、替换和调优子图](docs/PLUGINS.md#简体中文) · [TensorRT Python 插件](docs/PYTHON_PLUGINS.md#简体中文) |
+| 调整模型以便部署 | [生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文) · [切分注意力和 MLP，在 CPU 上模拟两个分片](docs/SHARD.md#简体中文) |
 
 ### 按张量设置容差
 
@@ -571,7 +569,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.13.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.14.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
