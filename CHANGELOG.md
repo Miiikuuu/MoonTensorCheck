@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- Load trusted TensorRT plan files with a seekable reader. Host reads go directly to the SDK, and device reads share at most 1 MiB of pinned memory per active reader.
+- Include read counts, seek counts and staging bytes in engine inspection. In-memory plans keep their direct load path.
+- Add CPU checks for file offsets and truncation, optional CUDA callback tests and a fresh-process memory benchmark. Rebuild the optional TensorRT module to enable streaming.
+
 ## 0.16.0
 
 - [Inspect CUDA and exchange packed arrays](docs/CUDA.md#english) using an optional runtime library, typed views, reusable capacity and ordered transfers. No GPU dependency is added to the comparison library.

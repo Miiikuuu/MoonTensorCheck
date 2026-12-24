@@ -118,6 +118,28 @@ Prepare the [optional SDK module](../docs/TENSORRT.md#english) and run `python b
 
 The original local prototype used generic byte serialization. The optimized runner converts FP32 directly in pinned memory. Device buffers of at least 1 MiB transfer in 256 KiB blocks so CPU work overlaps with DMA. The packed API avoids conversion and returns owned bytes. Both native paths check all elements in separate [large-output tests](../tests/accelerators). This small graph measures binding, conversion and transfer costs. Results vary with GPU contention, model and driver.
 
+### Engine loading
+
+[Raw trials](engine-io.csv) compare fresh processes on the same GeForce RTX 4060 Laptop GPU, Linux x86-64, TensorRT 10.16.1.11, CUDA 13 and Polygraphy 0.53.6. Each cell gives the median wall time in **ms** and median peak process RSS in **MiB**. For each weight size the [driver](engine_io.py) builds one FP32 Add plan, tries all six loader orders, checks input and output names, and excludes fixture generation and building. Time includes startup, library initialization, deserialization, metadata inspection and shutdown. Polygraphy includes the Python interpreter.
+
+| Weights (MiB) | Buffered CLI | Streaming CLI | Polygraphy EngineFromPath |
+| ---: | ---: | ---: | ---: |
+| 1 | 197.8 / 512.8 | 202.3 / 511.6 | 277.4 / 496.8 |
+| 16 | 296.8 / 528.5 | 284.3 / 529.4 | 397.4 / 514.2 |
+| 32 | 298.4 / 529.4 | 252.3 / 520.6 | 353.0 / 504.8 |
+| 64 | 384.4 / 551.8 | 364.5 / 529.6 | 444.0 / 540.6 |
+
+At 64 MiB the streamed reader lowered peak RSS by 22.2 MiB versus the previous module. At 1 and 16 MiB the difference was under 1.3 MiB. The SDK requested five seeks and all weight bytes went to device memory through two 512 KiB windows. `staging_bytes` measures only these windows. CUDA and TensorRT also allocate memory, and Linux counts resident shared libraries in `ru_maxrss`. Timing ranges overlap. The measured 1 MiB case was slightly slower than the buffered CLI.
+
+With the [optional GPU environment](../docs/TENSORRT.md#english), run `moon build --release -j 1` and `python benchmarks/engine_io.py`. To reproduce the previous buffered path from `b6c3070`, point `--baseline-bridge` to its ABI 4 module. The same current CLI loads both builds. Run the following in a checkout that contains that commit, after building the current module and setting `MTC_TRT_BRIDGE`. Use empty output paths.
+
+```sh
+git worktree add --detach target/reader-baseline b6c3070
+cmake -S target/reader-baseline/backend/trt/native -B target/reader-bridge -DCMAKE_BUILD_TYPE=Release
+cmake --build target/reader-bridge --parallel 1
+python benchmarks/engine_io.py --weight-mib 1 16 32 64 --trials 6 --baseline-bridge "$PWD/target/reader-bridge/libmtc_trt.so" --output target/engine-io.csv
+```
+
 ### TensorRT-RTX
 
 Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for the upstream runner with `POLYGRAPHY_USE_TENSORRT_RTX=1`. Run `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71` on the same machine, adjusting CPU affinity as needed. Each process builds a shared FP32 plan per size, warms up each runner five times and verifies 17 samples and the row sum. The [three trials](rtx.csv) use an i7-13700H, GeForce RTX 4060 Laptop GPU, TensorRT-RTX 1.8.2.18 and Polygraphy 0.53.6. Wall times below are medians of the three per-process medians in microseconds. They include validation, process communication, computation and owned host outputs. Model loading and activation are excluded.
@@ -316,6 +338,19 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 按[可选 SDK 模块说明](../docs/TENSORRT.md#简体中文)准备环境，运行 `python benchmarks/runner.py --backend trt --repeats 51`。同一个 FP32 引擎预热 5 次，每次测试检查 17 个采样值和行和。[实测记录](tensorrt.csv)使用 RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、CUDA 13 和 Polygraphy 0.53.6。上表记录三组中位数，单位为微秒。计入输入校验、传输、同步和输出生成，排除构建、激活和生成样本。各后端的内部计时范围不同，跨工具对照以端到端时间为准。
 
 100 万个元素时，普通接口从 4.955 毫秒降到 1.070 毫秒，原始字节接口为 0.984 毫秒，Polygraphy 为 1.271 毫秒。优化包括直接在锁页内存中转换 FP32，以及对至少 1 MiB 的设备缓冲区按 256 KiB 分块传输。另有[硬件测试](../tests/accelerators)逐个核对输出。用例主要体现调用、转换和传输成本，不能外推到其他模型或设备。
+
+### 引擎加载
+
+[实测数据](engine-io.csv)来自 Linux x86-64、RTX 4060 笔记本 GPU、TensorRT 10.16.1.11、CUDA 13 和 Polygraphy 0.53.6。每格依次列出耗时中位数（毫秒）和进程峰值常驻内存中位数（MiB）。每种权重规模构建一个 FP32 加法引擎，三种实现按六种顺序在独立进程中各读六次，核对输入输出名。计时从启动进程到退出，包含初始化、反序列化和元数据检查，排除生成模型和构建引擎。Polygraphy 包含 Python 解释器。
+
+| 权重（MiB） | 旧版整文件读取 | 新版流式读取 | Polygraphy EngineFromPath |
+| ---: | ---: | ---: | ---: |
+| 1 | 197.8 / 512.8 | 202.3 / 511.6 | 277.4 / 496.8 |
+| 16 | 296.8 / 528.5 | 284.3 / 529.4 | 397.4 / 514.2 |
+| 32 | 298.4 / 529.4 | 252.3 / 520.6 | 353.0 / 504.8 |
+| 64 | 384.4 / 551.8 | 364.5 / 529.6 | 444.0 / 540.6 |
+
+64 MiB 权重时，新版峰值比旧版少 22.2 MiB。1 和 16 MiB 时差异小于 1.3 MiB，1 MiB 时新版稍慢。实测中 TensorRT 定位五次，权重通过两块 512 KiB 缓冲写入显存。`staging_bytes` 只统计这两块缓冲。CUDA、TensorRT 的其他分配和共享库的驻留页面都会影响整体峰值。各实现的计时区间有重叠。参见[复测命令](#engine-loading)，内存有限时可先指定 `--weight-mib 1`。
 
 ### TensorRT-RTX 推理
 

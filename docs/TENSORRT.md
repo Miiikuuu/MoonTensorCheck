@@ -41,6 +41,14 @@ Repeat the min, opt and max groups to build multiple profiles, then select a zer
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
+### Streaming engine files
+
+After rebuilding the optional module, `inspect model` and `run` load trusted `.engine` and `.plan` files through TensorRT's [IStreamReaderV2](https://docs.nvidia.com/deeplearning/tensorrt/latest/_static/c-api/classnvinfer1_1_1v__1__0_1_1_i_stream_reader_v2.html). This also applies to `@trt.inspect(File(path))` and packed sessions. Use a regular, non-empty file and leave it unchanged while the engine loads. `--stream` controls iteration retention independently.
+
+The inspection command above includes `deserialization` in its JSON. `mode` is `stream` for files, with file `size`, `seeks`, `host_bytes`, `device_bytes` and `staging_bytes`. A seek can cause a region to be read more than once. TensorRT chooses the destinations. Host reads go directly to their destination. Device reads use at most two 512 KiB pinned buffers per active reader and wait for their CUDA events before reuse. The bound excludes the SDK, engine, runtime and operating system caches. See [process measurements](../benchmarks/README.md#engine-loading).
+
+`moon run examples/trt -- --inspect` builds a small engine in memory. Its `mode` is `memory` and `size` counts the supplied bytes. Run `bash tests/native/check.sh` for CPU file tests. To test both host and device callbacks even when an engine only requests host reads, add `-DMTC_TRT_READER_TESTS=ON` to the CMake configuration, rebuild and run `ctest --test-dir target/trt --output-on-failure` on a CUDA device.
+
 ### Replay builder choices
 
 Tactic selection uses TensorRT 10's legacy algorithm selector for Polygraphy compatibility. Omit timing-cache flags in this mode. Only replay choices on a compatible network, profile and device. A requested choice that cannot be verified fails the build. Run the next example after the previous section.
@@ -101,6 +109,14 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。目前支持主机和设备上的线性输入输出，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### 流式加载引擎文件
+
+重新编译可选模块后，`inspect model` 和 `run` 通过 TensorRT 的 [IStreamReaderV2](https://docs.nvidia.com/deeplearning/tensorrt/latest/_static/c-api/classnvinfer1_1_1v__1__0_1_1_i_stream_reader_v2.html) 读取可信的 `.engine` 和 `.plan` 文件。`@trt.inspect(File(path))` 和原始字节会话使用相同路径。请选择非空普通文件，加载期间勿修改文件。`--stream` 单独控制是否保留各轮推理结果。
+
+上面检查命令的 JSON 包含 `deserialization`。文件模式 `mode` 为 `stream`，记录文件大小 `size`、定位次数 `seeks`、读入主机和显存的字节数 `host_bytes` 与 `device_bytes`，以及中转空间 `staging_bytes`。定位后可能重复读取同一片段。TensorRT 决定读取目的地。主机读取直接写到目标地址，显存读取每个活跃读取器最多使用两块 512 KiB 锁页缓冲，等 CUDA 事件完成后再复用。上限只针对中转空间，SDK、引擎、运行时及系统缓存还会占用内存。参见[进程峰值实测](../benchmarks/README.md#引擎加载)。
+
+`moon run examples/trt -- --inspect` 在内存中构建一个小引擎，`mode` 为 `memory`，`size` 为所传字节数。用 `bash tests/native/check.sh` 在 CPU 上验证文件读取。即便具体引擎只请求主机读取，也能独立检查两种地址。为 CMake 配置添加 `-DMTC_TRT_READER_TESTS=ON`，重新编译，在 CUDA 设备上执行 `ctest --test-dir target/trt --output-on-failure`。
 
 ### 回放构建策略
 

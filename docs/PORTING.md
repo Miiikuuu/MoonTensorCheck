@@ -32,6 +32,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [OnnxFromTfGraph][onnx-loader] and [TF graph loading][tf-loader] | [MoonBit export](../backend/tf/export.mbt) and [conversion worker](../backend/tf/export.py) | Optional tf2onnx conversion of trusted graphs, named ports, opset selection and optimization. |
 | [DDS discovery][onnx-dds], [model inspection][inspect-model] and [SetUpperBound][onnx-loader] | [ONNX size controls](../backend/onnx/upper_bound.mbt) | Top-level shape symbols, typed Min, broadcast bounds, explicit tensor names and defaults. Named controls must have a producer. |
 | [CUDA streams and device arrays][cuda] | [Loader and ownership](../cuda/runtime.c), [arrays](../cuda/array.mbt), [transfers](../cuda/stream.mbt) | [Native CUDA](CUDA.md#english) with packed tensors, aligned views, explicit completion and bounded pinned staging |
+| [TensorRT FileReader][trt-reader] and [EngineFromPath][trt-loader] | [Native reader](../backend/trt/native/file_reader.cpp), [file cursor](../backend/trt/native/plan_file.hpp) | Seekable regular files, direct host reads and bounded copies to device memory. TensorRT selects the destination. |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -325,5 +326,6 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [rtx-config]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/tensorrt_rtx/config.py
 [onnx-dds]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/util.py
 [cuda]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/cuda/cuda.py
+[trt-reader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/file_reader.py
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py
