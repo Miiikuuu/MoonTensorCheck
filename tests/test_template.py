@@ -78,6 +78,7 @@ class OfflineTemplates(unittest.TestCase):
             ["onnx-gs"],
             ["onnx-gs", "a", "--save-model", "a"],
             ["trt-config", "--plugins", "missing"],
+            ["trt-config", "--trt-outputs", "positive"],
             ["trt-network", "--fp16"],
             ["trt-config", "--calibration-cache", "cache"],
             ["trt-config", "--save-tactics", "x"],

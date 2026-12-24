@@ -75,6 +75,7 @@ pub fn options(
 #derive(ToJson)
 struct Config {
   profiles : Array[Map[String, ShapeRange]]
+  outputs : OutputSelection?
   fp16 : Bool
   bf16 : Bool
   int8 : Bool
@@ -103,6 +104,7 @@ struct Config {
 /// a new serialized cache with the engine.
 pub fn config(
   profiles~ : ArrayView[Map[String, ShapeRange]] = [],
+  outputs? : OutputSelection,
   fp16~ : Bool = false,
   bf16~ : Bool = false,
   int8~ : Bool = false,
@@ -180,6 +182,7 @@ pub fn config(
   }
   {
     profiles: snapshot,
+    outputs,
     fp16,
     bf16,
     int8,

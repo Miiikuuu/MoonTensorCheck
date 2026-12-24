@@ -206,8 +206,15 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   if (!parsed)
     throw std::runtime_error("ONNX parser rejected graph: " +
                              errors(*parser).dump());
+  std::vector<std::string> selected;
+  if (options.contains("outputs") && !options.at("outputs").is_null())
+    selected = modify_outputs(*network, options.at("outputs"));
   if (cfg.at("action") == "network") {
-    info = network_info(*network, cfg.value("network_attributes", false)).dump();
+    auto result =
+        network_info(*network, cfg.value("network_attributes", false));
+    if (!selected.empty())
+      result["selected_outputs"] = selected;
+    info = result.dump();
     return;
   }
   std::unique_ptr<Selector> selector;
@@ -258,11 +265,13 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     timing.reset(cache->serialize());
     require(timing != nullptr, "cannot serialize timing cache");
   }
-  info = Json{{"size", plan->size()},
+  Json result{{"size", plan->size()},
               {"tactics", tactics},
               {"calibration", calibrated},
               {"num_layers", network->getNbLayers()},
-              {"num_profiles", config->getNbOptimizationProfiles()}}
-             .dump();
+              {"num_profiles", config->getNbOptimizationProfiles()}};
+  if (!selected.empty())
+    result["selected_outputs"] = selected;
+  info = result.dump();
 }
 } // namespace mtc

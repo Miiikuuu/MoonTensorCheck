@@ -92,7 +92,7 @@ class NetworkView(unittest.TestCase):
         pattern = r"\x60{3}sh\n(.*?)\n\x60{3}"
         blocks = re.findall(pattern, english, re.DOTALL)
         self.assertEqual(blocks, re.findall(pattern, chinese, re.DOTALL))
-        self.assertEqual(len(blocks), 2)
+        self.assertEqual(len(blocks), 3)
         (self.root / "examples").symlink_to(EXAMPLES, target_is_directory=True)
         setup = blocks[0].splitlines()
         self.assertEqual(
@@ -126,6 +126,18 @@ class NetworkView(unittest.TestCase):
                     invoke(CLI, *args, directory=self.root)
         self.assertIn("TOPK", (view / "ranking.html").read_text())
         self.assertIn("REDUCE", (view / "replay.html").read_text())
+        results = []
+        for line in blocks[2].splitlines():
+            command, *args = shlex.split(line)
+            self.assertEqual(command, "$cli")
+            results.append(json.loads(invoke(CLI, *args, directory=self.root).stdout))
+        for description in results[:2]:
+            self.assertIn("positive", description["selected_outputs"])
+            self.assertIn("sum", description["selected_outputs"])
+            self.assertNotIn("y", description["selected_outputs"])
+        self.assertEqual(len(results), 4)
+        for pair in results[2:]:
+            self.assertEqual(pair["pairs"][0]["matched"], 3)
 
     def test_typed_and_multi_output_layers(self):
         path = self.root / "ranking.onnx"

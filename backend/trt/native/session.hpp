@@ -51,6 +51,9 @@ public:
 extern Logger logger;
 Bytes read_file(const std::string &path);
 Json dimensions(const Dims &shape);
+std::string layer_name(nvinfer1::LayerType type);
+std::vector<std::string> modify_outputs(nvinfer1::INetworkDefinition &network,
+                                        const Json &settings);
 Json network_info(nvinfer1::INetworkDefinition &network, bool attributes);
 const char *type_name(nvinfer1::DataType type);
 

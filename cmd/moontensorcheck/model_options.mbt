@@ -32,6 +32,9 @@ let model_usage =
   #|  --device N --threads N          GPU device and CPU intra-op thread count
   #|  --optimization LEVEL           disabled, basic, extended or all
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
+  #|  --trt-outputs NAME...          Select outputs on a parsed TensorRT network
+  #|  --trt-outputs-by-type TYPE...  Select by TensorRT layer type
+  #|  --trt-exclude-outputs NAME...  Exclude TensorRT output names or patterns
   #|  --onnx-outputs-by-type OP...   Select intermediate outputs by operator
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
@@ -405,7 +408,19 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       destinations[resolved] = true
     }
   }
+  // In a mixed run each parser has its own output namespace. An ONNX
+  // intermediate may have no declared type until ORT infers it. Keep
+  // those extra ports out of the graph parsed by TensorRT, while still
+  // applying shared transformations (external data, bounds and FP16).
+  let separate_outputs = !trt.output_options.is_empty() &&
+    (marked is Some(_) || omitted is Some(_) || by_type is Some(_))
+  guard !separate_outputs || selected.any(s => s.kind is (Ort | PluginRef)) else {
+    raise @mtc.InvalidInput(
+      "combining ONNX and TensorRT output selectors requires an ONNX runner",
+    )
+  }
   let prepared = Map([])
+  let trt_graphs = if separate_outputs { Map([]) } else { prepared }
   if marked is Some(_) ||
     bounds is Some(_) ||
     half ||
@@ -431,6 +446,11 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         source
       }
       let graph = if half { half_graph(model) } else { model }
+      if separate_outputs &&
+        (bounds is Some(_) || half || files.directory is Some(_)) &&
+        selected.any(s => s.path == path && s.kind is Trt) {
+        trt_graphs[path] = graph.serialize()
+      }
       if marked is None && omitted is None && by_type is None {
         prepared[path] = graph.serialize()
         continue
@@ -464,7 +484,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       )
     } else if kind is Trt {
       let settings = trt.settings(backend.device)
-      let source : @trt.Source = match prepared.get(path) {
+      let source : @trt.Source = match trt_graphs.get(path) {
         None => File(path)
         Some(bytes) => Memory(bytes)
       }

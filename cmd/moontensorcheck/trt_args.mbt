@@ -15,6 +15,9 @@ let trt_usage =
   #|  --trt-max-shapes NAME:[D,...]...   Upper bounds
   #|  Repeat shape groups in order for multiple profiles.
   #|  --input-shapes NAME:[D,...]...     Concrete sample or fixed profile
+  #|  --trt-outputs NAME...              Output names, patterns, or '*' for layer outputs
+  #|  --trt-outputs-by-type TYPE...      Select by TensorRT layer type instead
+  #|  --trt-exclude-outputs NAME...      Remove names or patterns after selection
   #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
   #|  --calibration-cache PATH           Read or create TensorRT INT8 scales
   #|  --calibration-data PATH            Input file or directory of batches
@@ -38,6 +41,7 @@ priv struct TrtArgs {
   plugins : Array[String]
   python_plugins : Array[String]
   precisions : Map[String, String]
+  output_options : Map[String, Array[String]]
 }
 
 ///|
@@ -49,6 +53,7 @@ fn TrtArgs::new() -> TrtArgs {
     plugins: [],
     python_plugins: [],
     precisions: {},
+    output_options: {},
   }
 }
 
@@ -135,6 +140,19 @@ fn TrtArgs::consume(
       }
       self.values[flag] = args[i + 1]
       i + 2
+    }
+    "--trt-outputs" | "--trt-outputs-by-type" | "--trt-exclude-outputs" => {
+      let end = list_end(args, i + 1)
+      guard end > i + 1 else {
+        raise @mtc.InvalidInput("missing value for \{flag}")
+      }
+      if !self.output_options.contains(flag) {
+        self.output_options[flag] = []
+      }
+      for value in args[i + 1:end] {
+        self.output_options[flag].push(value)
+      }
+      end
     }
     "--trt-min-shapes"
     | "--trt-opt-shapes"
@@ -302,6 +320,7 @@ fn TrtArgs::builder(
   }
   @trt.config(
     profiles=self.profiles(sample),
+    outputs?=self.selection(),
     fp16=self.flags.contains("--fp16"),
     bf16=self.flags.contains("--bf16"),
     tf32=self.flags.contains("--tf32"),
@@ -325,7 +344,27 @@ fn TrtArgs::builder(
 }
 
 ///|
-fn TrtArgs::has_builder_args(self : TrtArgs) -> Bool {
+fn TrtArgs::selection(
+  self : TrtArgs,
+) -> @trt.OutputSelection? raise @mtc.InputError {
+  if self.output_options.is_empty() {
+    return None
+  }
+  Some(
+    @trt.select_outputs(
+      names=self.output_options.get("--trt-outputs").unwrap_or([])[:],
+      layer_types=self.output_options.get("--trt-outputs-by-type").unwrap_or([])[:],
+      exclude=self.output_options.get("--trt-exclude-outputs").unwrap_or([])[:],
+    ),
+  )
+}
+
+///|
+fn TrtArgs::has_builder_args(
+  self : TrtArgs,
+  allow_selection~ : Bool = false,
+) -> Bool {
+  (!allow_selection && !self.output_options.is_empty()) ||
   !self.shapes.is_empty() ||
   !self.precisions.is_empty() ||
   self.flags
@@ -337,6 +376,7 @@ fn TrtArgs::has_builder_args(self : TrtArgs) -> Bool {
 ///|
 fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.flags.is_empty() &&
+  self.output_options.is_empty() &&
   self.values.is_empty() &&
   self.shapes.is_empty() &&
   self.precisions.is_empty() &&

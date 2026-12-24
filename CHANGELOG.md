@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- [Select TensorRT intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) by ordered names, globs or layer types. Apply exclusions and check the final output list during parsing and engine construction, including builds using trusted Python plugins.
+- Compare intermediate tensors across ONNX Runtime, TensorRT and Polygraphy plans. Keep ONNX and TensorRT output selectors independent in mixed runs. Reject incompatible selection requests before writing an engine or timing cache.
+
 ## 0.19.0
 
 - [Align renamed and transposed outputs](docs/MATCHING.md#english) explicitly or use Polygraphy's name heuristics. Preserve strict defaults, original metadata and reference coordinates for failures.

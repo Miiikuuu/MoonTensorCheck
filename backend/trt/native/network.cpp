@@ -22,7 +22,9 @@ std::string enum_label(Enum value, const char *const (&names)[N]) {
   return "UNKNOWN_" + std::to_string(static_cast<int32_t>(value));
 }
 
-std::string label(LayerType value) {
+} // namespace
+
+std::string layer_name(LayerType value) {
   static constexpr const char *names[] = {"CONVOLUTION",
                                           "CAST",
                                           "ACTIVATION",
@@ -83,6 +85,7 @@ std::string label(LayerType value) {
   return enum_label(value, names);
 }
 
+namespace {
 std::string label(ActivationType value) {
   static constexpr const char *names[] = {
       "RELU",     "SIGMOID",      "TANH",        "LEAKY_RELU",
@@ -323,7 +326,7 @@ Json network_info(INetworkDefinition &network, bool attributes) {
     layers.push_back(
         {{"name", layer->getName()},
          {"type", static_cast<int>(layer->getType())},
-         {"op", label(layer->getType())},
+         {"op", layer_name(layer->getType())},
          {"attributes", attributes ? parameters(*layer) : Json::object()},
          {"index", i},
          {"precision_eligible", eligible},

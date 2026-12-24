@@ -131,6 +131,7 @@ fn check_rtx_args(shared : TrtArgs) -> Unit raise @mtc.InputError {
     }) &&
     shared.plugins.is_empty() &&
     shared.python_plugins.is_empty() &&
+    shared.output_options.is_empty() &&
     shared.precisions.is_empty() else {
     raise @mtc.InvalidInput(
       "unsupported TensorRT-RTX option, see convert --convert-to rtx --help",

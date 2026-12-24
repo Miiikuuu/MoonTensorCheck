@@ -27,6 +27,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.17, TensorRT engine loading | [Seekable file input and bounded device staging](TENSORRT.md#streaming-engine-files) | [CPU file tests](../tests/native/plan_file.cpp), [CUDA callbacks](../tests/accelerators/file_reader.cpp), SDK interoperability and [peak RSS](../benchmarks/README.md#engine-loading) |
 | v0.18, network visualization | [Pre-optimization TensorRT views and offline replay](NETWORK.md#english) | [CPU snapshot checks](../tests/test_network_snapshot.py), [Polygraphy topology, types and parameters](../tests/accelerators/test_network.py) and exact plugin replay |
 | v0.19, output alignment | [Explicit aliases, Polygraphy matching and optional layout adaptation](MATCHING.md#english). Bounded exact median and quantile selection | [Matching tests](../tests/test_matching.py), [rank selection](../comparator/order_wbtest.mbt), ONNX Runtime replay, LPIPS and [measurements](../benchmarks/README.md) |
+| v0.20, intermediate outputs | [Select and exclude TensorRT outputs](NETWORK.md#select-intermediate-tensorrt-outputs) during parsing and engine construction | [Output selection](../tests/accelerators/test_outputs.py) against Polygraphy, ONNX Runtime and plugin builds, plus [CPU checks](../tests/native/trt_outputs.cpp) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -56,6 +57,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.17 引擎加载 | [按需读取 TensorRT 文件并限制中转内存](TENSORRT.md#流式加载引擎文件)。验证大文件定位、截断、主机与显存写入、引擎互读和[进程峰值](../benchmarks/README.md#引擎加载)。 |
 | v0.18 网络可视化 | [优化前的 TensorRT 网络与离线回放](NETWORK.md#简体中文) | 验证 CPU 离线快照，与 Polygraphy 对照连接、类型和参数，逐字节复核插件网络 |
 | v0.19 输出对齐 | [名称映射、Polygraphy 自动匹配和可选的形状对齐](MATCHING.md#简体中文)，限制中位数和分位数所需的临时内存 | 对照 Polygraphy 和排序结果，验证 ONNX Runtime 回放、LPIPS 和[性能记录](../benchmarks/README.md) |
+| v0.20 中间输出 | [按名称、通配符或层类型选择 TensorRT 输出](NETWORK.md#选择-tensorrt-中间输出)，支持排除和插件构建 | 与 Polygraphy 和 ONNX Runtime 对照输出顺序及三轮数值，检查错误请求不会生成引擎或缓存 |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

@@ -14,6 +14,11 @@ pub fn trt_config(
   guard @json.to_json(config) is Object(options) else {
     raise @mtc.InvalidInput("invalid TensorRT configuration")
   }
+  if options.get("outputs") is Some(Object(_)) {
+    raise @mtc.InvalidInput(
+      "select outputs on the network before configuring the builder",
+    )
+  }
   guard options.get("collect_timing") is Some(false) &&
     options.get("collect_tactics") is Some(false) &&
     options.get("tactics") is Some(Null) &&

@@ -95,6 +95,9 @@ class NetworkSnapshot(unittest.TestCase):
             ["--load-inputs", "file.json"],
             ["--device", "0"],
             ["--plugins", "unused.so"],
+            ["--trt-outputs", "best"],
+            ["--trt-exclude-outputs", "index"],
+            ["--trt-outputs-by-type", "TOPK"],
             ["--input-shapes", "scores:[4,4]"],
             ["--save-timing-cache", self.root / "cache"],
         ]:
@@ -103,3 +106,41 @@ class NetworkSnapshot(unittest.TestCase):
                 self.assertFalse(self.output.exists())
         self.assertIn(FORMAT, self.call("convert", "--help"))
         self.assertIn("visualization", self.call("convert", "--convert-to", FORMAT, "--help"))
+
+    def test_selection_requires_a_live_network(self):
+        error = self.call(
+            "run",
+            "input.onnx",
+            "--trt",
+            "--onnx-outputs",
+            "a",
+            "--trt-outputs",
+            "b",
+            status=2,
+        )
+        self.assertIn("requires an ONNX runner", error)
+        for args in [
+            ["inspect", "model", "sample.engine", "--trt-outputs", "x"],
+            ["inspect", "capability", "sample.onnx", "--trt-outputs", "x"],
+            ["inspect", "runtime", "--trt", "--trt-exclude-outputs", "*"],
+            ["run", "sample.engine", "--trt-outputs", "*"],
+            ["run", "sample.onnx", "--onnxrt", "--trt-outputs-by-type", "ACTIVATION"],
+            ["convert", "x.onnx", "-o", self.root / "a.rtx", "--trt-outputs", "x"],
+            ["convert", "x.onnx", "-o", self.root / "a.engine", "--trt-outputs"],
+            [
+                "convert",
+                "x.onnx",
+                "-o",
+                self.root / "a.engine",
+                "--trt-outputs",
+                "p",
+                "--trt-outputs-by-type",
+                "TOPK",
+            ],
+        ]:
+            with self.subTest(args=args):
+                self.assertNotIn("cannot load TensorRT module", self.call(*args, status=2))
+        self.assertIn("--trt-outputs", self.call("run", "--help"))
+        self.assertIn(
+            "--trt-outputs-by-type", self.call("convert", "--convert-to", "trt", "--help")
+        )
