@@ -8,19 +8,19 @@ import {
 // Values
 pub fn accuracy_stream(compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResult] raise InputError
 
-pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
 pub fn compare_accuracy(RunResults, compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResult raise InputError
 
-pub fn compare_indices(Tensors, Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32]) -> Comparison raise InputError
+pub fn compare_indices(Tensors, Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32], matching? : Matching) -> Comparison raise InputError
 
-pub fn compare_lpips(Tensors, Tensors, score~ : (Tensor, Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double]) -> Comparison raise InputError
+pub fn compare_lpips(Tensors, Tensors, score~ : (Tensor, Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
 
-pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double]) -> Comparison raise InputError
+pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
 
-pub fn compare_named(Tensors, Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+pub fn compare_named(Tensors, Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
-pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> Report raise InputError
+pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
 pub fn concat_runs(ArrayView[RunResults]) -> RunResults raise InputError
 
@@ -31,6 +31,8 @@ pub fn empty_feed() -> Tensors
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
+
+pub fn matching(names? : NameMatching, check_shapes? : Bool) -> Matching
 
 pub fn postprocess(RunResults, (Tensors) -> Tensors raise InputError) -> RunResults raise InputError
 
@@ -64,6 +66,14 @@ pub struct AccuracyResult {
 }
 
 #derive(@json.FromJson, @json.ToJson)
+pub struct Alignment {
+  actual_name : String
+  matched_by : String
+  shape_action : String
+  permutation : Array[Int32]?
+}
+
+#derive(@json.FromJson, @json.ToJson)
 pub struct Average {
   name : String
   count : Int32
@@ -80,6 +90,7 @@ pub struct Check {
   status : String
   reference : TensorInfo?
   actual : TensorInfo?
+  alignment : Alignment?
   stats : Stats?
   summary : ErrorSummary?
   metric : MetricDecision?
@@ -156,12 +167,23 @@ pub struct IterationValidation {
   report : ValidationReport
 }
 
+pub(all) struct Matching {
+  names : NameMatching
+  check_shapes : Bool
+}
+
 #derive(@json.FromJson, @json.ToJson)
 pub struct MetricDecision {
   metric : String
   threshold : Double
   value : Double
   passed : Bool
+}
+
+pub(all) enum NameMatching {
+  Exact
+  Explicit(Map[String, String])
+  Polygraphy
 }
 
 #derive(@json.FromJson, @json.ToJson)
@@ -263,6 +285,7 @@ pub(all) struct Tensor {
   dtype : String
   data : ReadOnlyArray[Double]
 }
+pub fn Tensor::transpose(Self, ReadOnlyArray[Int32]) -> Self raise InputError
 
 #derive(@json.FromJson, @json.ToJson)
 pub struct TensorInfo {

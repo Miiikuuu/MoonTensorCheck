@@ -204,10 +204,12 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--check-inf"
     | "--no-check-nan"
     | "--equal-inf"
+    | "--no-shape-check"
     | "--fail-fast"
     | "--check-average"
     | "--indices" => 0
     "--metric"
+    | "--match-outputs"
     | "--lpips-model"
     | "--threshold"
     | "--top-k"
@@ -219,6 +221,7 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--error-quantile"
     | "--save-accuracy-results" => 1
     "--pair"
+    | "--match-output"
     | "--threshold-for"
     | "--atol-for"
     | "--rtol-for"

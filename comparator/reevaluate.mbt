@@ -137,6 +137,7 @@ fn Recheck::evaluate(
     status: PASS,
     reference: None,
     actual: None,
+    alignment: None,
     stats: None,
     summary: None,
     metric: None,

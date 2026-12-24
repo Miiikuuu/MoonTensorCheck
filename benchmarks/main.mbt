@@ -181,6 +181,15 @@ async fn run(args : ArrayView[String]) -> Unit {
   let n = @string.parse_int(args[0])
   let repeats = @string.parse_int(args[1])
   let mode = args[2]
+  if mode == "layout-manual" && args.length() == 3 {
+    return run_layout(n, repeats)
+  }
+  if mode == "layout" && args.length() == 3 {
+    let matching = @mtc.matching(names=Polygraphy, check_shapes=false)
+    return run_layout(n, repeats, compare=(a, b) => {
+      @mtc.compare(a, b, matching~, atol=0, rtol=0)
+    })
+  }
   if mode == "cuda" && args.length() <= 4 {
     guard n >= 1 && n <= 16 * 1024 * 1024 && repeats > 0 && repeats <= 100_000 else {
       fail("expected 1 to 16777216 CUDA bytes and 1 to 100000 repeats")

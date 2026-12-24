@@ -66,25 +66,30 @@ fn Scorer::open(self : Scorer) -> @onnxrt.PackedSession raise @mtc.InputError {
 
 ///|
 /// Compare all matching images, mean-reducing each batch to one score.
-/// The default inclusive maximum is 0.1. Names and shapes stay strict.
+/// The default inclusive maximum is 0.1. Names and shapes are strict by default.
 pub fn Scorer::compare(
   self : Scorer,
   reference : @mtc.Tensors,
   actual : @mtc.Tensors,
   threshold? : Double,
   threshold_by_name? : Map[String, Double],
+  matching? : @mtc.Matching,
 ) -> @mtc.Comparison raise @mtc.InputError {
   guard !self.closed else { raise @mtc.InvalidInput("LPIPS scorer is closed") }
-  @mtc.compare_lpips(reference, actual, threshold?, threshold_by_name?, score=(
-    a,
-    b,
-  ) => {
-    let left = pack_image(a, "reference")
-    let right = pack_image(b, "actual")
-    let (outputs, _) = self.open().infer([left, right])
-    guard outputs[:] is [out] && out.shape.is_empty() && out.dtype == F32 else {
-      raise @mtc.InvalidInput("LPIPS model returned an invalid score tensor")
-    }
-    out.unpack().data[0]
-  })
+  @mtc.compare_lpips(
+    reference,
+    actual,
+    threshold?,
+    threshold_by_name?,
+    matching?,
+    score=(a, b) => {
+      let left = pack_image(a, "reference")
+      let right = pack_image(b, "actual")
+      let (outputs, _) = self.open().infer([left, right])
+      guard outputs[:] is [out] && out.shape.is_empty() && out.dtype == F32 else {
+        raise @mtc.InvalidInput("LPIPS model returned an invalid score tensor")
+      }
+      out.unpack().data[0]
+    },
+  )
 }

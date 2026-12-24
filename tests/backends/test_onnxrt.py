@@ -219,6 +219,59 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual(json.loads(offline.stdout), online)
         self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
 
+    def test_match_renamed_transpose_live_streamed_and_replayed(self):
+        # Two real sessions expose the same image with different names
+        # and memory layouts. Keep the original outputs in the run file.
+        left, right = self.work / "nhwc.onnx", self.work / "nchw.onnx"
+        identities(left, [("x", TensorProto.FLOAT, [1, 2, 4, 3])])
+        port = helper.make_tensor_value_info
+        output = "head/X_OUT:0"
+        graph = helper.make_graph(
+            [helper.make_node("Transpose", ["x"], [output], perm=[0, 3, 1, 2])],
+            "transpose",
+            [port("x", TensorProto.FLOAT, [1, 2, 4, 3])],
+            [port(output, TensorProto.FLOAT, [1, 3, 2, 4])],
+        )
+        model = helper.make_model(
+            graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9
+        )
+        checker.check_model(model)
+        save_model(model, right)
+        run = [
+            "run",
+            left,
+            right,
+            "--name",
+            "ref",
+            "--name",
+            "candidate",
+            "--iterations",
+            "3",
+            "--json",
+        ]
+        flags = [
+            "--match-outputs",
+            "polygraphy",
+            "--no-shape-check",
+            "--rtol",
+            "0",
+            "--atol",
+            "0",
+        ]
+        self.call(*run, status=1)
+        self.call(*run, "--match-output", "x_out", output, status=1)
+        result = json.loads(
+            self.call(*run, *flags, "--save-outputs", self.outputs, "--polygraphy")
+        )
+        self.assertEqual(result["pairs"][0]["matched"], 3)
+        self.assertEqual(result, json.loads(self.call(*run, *flags, "--stream")))
+        offline = invoke("--runs", self.outputs, *flags, "--json")
+        self.assertEqual(offline.returncode, 0, offline.stderr)
+        self.assertEqual(result, json.loads(offline.stdout))
+        saved = load_json(str(self.outputs))
+        for a, b in zip(saved["ref"], saved["candidate"], strict=True):
+            np.testing.assert_array_equal(a["x_out"], b[output].transpose(0, 2, 3, 1))
+
     def test_reordered_inputs_scalar_empty_and_numeric_types(self):
         model = self.work / "标量.onnx"
         types = [

@@ -21,19 +21,19 @@ pub fn check_packed_inputs(@common.TensorMetadata, ArrayView[PackedTensor]) -> A
 
 pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> @comparator.Tensors raise InputError
 
-pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
+pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
 pub fn compare_accuracy(@comparator.RunResults, compare_func? : (@comparator.Tensors, @comparator.Tensors) -> @comparator.Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> @comparator.AccuracyResult raise InputError
 
-pub fn compare_indices(@comparator.Tensors, @comparator.Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32]) -> @comparator.Comparison raise InputError
+pub fn compare_indices(@comparator.Tensors, @comparator.Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
 
-pub fn compare_lpips(@comparator.Tensors, @comparator.Tensors, score~ : (@comparator.Tensor, @comparator.Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise InputError
+pub fn compare_lpips(@comparator.Tensors, @comparator.Tensors, score~ : (@comparator.Tensor, @comparator.Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
 
-pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double]) -> @comparator.Comparison raise InputError
+pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
 
-pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
+pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
-pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool) -> @comparator.Report raise InputError
+pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
 pub fn concat_data(ArrayView[@data.Dataset]) -> @data.Dataset raise InputError
 
@@ -62,6 +62,8 @@ pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults ra
 pub fn load_npy(BytesView, name? : String) -> @comparator.Tensors raise InputError
 
 pub fn load_npz(BytesView, max_uncompressed_bytes? : Int32, max_entries? : Int32) -> @comparator.Tensors raise InputError
+
+pub fn matching(names? : @comparator.NameMatching, check_shapes? : Bool) -> @comparator.Matching
 
 pub fn merge_data(ArrayView[@data.Dataset], overwrite? : Bool) -> @data.Dataset raise InputError
 
@@ -147,6 +149,8 @@ pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool
 // Type aliases
 pub using @comparator {type AccuracyResult}
 
+pub using @comparator {type Alignment}
+
 pub using @comparator {type Average}
 
 pub using @comparator {type Check}
@@ -177,7 +181,11 @@ pub using @data {type IterationSummary}
 
 pub using @comparator {type IterationValidation}
 
+pub using @comparator {type Matching}
+
 pub using @comparator {type MetricDecision}
+
+pub using @comparator {type NameMatching}
 
 pub using @comparator {type PairResult}
 

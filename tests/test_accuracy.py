@@ -202,10 +202,10 @@ class SavedComparisons(unittest.TestCase):
         ]:
             self.assertEqual(invoke("check", "accuracy", self.path, *args).returncode, 2)
 
-    def test_saved_statistics_across_mean_reduction_boundaries(self):
+    def test_saved_statistics_across_reduction_boundaries(self):
         rng = np.random.default_rng(42)
         x, y = {}, {}
-        for n in (1, 127, 128, 129, 8191, 8192, 8193, 16385):
+        for n in (1, 127, 128, 129, 8191, 8192, 8193, 16385, 65536, 65537):
             x[str(n)] = rng.uniform(0.25, 1.75, size=n)
             y[str(n)] = x[str(n)] + rng.normal(0, 0.125, size=n)
         runs = RunResults()

@@ -45,6 +45,7 @@ fn Sum::mean(self : Sum, count : Int32) -> Double {
 ///|
 priv struct Totals {
   mut count : Int32
+  actual_name : String
   first : Average
   primary : Sum
   secondary : Sum
@@ -65,12 +66,14 @@ fn average_results(rows : Array[Comparison]) -> Array[Average] raise InputError 
   for row in rows {
     for check in row.checks {
       let name = check.name
+      let actual_name = check.alignment.map(a => a.actual_name).unwrap_or(name)
       let decision = check.decision()
       let atol = effective(check.atol, row.atol)
       let rtol = effective(check.rtol, row.rtol)
       if !outputs.contains(name) {
         outputs[name] = {
           count: 0,
+          actual_name,
           first: {
             name,
             count: 0,
@@ -85,6 +88,11 @@ fn average_results(rows : Array[Comparison]) -> Array[Average] raise InputError 
         }
       }
       let t = outputs[name]
+      guard t.actual_name == actual_name else {
+        raise InvalidInput(
+          "\{name}: averaging requires the same matched output at every iteration",
+        )
+      }
       t.count += 1
       match (check.metric, decision, t.first.metric, t.first.decision) {
         (Some(m), None, Some(first), None) if m.metric == first.metric &&

@@ -121,6 +121,24 @@ class Perceptual(unittest.TestCase):
                 status=status,
             )
 
+    def test_match_image_name_and_layout_before_scoring(self):
+        reference = self.rng.uniform(-1, 1, (2, 41, 53, 3)).astype(np.float32)
+        actual = reference.copy()
+        actual[:, 3:19, 6:24, :] *= -1
+        left, right = self.work / "left.npz", self.work / "right.npz"
+        np.savez(left, image=reference)
+        np.savez(right, generated=actual.transpose(0, 3, 1, 2))
+        options = ["--match-output", "image", "generated"]
+        mismatch = self.report(left, right, *options, *self.flags, status=1)
+        self.assertEqual(mismatch["checks"][0]["status"], "shape_mismatch")
+        aligned = self.report(left, right, *options, *self.flags, "--no-shape-check")
+        check = aligned["checks"][0]
+        self.assertEqual(check["alignment"]["permutation"], [0, 2, 3, 1])
+        expected = self.compare(
+            IterationResult({"image": reference}), IterationResult({"image": actual})
+        )
+        self.assertAlmostEqual(check["metric"]["value"], expected["image"].lpips, delta=5e-7)
+
     def test_average_saved_scores_and_model_free_recheck(self):
         baseline = self.rng.random((1, 3, 64, 64), dtype=np.float32)
         runs = RunResults()

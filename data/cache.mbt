@@ -91,7 +91,7 @@ pub fn coerce_inputs(
     sources[key] = true
     targets[name] = true
     let ordered = if permutations.get(name) is Some(axes) {
-      transpose(source, axes)
+      source.transpose(axes)
     } else {
       source
     }

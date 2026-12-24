@@ -58,6 +58,9 @@ let usage =
   #|  --atol N      Absolute tolerance (default 1e-5)
   #|  --rtol N      Relative tolerance (default 1e-5)
   #|  --equal-inf   Accept infinities with the same sign
+  #|  --match-output REF ACTUAL     Pair these names explicitly, repeatable
+  #|  --match-outputs polygraphy    Try substrings and output order after exact names
+  #|  --no-shape-check              Align equal-size tensors by transpose or reshape
   #|  --json        Write the full report as JSON
   #|  -h, --help    Show this message
   #|Exit codes: 0 pass, 1 comparison or validation failed, 2 invalid arguments or input.
@@ -65,6 +68,7 @@ let usage =
 ///|
 priv struct Options {
   reference : String
+  matching : @mtc.Matching?
   runs : RunOptions?
   actual : String?
   metric : String?
@@ -119,6 +123,9 @@ fn parse_args(
   let mut atol = None
   let mut rtol = None
   let mut equal_inf = false
+  let aliases = Map([])
+  let mut name_matching = None
+  let mut check_shapes = true
   let mut json = false
   for i = 0; i < args.length(); i = i + 1 {
     let arg = args[i]
@@ -258,6 +265,30 @@ fn parse_args(
         continue i + 3
       }
       "--equal-inf" => equal_inf = true
+      "--match-output" => {
+        guard i + 2 < args.length() &&
+          !args[i + 1].has_prefix("-") &&
+          !args[i + 2].has_prefix("-") &&
+          !args[i + 1].is_blank() &&
+          !args[i + 2].is_blank() &&
+          !aliases.contains(args[i + 1]) else {
+          raise @mtc.InvalidInput(
+            "--match-output expects a unique reference and an actual name",
+          )
+        }
+        aliases[args[i + 1]] = args[i + 2]
+        continue i + 3
+      }
+      "--match-outputs" => {
+        guard name_matching is None &&
+          i + 1 < args.length() &&
+          args[i + 1] is ("exact" | "polygraphy") else {
+          raise @mtc.InvalidInput("--match-outputs expects exact or polygraphy")
+        }
+        name_matching = Some(args[i + 1])
+        continue i + 2
+      }
+      "--no-shape-check" => check_shapes = false
       "--json" => json = true
       _ if arg.has_prefix("-") =>
         raise @mtc.InvalidInput("unknown option: \{arg}")
@@ -274,6 +305,26 @@ fn parse_args(
     atol_by_name.is_empty() &&
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  let matching = if check_shapes && aliases.is_empty() && name_matching is None {
+    None
+  } else {
+    guard !validate && !recheck && (runs || paths.length() == 2) else {
+      raise @mtc.InvalidInput("output matching requires a tensor comparison")
+    }
+    let names : @mtc.NameMatching = if !aliases.is_empty() {
+      guard name_matching is None else {
+        raise @mtc.InvalidInput(
+          "choose either --match-output or --match-outputs",
+        )
+      }
+      Explicit(aliases)
+    } else if name_matching == Some("polygraphy") {
+      Polygraphy
+    } else {
+      Exact
+    }
+    Some(@mtc.matching(names~, check_shapes~))
+  }
   if save_accuracy is Some(_) && (!runs || validate || fail_fast) {
     raise @mtc.InvalidInput(
       "--save-accuracy-results requires a complete run comparison",
@@ -379,6 +430,7 @@ fn parse_args(
   Some({
     perceptual,
     reference: paths[0],
+    matching,
     runs: run_options,
     actual: paths.get(1),
     metric,

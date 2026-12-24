@@ -25,6 +25,7 @@ pub fn compare_indices(
   axis? : Int32,
   index_tolerance? : Int32,
   index_tolerance_by_name? : Map[String, Int32],
+  matching? : Matching,
 ) -> Comparison raise InputError {
   @comparator.compare_indices(
     reference,
@@ -33,6 +34,7 @@ pub fn compare_indices(
     axis?,
     index_tolerance?,
     index_tolerance_by_name?,
+    matching?,
   ) catch {
     e => raise input_error(e)
   }

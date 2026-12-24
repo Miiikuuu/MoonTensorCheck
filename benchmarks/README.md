@@ -44,6 +44,45 @@ The two JSON files total 35.05 MiB. Peak RSS fell from 111.3 to 82.2 MiB for rea
 
 Treat the ratios as measurements of this workload. Data order, hardware, file formatting and the statistics computed by each API affect the results. The JSON row measures the Python adapter plus Polygraphy. It does not measure Polygraphy's native saved-results format.
 
+### Output layout and bounded order statistics
+
+The [six trials](comparison-trials.csv) rotate all three implementations through every order on CPU 6 of the same i7-13700H. Each process warms up once and times 11 full comparisons with resident float64 inputs. Each cell gives the median of the trial medians in **ms** and the median process peak RSS in **MiB**, including inputs and runtime. The driver checks sample counts, pass/fail decisions and the reported error pair for each statistic.
+
+| Workload | v0.18 (ms / MiB) | v0.19 (ms / MiB) | Polygraphy 0.53.6 (ms / MiB) |
+| --- | ---: | ---: | ---: |
+| NCHW → NHWC, 3 × 256 × 256 | 2.012 / 8.1 | 1.028 / 6.7 | 13.061 / 48.6 |
+| NCHW → NHWC, 3 × 512 × 512 | 8.128 / 21.6 | 4.112 / 15.7 | 46.331 / 89.6 |
+| Elementwise, 1M | 3.452 / 18.9 | 3.456 / 18.9 | 73.044 / 95.4 |
+| Elementwise, 1M, strict | 3.857 / 18.9 | 3.854 / 19.0 | 72.313 / 95.4 |
+| Maximum, 1M | 3.452 / 18.9 | 3.455 / 18.9 | 64.967 / 87.2 |
+| Mean, 1M | 8.730 / 19.0 | 7.502 / 19.0 | 61.831 / 87.2 |
+| Median, 1M | 15.922 / 34.0 | 7.958 / 20.0 | 61.304 / 87.3 |
+| 99th percentile, 1M | 7.883 / 34.2 | 7.864 / 19.9 | 69.886 / 87.3 |
+
+The old layout path uses an explicit name mapping and `coerce_inputs` with permutation `[0, 2, 3, 1]`. The new path reads the actual tensor in reference order with [automatic matching](../docs/MATCHING.md#english). Polygraphy uses `SimpleCompareFunc(check_shapes=False)`. Layout and strict comparisons use zero tolerance. The rest use `atol=rtol=1e-5`. These results cover comparison only. Ranking and perceptual scoring can still allocate a transposed tensor.
+
+Above 65,536 entries, exact median and quantile selection can make additional passes to keep candidate storage bounded. At [4,194,304 entries](comparison-scale.csv), three trials of three repeats gave median peak RSS of 68.7 MiB for both statistics, down from 131.5 MiB (Polygraphy 261.8 MiB). Speed is input and load dependent. In an [earlier run with concurrent GPU work](comparison-busy.csv), the 1M 99th percentile took 13.332 ms versus 11.142 ms in v0.18.
+
+To reproduce from the repository root with Python dependencies installed, choose an available CPU and use a fresh output file. The temporary checkout adds the same layout fixture to the older benchmark.
+
+```sh
+base=$(mktemp -d)
+git clone --local --no-hardlinks . "$base/before"
+git -C "$base/before" switch --detach a914320
+cp benchmarks/layout.mbt "$base/before/benchmarks/"
+(
+  cd "$base/before" || exit
+  sed -i '/^  let mode = args\[2\]$/a\  if mode == "layout-manual" \&\& args.length() == 3 { return run_layout(n, repeats) }' benchmarks/main.mbt
+  moon fmt benchmarks
+  moon build benchmarks --release --deny-warn -j 1
+)
+moon build benchmarks --release --deny-warn -j 1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+old="$base/before/_build/native/release/build/benchmarks/benchmarks.exe"
+taskset -c 6 python benchmarks/compare_trials.py --baseline "$old" --trials 6 --repeats 11 --output "$base/comparison.csv"
+taskset -c 6 python benchmarks/compare_trials.py --baseline "$old" --trials 3 --repeats 3 --modes median quantile --sizes 4194304 --output "$base/scale.csv"
+```
+
 ### Scalar metrics
 
 The same machine and toolchain measured one million pairs with `--sizes 1000000 --repeats 13 --modes l2 cosine psnr snr --skip-json`. The measurements include the public comparison API. Each MoonBit metric accumulates its products in one pass without allocating full-size temporary arrays.
@@ -326,6 +365,12 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 
 [输入生成](#synthetic-input-generation)用种子 1 生成 100 万个 float64 值。固定在 CPU 6，三种实现交替运行，每种取 4 组、每组 13 次。MoonTensorCheck 的中位耗时从 7.901 降至 5.667 毫秒，Polygraphy 为 6.504 毫秒。基准核对 17 个采样点，另用完整数组验证 12 种类型和多组种子。
 
+
+### 输出布局与分位数内存开销
+
+按[上面的命令](#output-layout-and-bounded-order-statistics)在同一逻辑核心上轮换三种实现的执行顺序。[六轮记录](comparison-trials.csv)每轮预热一次再比较 11 次。表内依次给出各轮中位耗时的中位数（毫秒）和进程峰值内存的中位数（MiB），后者包含输入和运行时。旧版先显式映射名称并转置，新版按参考顺序读取原张量，Polygraphy 关闭严格形状检查。三通道 512 × 512 的布局比较从 8.128 毫秒降至 4.112 毫秒。
+
+大于 65,536 个元素时，中位数和分位数通过多次扫描限制候选缓冲区，结果仍为精确值。[419 万元素测试](comparison-scale.csv)中两项峰值均从约 131.5 MiB 降至 68.7 MiB，Polygraphy 约 261.8 MiB。耗时受数据分布和负载影响。[另一项 GPU 任务运行期间](comparison-busy.csv)，百万元素的第 99 百分位数从旧版 11.142 毫秒增至 13.332 毫秒。排名和感知评分仍可能分配转置副本。
 
 ### ONNX Runtime 推理
 

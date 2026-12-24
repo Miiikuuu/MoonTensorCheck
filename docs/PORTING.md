@@ -34,6 +34,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [CUDA streams and device arrays][cuda] | [Loader and ownership](../cuda/runtime.c), [arrays](../cuda/array.mbt), [transfers](../cuda/stream.mbt) | [Native CUDA](CUDA.md#english) with packed tensors, aligned views, explicit completion and bounded pinned staging |
 | [TensorRT FileReader][trt-reader] and [EngineFromPath][trt-loader] | [Native reader](../backend/trt/native/file_reader.cpp), [file cursor](../backend/trt/native/plan_file.hpp) | Seekable regular files, direct host reads and bounded copies to device memory. TensorRT selects the destination. |
 | [OnnxLikeFromNetwork][trt-view] and [layer attributes][trt-params] | [Network reader](../backend/trt/native/network.cpp), [typed snapshot](../backend/trt/snapshot.mbt) and [graph writer](../backend/onnx/snapshot.mbt) | [Visualization only](NETWORK.md#english). Pre-optimization graph, selected parameters, offline JSON replay and no weight buffers |
+| [Default output matching][output-match] and [shape adaptation][output-shape] | [Matching policy](../comparator/matching.mbt) and [strided reads](../comparator/transpose.mbt) | Optional case-insensitive substring or position fallback, deterministic one-to-one assignment and reference-oriented layout conversion |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -65,7 +66,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | --- | --- |
 | Operand order | MoonTensorCheck accepts reference first. Polygraphy divides by its second operand, so the test calls it with actual first. |
 | Precision | JSON records the source dtype. Export values after rounding in the producer. Both sides of the differential test use float64. |
-| Names and shapes | Upstream can [fall back to substrings or positions][names]. Here names are exact and case-sensitive. An extra or missing name fails. Equal element counts alone cannot make two shapes match. |
+| Names and shapes | Exact case-sensitive names and shapes by default. [Opt in](MATCHING.md#english) to explicit aliases, Polygraphy's [substring and position rules][names], or equal-volume shape adaptation. Exact names are reserved in automatic mode. Missing, extra and reused candidates cannot silently pass. |
 | Elementwise comparison | Either tolerance may pass, including equality. Only a zero denominator is replaced by 2⁻⁵². NaN fails. Matching infinities require explicit opt-in. |
 | Single-set validation | NaN checking defaults on. Infinity checking defaults off. The latter uses a finiteness test in 0.53.6, so it rejects NaN even with the dedicated NaN check off. Each invalid element counts once. |
 | Empty tensors | Equal empty shapes pass in elementwise mode. For other modes see [aggregate decisions](#aggregate-decisions). MoonTensorCheck reports a zero mismatch ratio and omits diagnostic maxima and coordinates in all modes. |
@@ -125,7 +126,7 @@ The [decimal converter](../json/number.mbt) accepts only tokens already checked 
 
 ## Aggregate decisions
 
-Use `compare_stat` or `--check-error-stat` to select the default mode. The original `compare` and `compare_named` stay elementwise. In aggregate modes `stats.decision` stores the selected mode, optional quantile, both measured errors and the verdict. Each output uses its effective named or global bounds. Missing names and unequal shapes still fail before numerical comparison.
+Use `compare_stat` or `--check-error-stat` to select the default mode. The original `compare` and `compare_named` stay elementwise. In aggregate modes `stats.decision` stores the selected mode, optional quantile, both measured errors and the verdict. Each output uses its effective named or global bounds. Missing names and shapes that cannot be aligned under the chosen policy fail before numerical comparison.
 
 The CLI and library resolve the following options independently. A named setting takes precedence over the global value. Changing a mode never resets an explicitly supplied tolerance.
 
@@ -151,7 +152,7 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 - NaN propagates through each scalar reduction independently. A NaN channel cannot satisfy its bound. Diagnostic maxima skip NaN, so they can differ from the decision even in max mode.
 - Matching infinities with `equal_inf=true` give zero errors. An isolated infinite error can leave a finite median. Quantile interpolation follows NumPy’s nearer-endpoint formula, including IEEE operations at exact ranks. For errors `[0, +Inf]`, q=0.25 gives +Inf and q=0.5 gives NaN. To reject all nonfinite inputs regardless of the statistic, run standalone validation with `check_inf=true`.
 - The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
-- Median and quantile use two O(n) buffers. [Rank selection](../comparator/select.mbt) partitions the buffers in place and scans the shorter side for an adjacent value. A work limit bounds partitioning to six times the input length, after which only the remaining interval is sorted. The typical cost is linear, with an O(n log n) fallback. The other modes have bounded auxiliary storage for reduction.
+- For up to 65,536 values per channel, [rank selection](../comparator/select.mbt) partitions each private buffer in place. A work budget limits partitioning before sorting the remaining interval. For larger tensors, [bounded selection](../comparator/order.mbt) refines the required ranks using 16 bits at a time. Nonnegative IEEE errors sort in unsigned bit order. A rank pair crossing a bucket boundary uses the maximum below the cut and the minimum above it. Candidate storage stays bounded by 65,536 doubles per channel, plus fixed-size histograms. No values are rounded into buckets. The original input tensors still occupy memory. Additional passes trade bandwidth for bounded workspace.
 
 ## NumPy arrays
 
@@ -330,5 +331,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [trt-reader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/file_reader.py
 [trt-view]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/loader.py#L1113-L1237
 [trt-params]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/util.py#L242-L270
+[output-match]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L563-L577
+[output-shape]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/util/util.py#L821-L920
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

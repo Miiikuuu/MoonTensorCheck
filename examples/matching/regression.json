@@ -1,0 +1,6 @@
+{
+  "tensors": [
+    {"name": "HEAD/SCORES:0", "dtype": "float32", "shape": [3, 2], "data": [1, 4, 2, 5, 3, 9]},
+    {"name": "confidence", "dtype": "float32", "shape": [1, 2], "data": [0.5, 0.75]}
+  ]
+}

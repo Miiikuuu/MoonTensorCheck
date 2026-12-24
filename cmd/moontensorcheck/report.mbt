@@ -25,6 +25,17 @@ fn show_checks(report : @mtc.Comparison) -> Unit {
         "\{c.status} \{name}  \{describe(c.reference)} -> \{describe(c.actual)}",
       )
     }
+    if c.alignment is Some(a) {
+      let target = @json.to_json(a.actual_name).stringify()
+      let axes = if a.permutation is Some(order) {
+        " axes=" + @json.to_json(order).stringify()
+      } else {
+        ""
+      }
+      println(
+        "  actual=\{target} matched_by=\{a.matched_by} shape=\{a.shape_action}\{axes}",
+      )
+    }
     if c.atol is Some(a) && c.rtol is Some(r) {
       println("  atol=\{a} rtol=\{r}")
     }

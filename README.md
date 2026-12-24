@@ -108,7 +108,7 @@ This example exits with `1`. For `spike`, errors of 0, 0, 0 and 4 give a linearl
 | `median` | 0 | `mixed` |
 | `quantile` at 0.75 | 1 | `mixed` |
 
-Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Mean uses float32 accumulation. Median and quantile use two in-memory difference buffers and select the required ranks. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
+Read `status` and `stats.decision` for the aggregate verdict and values. The mismatch count, ratio, samples and diagnostic maxima always describe individual elements. Mean uses float32 accumulation. Median and quantile keep at most 65,536 candidate differences per channel and select exact ranks. See [special values and empty tensors](docs/PORTING.md#aggregate-decisions) before choosing a mode.
 
 To tolerate an outlier only in `spike`, choose its 75th percentile while keeping `mixed` elementwise. The same data now passes (exit `0`). The report still identifies the outlier at index `[3]`.
 
@@ -202,7 +202,7 @@ Each UTF-8 JSON file contains a nonempty `tensors` array. List reference tensors
 ```
 
 - `name` must be unique and nonblank. Names are case-sensitive. The parser rejects duplicate JSON keys and duplicate tensor names.
-- `shape` is an array of nonnegative integers. Flatten the data in row-major order. Its length must equal the product of the dimensions. A scalar `[]` has one value. A shape with any dimension of size zero has no values. Shapes must match dimension by dimension.
+- `shape` is an array of nonnegative integers. Flatten the data in row-major order. Its length must equal the product of the dimensions. A scalar `[]` has one value. A shape with any dimension of size zero has no values. By default, shapes must match dimension by dimension. [Match renamed or transposed outputs](docs/MATCHING.md#english) only after checking their meaning.
 - `dtype` accepts `float16`, `bfloat16`, `float32`, `float64`, `bool` (0 or 1) and signed or unsigned 8/16/32/64-bit integers (`int8` through `uint64`). Integers must fit their type and the safe range ±(2⁵³ − 1). Export the values as computed. MoonTensorCheck compares them as `Double`, allowing different source precisions.
 - `data` contains finite JSON numbers. Encode special values as the strings `"NaN"`, `"Inf"`, or `"-Inf"`. The parser also accepts `"+Inf"`, `"Infinity"`, and `"-Infinity"`.
 
@@ -218,7 +218,7 @@ pass     = abs_diff <= atol OR rel_diff <= rtol
 
 In elementwise mode, NaN always fails. Infinities fail by default. With `--equal-inf`, infinities of the same sign have zero error. Empty tensors of the same shape pass with a mismatch ratio of 0.
 
-The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Error-statistic comparisons include `stats` only for matching shapes. Scalar metrics and ranking checks use `metric` and `indices` respectively.
+The JSON report lists `checks` in reference order, followed by unexpected outputs. On failure, `first_failure` names the first failing tensor. Error-statistic comparisons include `stats` only for compatible shapes. `alignment` records any matched alias or shape adjustment. Scalar metrics and ranking checks use `metric` and `indices` respectively.
 
 | Field | Meaning |
 | --- | --- |
@@ -235,7 +235,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.18.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.19.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -442,7 +442,7 @@ moon run cmd/moontensorcheck -- examples/statistics/reference.json examples/stat
 | `median` | 0 | `mixed` |
 | `quantile` 取 0.75 | 1 | `mixed` |
 
-统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。均值采用 float32 累加，中位数和分位数在内存中保留两组误差，按所需排名选取数值。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
+统计模式下，用 `status` 和 `stats.decision` 查看判定结论和实际统计值。超差数、比例、样本和诊断最大值仍描述逐元素误差。均值采用 float32 累加，中位数与分位数精确选取所需排名，每个误差通道最多保留 65,536 个候选差值。选用前请查看[特殊值与空张量规则](docs/PORTING.md#aggregate-decisions)。
 
 如果只有 `spike` 允许出现离群值，可以单独对它使用第 75 百分位数，`mixed` 保持逐元素判定。相同数据这次通过，退出码为 `0`，报告仍列出 `spike` 在索引 `[3]` 处的超差值。
 
@@ -536,7 +536,7 @@ moon run cmd/moontensorcheck -- --validate examples/validation/outputs.json --ch
 ```
 
 - `name` 非空、唯一，区分大小写。重复 JSON 键和重复张量名都会被拒绝。
-- `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，任一维长度为 0 时，数据数组为空。形状必须逐维相同。
+- `shape` 为非负整数数组。数据按行优先展平，数量须等于各维之积。标量 `[]` 对应一个值，任一维长度为 0 时，数据数组为空。默认要求形状逐维相同。确认语义一致后，可[对齐改名或换轴的输出](docs/MATCHING.md#简体中文)。
 - `dtype` 接受 `float16`、`bfloat16`、`float32`、`float64`、`bool`（用 0 或 1）以及 8/16/32/64 位有符号或无符号整数（`int8` 至 `uint64`）。整数必须在类型范围及 ±(2⁵³ − 1) 内。导出时应保存实际计算值，校验时统一用 `Double` 计算，允许跨精度比较。
 - `data` 使用有限 JSON 数字。特殊值写作字符串 `"NaN"`、`"Inf"`、`"-Inf"`，也接受 `"+Inf"`、`"Infinity"`、`"-Infinity"`。
 
@@ -552,7 +552,7 @@ pass     = abs_diff <= atol OR rel_diff <= rtol
 
 逐元素模式下，NaN 总是失败。无穷值默认失败，启用 `--equal-inf` 后同号无穷值按零误差处理。空张量在形状相同时通过，超差比例为 0。
 
-JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输出。失败时 `first_failure` 给出首个失败名称。只有形状匹配的项才含 `stats`。
+JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输出。失败时 `first_failure` 给出首个失败名称。只有形状兼容的项才含 `stats`，名称映射和形状调整记录在 `alignment` 中。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -569,7 +569,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.18.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.19.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

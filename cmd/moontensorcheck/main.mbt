@@ -112,6 +112,7 @@ fn Options::compare_outputs(
     return @mtc.compare_indices(
       reference,
       actual,
+      matching?=options.matching,
       top_k?=rank.top_k,
       axis?=rank.axis,
       index_tolerance?=rank.tolerance,
@@ -122,6 +123,7 @@ fn Options::compare_outputs(
     return scorer.compare(
       reference,
       actual,
+      matching?=options.matching,
       threshold?=options.threshold,
       threshold_by_name=options.threshold_by_name,
     )
@@ -130,6 +132,7 @@ fn Options::compare_outputs(
     return @mtc.compare_metric(
       reference,
       actual,
+      matching?=options.matching,
       metric~,
       threshold?=options.threshold,
       threshold_by_name=options.threshold_by_name,
@@ -147,6 +150,7 @@ fn Options::compare_statistics(
   @mtc.compare_stat(
     reference,
     actual,
+    matching?=options.matching,
     check_error_stat?=options.check_error_stat,
     collect_stats=options.runs is Some(mode) && mode.save_accuracy is Some(_),
     error_quantile?=options.error_quantile,

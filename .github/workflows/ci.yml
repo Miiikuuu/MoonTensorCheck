@@ -66,6 +66,7 @@ jobs:
       - name: Smoke test benchmark parity without timing thresholds
         run: |
           python benchmarks/run.py --sizes 4096 --repeats 2 --formats json npy npz compressed polygraphy
+          python benchmarks/compare_trials.py --modes layout median quantile --sides 16 --sizes 65537 --repeats 2 --trials 1
           python benchmarks/streaming.py --size 4096 --count 3 --repeats 1
 
   onnxruntime:

@@ -37,13 +37,15 @@ pub struct TensorInfo {
 }
 
 ///|
-/// The outcome for one name. Only equal-shape pairs have measurements.
+/// The outcome for one reference name. Actual metadata retains the
+/// original input shape even when a measurement used an aligned view.
 #derive(ToJson, FromJson)
 pub struct Check {
   name : String
   status : String
   reference : TensorInfo?
   actual : TensorInfo?
+  alignment : Alignment?
   stats : Stats?
   // Re-evaluations have scalar errors without element counts or samples.
   summary : ErrorSummary?

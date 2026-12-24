@@ -34,8 +34,8 @@ fn Mode::parse(name : String, q : Double) -> Mode raise InputError {
 }
 
 ///|
-/// One reducer per error channel. Only ordered statistics retain the full
-/// tensor. Float32 means use bounded chunks like NumPy's buffered cast.
+/// One reducer per error channel. Small ordered samples fit in memory.
+/// Float32 means use bounded chunks like NumPy's buffered cast.
 priv struct Reducer {
   mut has_nan : Bool
   mut sum : Float
@@ -114,6 +114,44 @@ fn sum32(xs : ArrayView[Double]) -> Float {
 }
 
 ///|
+// A median uses one rank for odd counts, the mean of two ranks otherwise.
+// Linear quantiles need the upper neighbor even for integral positions.
+fn Mode::ranks(self : Mode, count : Int32) -> (Int32, Bool) {
+  match self {
+    Median => ((count - 1) / 2, count % 2 == 0)
+    Quantile(q) => {
+      let rank = ((count - 1).to_double() * q).to_int()
+      (rank, rank < count - 1)
+    }
+    _ => abort("unordered mode")
+  }
+}
+
+///|
+fn Mode::interpolate(
+  self : Mode,
+  count : Int32,
+  a : Double,
+  b : Double,
+) -> Double {
+  match self {
+    Median => if count % 2 == 1 { a } else { (a + b) / 2.0 }
+    Quantile(q) => {
+      let position = (count - 1).to_double() * q
+      let t = position - position.to_int().to_double()
+      // NumPy interpolates from the nearer endpoint. Preserve IEEE
+      // operations even for t=0, where infinity times zero produces NaN.
+      if t < 0.5 {
+        a + (b - a) * t
+      } else {
+        b - (b - a) * (1.0 - t)
+      }
+    }
+    _ => abort("unordered mode")
+  }
+}
+
+///|
 fn Reducer::finish(self : Reducer, mode : Mode, count : Int32) -> Double {
   if self.has_nan {
     return @double.not_a_number
@@ -135,32 +173,17 @@ fn Reducer::finish(self : Reducer, mode : Mode, count : Int32) -> Double {
       }
       Float::from_double(total.to_double() / count.to_double()).to_double()
     }
-    Median => {
+    Median | Quantile(_) => {
       if count == 0 {
-        return 0.0
+        return if mode is Median { 0.0 } else { @double.infinity }
       }
-      let mid = count / 2
-      if count % 2 == 1 {
-        select_rank(xs, mid)
+      let (rank, adjacent) = mode.ranks(count)
+      if adjacent {
+        let (a, b) = adjacent_ranks(xs, rank)
+        mode.interpolate(count, a, b)
       } else {
-        let (a, b) = adjacent_ranks(xs, mid - 1)
-        (a + b) / 2.0
-      }
-    }
-    Quantile(q) => {
-      if count == 0 {
-        return @double.infinity
-      }
-      let position = (count - 1).to_double() * q
-      let lo = position.to_int()
-      let (a, b) = adjacent_ranks(xs, lo)
-      let t = position - lo.to_double()
-      // NumPy interpolates from the nearer endpoint. Preserve IEEE
-      // operations even for t=0, where infinity times zero produces NaN.
-      if t < 0.5 {
-        a + (b - a) * t
-      } else {
-        b - (b - a) * (1.0 - t)
+        let value = select_rank(xs, rank)
+        mode.interpolate(count, value, value)
       }
     }
     Elemwise | Maximum => abort("unbuffered mode")

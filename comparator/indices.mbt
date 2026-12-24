@@ -60,6 +60,7 @@ pub fn compare_indices(
   axis? : Int32,
   index_tolerance~ : Int32 = 0,
   index_tolerance_by_name~ : Map[String, Int32] = Map([]),
+  matching? : Matching,
 ) -> Comparison raise InputError {
   guard index_tolerance >= 0 else {
     raise InvalidInput("index_tolerance must be non-negative")
@@ -76,8 +77,9 @@ pub fn compare_indices(
       raise InvalidInput("\{name}: index_tolerance must be non-negative")
     }
   }
-  run_comparison(reference, actual, (a, observed, check) => {
-    guard observed is Some(b) else { return check }
+  run_comparison(reference, actual, matching, (a, observed, check) => {
+    guard observed is Some(raw) else { return check }
+    let b = check.materialize(raw)
     let tol = index_tolerance_by_name.get(a.name).unwrap_or(index_tolerance)
     let (left, right) = match top_k {
       Some(k) => {

@@ -56,6 +56,7 @@ pub fn compare_metric(
   metric~ : String,
   threshold? : Double,
   threshold_by_name~ : Map[String, Double] = Map([]),
+  matching? : Matching,
 ) -> Comparison raise InputError {
   let (kind, fallback) = parse_metric(metric)
   compare_scores(
@@ -64,7 +65,13 @@ pub fn compare_metric(
     metric,
     threshold.unwrap_or(fallback),
     threshold_by_name,
-    (a, b) => kind.score(a.data, b.data),
+    matching,
+    (a, b, check) => {
+      match check.strided_reader(b) {
+        Some(cursor) => kind.score(a.data, cursor)
+        None => kind.score(a.data, b)
+      }
+    },
   )
 }
 
@@ -77,19 +84,25 @@ pub fn compare_lpips(
   score~ : (Tensor, Tensor) -> Double raise InputError,
   threshold~ : Double = 0.1,
   threshold_by_name~ : Map[String, Double] = Map([]),
+  matching? : Matching,
 ) -> Comparison raise InputError {
-  compare_scores(reference, actual, "lpips", threshold, threshold_by_name, (
-    a,
-    b,
-  ) => {
-    let value = score(a, b)
-    guard value.is_finite() && value >= 0 else {
-      raise InvalidInput(
-        "\{a.name}: expected a finite, non-negative LPIPS score",
-      )
-    }
-    value
-  })
+  compare_scores(
+    reference,
+    actual,
+    "lpips",
+    threshold,
+    threshold_by_name,
+    matching,
+    (a, b, check) => {
+      let value = score(a, check.materialize(b))
+      guard value.is_finite() && value >= 0 else {
+        raise InvalidInput(
+          "\{a.name}: expected a finite, non-negative LPIPS score",
+        )
+      }
+      value
+    },
+  )
 }
 
 ///|
@@ -99,7 +112,8 @@ fn compare_scores(
   metric : String,
   base : Double,
   threshold_by_name : Map[String, Double],
-  score : (Tensor, Tensor) -> Double raise InputError,
+  matching : Matching?,
+  score : (Tensor, Tensor, Check) -> Double raise InputError,
 ) -> Comparison raise InputError {
   check_metric_bound(metric, base)
   for name, x in threshold_by_name {
@@ -108,10 +122,10 @@ fn compare_scores(
       InvalidInput(msg) => raise InvalidInput("\{name}: \{msg}")
     }
   }
-  run_comparison(reference, actual, (expected, observed, check) => {
+  run_comparison(reference, actual, matching, (expected, observed, check) => {
     guard observed is Some(t) else { return check }
     let threshold = threshold_by_name.get(expected.name).unwrap_or(base)
-    let value = score(expected, t)
+    let value = score(expected, t, check)
     let passed = metric_passed(metric, value, threshold)
     {
       ..check,
@@ -131,10 +145,10 @@ fn metric_passed(metric : String, value : Double, threshold : Double) -> Bool {
 }
 
 ///|
-fn Metric::score(
+fn[R : SampleSource] Metric::score(
   self : Metric,
   a : ReadOnlyArray[Double],
-  b : ReadOnlyArray[Double],
+  b : R,
 ) -> Double {
   if self is Cosine {
     let sums : CosineProducts = products(a, b)
@@ -262,9 +276,9 @@ impl Add for CosineProducts with fn add(x, y) {
 ///|
 /// Accumulate products directly, avoiding full-sized intermediate arrays.
 /// NumPy groups contiguous reductions in chunks with eight lanes per leaf.
-fn[T : Product] products(
+fn[T : Product, R : SampleSource] products(
   a : ReadOnlyArray[Double],
-  b : ReadOnlyArray[Double],
+  b : R,
 ) -> T {
   let mut total = T::term(0.0, 0.0)
   for start = 0; start < a.length(); {
@@ -277,16 +291,17 @@ fn[T : Product] products(
 }
 
 ///|
-fn[T : Product] product_sum(
+fn[T : Product, R : SampleSource] product_sum(
   a : ReadOnlyArray[Double],
-  b : ReadOnlyArray[Double],
+  b : R,
   start : Int32,
   n : Int32,
 ) -> T {
   if n > 128 {
     let half = n / 16 * 8
-    return product_sum(a, b, start, half) +
-      product_sum(a, b, start + half, n - half)
+    // A strided sample source advances in reference order.
+    let left : T = product_sum(a, b, start, half)
+    return left + product_sum(a, b, start + half, n - half)
   }
   let end = start + n / 8 * 8
   let mut s0 = T::term(0.0, 0.0)
@@ -298,18 +313,18 @@ fn[T : Product] product_sum(
   let mut s6 = T::term(0.0, 0.0)
   let mut s7 = T::term(0.0, 0.0)
   for i = start; i < end; i = i + 8 {
-    s0 += T::term(a[i], b[i])
-    s1 += T::term(a[i + 1], b[i + 1])
-    s2 += T::term(a[i + 2], b[i + 2])
-    s3 += T::term(a[i + 3], b[i + 3])
-    s4 += T::term(a[i + 4], b[i + 4])
-    s5 += T::term(a[i + 5], b[i + 5])
-    s6 += T::term(a[i + 6], b[i + 6])
-    s7 += T::term(a[i + 7], b[i + 7])
+    s0 += T::term(a[i], b.read_next(i))
+    s1 += T::term(a[i + 1], b.read_next(i + 1))
+    s2 += T::term(a[i + 2], b.read_next(i + 2))
+    s3 += T::term(a[i + 3], b.read_next(i + 3))
+    s4 += T::term(a[i + 4], b.read_next(i + 4))
+    s5 += T::term(a[i + 5], b.read_next(i + 5))
+    s6 += T::term(a[i + 6], b.read_next(i + 6))
+    s7 += T::term(a[i + 7], b.read_next(i + 7))
   }
   let mut total = s0 + s1 + (s2 + s3) + (s4 + s5 + (s6 + s7))
   for i = end; i < start + n; i = i + 1 {
-    total += T::term(a[i], b[i])
+    total += T::term(a[i], b.read_next(i))
   }
   total
 }

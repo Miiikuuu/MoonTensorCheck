@@ -4,7 +4,7 @@
 const PASS = "pass"
 
 ///|
-/// Compare by exact name, reporting all reference outputs in their original
+/// Compare by exact name and shape by default. Report reference outputs in
 /// order, then any unexpected outputs in the order they were observed.
 pub fn compare(
   reference : Tensors,
@@ -12,8 +12,9 @@ pub fn compare(
   atol~ : Double = 1.0e-5,
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
+  matching? : Matching,
 ) -> Report raise InputError {
-  compare_named(reference, actual, atol~, rtol~, equal_inf~)
+  compare_named(reference, actual, atol~, rtol~, equal_inf~, matching?)
 }
 
 ///|
@@ -27,6 +28,7 @@ pub fn compare_named(
   atol~ : Double = 1.0e-5,
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
+  matching? : Matching,
 ) -> Report raise InputError {
   compare_stat(
     reference,
@@ -37,6 +39,7 @@ pub fn compare_named(
     atol~,
     rtol~,
     equal_inf~,
+    matching?,
   )
 }
 
@@ -58,6 +61,7 @@ pub fn compare_stat(
   atol~ : Double = 1.0e-5,
   rtol~ : Double = 1.0e-5,
   equal_inf~ : Bool = false,
+  matching? : Matching,
 ) -> Report raise InputError {
   let (default_mode, modes) = resolve_modes(
     reference, check_error_stat, error_quantile, check_error_stat_by_name, error_quantile_by_name,
@@ -65,7 +69,11 @@ pub fn compare_stat(
   let global = Tolerance::new(atol~, rtol~, equal_inf~)
   check_overrides(reference, atol_by_name, "atol")
   check_overrides(reference, rtol_by_name, "rtol")
-  let comparison = run_comparison(reference, actual, (expected, t, check) => {
+  let comparison = run_comparison(reference, actual, matching, (
+    expected,
+    t,
+    check,
+  ) => {
     let name = expected.name
     let mode = modes.get(name).unwrap_or(default_mode)
     let named = atol_by_name.contains(name) || rtol_by_name.contains(name)
@@ -84,9 +92,10 @@ pub fn compare_stat(
       check
     }
     guard t is Some(observed) else { return bounded }
-    let (stats, summary) = measure(
-      expected, observed, tolerance, mode, collect_stats,
-    )
+    let (stats, summary) = match check.strided_reader(observed) {
+      Some(cursor) => measure(expected, cursor, tolerance, mode, collect_stats)
+      None => measure(expected, observed, tolerance, mode, collect_stats)
+    }
     let passed = match stats.decision {
       None => stats.mismatches == 0
       Some(d) => d.passed
@@ -116,27 +125,44 @@ fn verdict(passed : Bool) -> String {
 /// Apply a comparison strategy to reference outputs in order. A missing or
 /// mismatched output has metadata but no usable candidate. This keeps shape
 /// checks and the order of unexpected outputs consistent across strategies.
+/// A transpose is deferred. Each strategy chooses a sequential cursor or
+/// materializes an aligned tensor when it needs random access.
 fn run_comparison(
   reference : Tensors,
   actual : Tensors,
+  policy : Matching?,
   evaluate : (Tensor, Tensor?, Check) -> Check raise InputError,
 ) -> Comparison raise InputError {
   guard !reference.is_empty() && !actual.is_empty() else {
     raise InvalidInput("comparison requires nonempty outputs")
   }
+  let names = plan_names(reference, actual, policy)
+  let relaxed = policy is Some({ check_shapes: false, .. })
   let checks : Array[Check] = Array(capacity=reference.entries.length())
   for name, expected in reference.entries {
-    let observed = actual.entries.get(name)
-    let (status, candidate) = match observed {
-      None => ("missing", None)
-      Some(t) if t.shape != expected.shape => ("shape_mismatch", None)
-      Some(_) => (PASS, observed)
+    let (observed, strategy) = match names {
+      None => (actual.entries.get(name), "exact")
+      Some(plan) =>
+        match plan.pairs.get(name) {
+          Some((key, strategy)) => (actual.entries.get(key), strategy)
+          None => (None, "")
+        }
+    }
+    let (candidate, alignment) = match observed {
+      None => (None, None)
+      Some(t) => align_candidate(expected, t, strategy, relaxed)
+    }
+    let status = match (observed, candidate) {
+      (None, _) => "missing"
+      (_, None) => "shape_mismatch"
+      _ => PASS
     }
     let check : Check = {
       name,
       status,
       reference: Some(expected.info()),
       actual: observed.map(t => t.info()),
+      alignment,
       stats: None,
       summary: None,
       metric: None,
@@ -147,12 +173,17 @@ fn run_comparison(
     checks.push(evaluate(expected, candidate, check))
   }
   for name, t in actual.entries {
-    if !reference.entries.contains(name) {
+    let used = match names {
+      Some(plan) => plan.used.contains(name)
+      None => reference.entries.contains(name)
+    }
+    if !used {
       checks.push({
         name,
         status: "unexpected",
         reference: None,
         actual: Some(t.info()),
+        alignment: None,
         stats: None,
         summary: None,
         metric: None,

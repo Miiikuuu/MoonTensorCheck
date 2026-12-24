@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0
+
+- [Align renamed and transposed outputs](docs/MATCHING.md#english) explicitly or use Polygraphy's name heuristics. Preserve strict defaults, original metadata and reference coordinates for failures.
+- Read permutations directly for error statistics and scalar metrics. Use the same match policy across live, streamed and recorded runs, rankings, and LPIPS.
+- Bound median and quantile workspace with exact rank selection. Check bucket boundaries, ties, nonfinite values and layout changes against sorted results, NumPy and Polygraphy.
+
 ## 0.18.0
 
 - Export a [TensorRT network view](docs/NETWORK.md#english) before optimization using `convert --convert-to onnx-like-trt-network`. Inspect a saved JSON network offline and render a local HTML graph with the MoonBit CLI. The visualization omits weights and cannot run inference.

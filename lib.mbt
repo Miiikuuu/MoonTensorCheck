@@ -7,6 +7,10 @@ pub using @comparator {
   type Tensors,
   empty_feed,
   type TensorInfo,
+  type Matching,
+  type NameMatching,
+  type Alignment,
+  matching,
   type Sample,
   type Stats,
   type Decision,
@@ -31,6 +35,7 @@ pub fn compare_metric(
   metric~ : String,
   threshold? : Double,
   threshold_by_name? : Map[String, Double],
+  matching? : Matching,
 ) -> Comparison raise InputError {
   @comparator.compare_metric(
     reference,
@@ -38,6 +43,7 @@ pub fn compare_metric(
     metric~,
     threshold?,
     threshold_by_name?,
+    matching?,
   ) catch {
     e => raise input_error(e)
   }
@@ -53,15 +59,20 @@ pub fn compare_lpips(
   score~ : (Tensor, Tensor) -> Double raise InputError,
   threshold? : Double,
   threshold_by_name? : Map[String, Double],
+  matching? : Matching,
 ) -> Comparison raise InputError {
-  @comparator.compare_lpips(reference, actual, threshold?, threshold_by_name?, score=(
-    a,
-    b,
-  ) => {
-    score(a, b) catch {
-      InvalidInput(message) => raise @comparator.InvalidInput(message)
-    }
-  }) catch {
+  @comparator.compare_lpips(
+    reference,
+    actual,
+    threshold?,
+    threshold_by_name?,
+    matching?,
+    score=(a, b) => {
+      score(a, b) catch {
+        InvalidInput(message) => raise @comparator.InvalidInput(message)
+      }
+    },
+  ) catch {
     e => raise input_error(e)
   }
 }
@@ -106,8 +117,9 @@ pub fn compare(
   atol? : Double,
   rtol? : Double,
   equal_inf? : Bool,
+  matching? : Matching,
 ) -> Report raise InputError {
-  @comparator.compare(reference, actual, atol?, rtol?, equal_inf?) catch {
+  @comparator.compare(reference, actual, atol?, rtol?, equal_inf?, matching?) catch {
     e => raise input_error(e)
   }
 }
@@ -123,6 +135,7 @@ pub fn compare_named(
   atol? : Double,
   rtol? : Double,
   equal_inf? : Bool,
+  matching? : Matching,
 ) -> Report raise InputError {
   @comparator.compare_named(
     reference,
@@ -132,6 +145,7 @@ pub fn compare_named(
     atol?,
     rtol?,
     equal_inf?,
+    matching?,
   ) catch {
     e => raise input_error(e)
   }
@@ -156,6 +170,7 @@ pub fn compare_stat(
   atol? : Double,
   rtol? : Double,
   equal_inf? : Bool,
+  matching? : Matching,
 ) -> Report raise InputError {
   @comparator.compare_stat(
     reference,
@@ -170,6 +185,7 @@ pub fn compare_stat(
     atol?,
     rtol?,
     equal_inf?,
+    matching?,
   ) catch {
     e => raise input_error(e)
   }
