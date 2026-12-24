@@ -259,6 +259,9 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let parsed_network = command == "model" &&
     source is Some(path) &&
     path.to_lower().has_suffix(".onnx")
+  guard !trt.values.contains("--debug-tensor-limit") else {
+    raise @mtc.InvalidInput("--debug-tensor-limit requires run")
+  }
   guard !trt.has_builder_args(allow_network=parsed_network) else {
     raise @mtc.InvalidInput("inspect does not accept builder options")
   }

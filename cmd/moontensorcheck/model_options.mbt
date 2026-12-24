@@ -10,6 +10,8 @@ let model_usage =
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
+  #|  --mark-debug NAME...           Add intermediate outputs in TensorRT builds
+  #|  --debug-tensor-limit SIZE      Per-iteration TensorRT debug bytes, 8M by default
   #|  --allocation-strategy MODE      TensorRT activations: static, profile or runtime
   #|  --weight-streaming              Build with --strongly-typed for streamed weights
   #|  --preview-features [NAME...]    TensorRT builder previews
@@ -418,9 +420,14 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   // intermediate may have no declared type until ORT infers it. Keep
   // those extra ports out of the graph parsed by TensorRT, while still
   // applying shared transformations (external data, bounds and FP16).
-  let separate_outputs = !trt.output_options.is_empty() &&
+  let other_runner = selected.any(s => s.kind is (Ort | PluginRef))
+  let tracing = !trt.mark_debug.is_empty() ||
+    trt.flags.contains("--mark-unfused-tensors-as-debug-tensors")
+  let separate_outputs = (
+      !trt.output_options.is_empty() || (tracing && other_runner)
+    ) &&
     (marked is Some(_) || omitted is Some(_) || by_type is Some(_))
-  guard !separate_outputs || selected.any(s => s.kind is (Ort | PluginRef)) else {
+  guard !separate_outputs || other_runner else {
     raise @mtc.InvalidInput(
       "combining ONNX and TensorRT output selectors requires an ONNX runner",
     )

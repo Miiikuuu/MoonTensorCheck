@@ -233,6 +233,9 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   if (!parsed)
     throw std::runtime_error("ONNX parser rejected graph: " +
                              errors(*parser).dump());
+  Json diagnostics;
+  if (options.contains("diagnostics") && !options.at("diagnostics").is_null())
+    diagnostics = configure_diagnostics(*network, options.at("diagnostics"));
   std::vector<std::string> selected;
   if (options.contains("outputs") && !options.at("outputs").is_null())
     selected = modify_outputs(*network, options.at("outputs"));
@@ -246,6 +249,8 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
       result["selected_outputs"] = selected;
     if (!io.is_null())
       result["io_constraints"] = std::move(io);
+    if (!diagnostics.is_null())
+      result["diagnostics"] = std::move(diagnostics);
     info = result.dump();
     return;
   }
@@ -311,6 +316,8 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     result["selected_outputs"] = selected;
   if (!io.is_null())
     result["io_constraints"] = std::move(io);
+  if (!diagnostics.is_null())
+    result["diagnostics"] = std::move(diagnostics);
   info = result.dump();
 }
 } // namespace mtc

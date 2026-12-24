@@ -6,7 +6,7 @@ namespace mtc {
 using namespace nvinfer1;
 
 // Logical byte width for both linear and channel-vectorized ports.
-static size_t component_width(DataType type) {
+size_t component_width(DataType type) {
   switch (type) {
   case DataType::kINT64:
     return 8;
@@ -143,6 +143,11 @@ void Session::load(const Json &cfg, MtcTrtView source) {
           name, width, host, cfg.value("direct_io", false), order));
     }
   }
+  const auto debug_limit = cfg.value("debug_tensor_limit", 0);
+  if (run) {
+    require(debug_limit >= 0, "negative TensorRT debug tensor limit");
+    description["debug_tensor_limit"] = debug_limit;
+  }
   info = description.dump();
   if (!run)
     return;
@@ -151,6 +156,7 @@ void Session::load(const Json &cfg, MtcTrtView source) {
              "create CUDA stream");
   context.reset(engine->createExecutionContext(activations.policy()));
   require(context != nullptr, "cannot create execution context");
+  capture.enable(*context, outputs, static_cast<size_t>(debug_limit));
   require(context->setOptimizationProfileAsync(profile, stream),
           "cannot activate optimization profile");
   cuda_check(cudaStreamSynchronize(stream), "activate optimization profile");
@@ -257,6 +263,7 @@ void Session::bind(int32_t i, const int32_t *dims, size_t rank, MtcTrtView data,
 void Session::run() {
   require(context != nullptr, "inactive execution context");
   complete = false;
+  capture.reset();
   try {
     bool shape_inputs = false;
     for (auto &in : inputs) {
@@ -297,7 +304,9 @@ void Session::run() {
       }
     }
     activations.prepare(*context);
-    require(context->enqueueV3(stream), "inference failed");
+    const auto enqueued = context->enqueueV3(stream);
+    capture.check();
+    require(enqueued, "inference failed");
     if (delayed)
       cuda_check(cudaStreamSynchronize(stream),
                  "resolve data-dependent output sizes");
@@ -312,10 +321,12 @@ void Session::run() {
         out->transfer(false, stream);
     }
     cuda_check(cudaStreamSynchronize(stream), "finish inference");
+    capture.check();
     complete = true;
   } catch (...) {
     // Drain pending transfers before the owner can resize or free a buffer.
     cudaStreamSynchronize(stream);
+    capture.reset();
     throw;
   }
 }

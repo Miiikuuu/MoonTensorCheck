@@ -80,6 +80,7 @@ fn acquire(
     "plugins": @json.to_json(opts.plugins),
     "host_code": @json.to_json(opts.host_code),
     "allocation_strategy": @json.to_json(opts.allocation_strategy.name()),
+    "debug_tensor_limit": @json.to_json(capture_limit(settings)),
     "weight_streaming_budget": opts.weight_budget.unwrap_or(Json::null()),
     "network_attributes": @json.to_json(attributes),
     "build": if build is Some(spec) {
@@ -142,6 +143,7 @@ pub fn network(
   settings? : Options,
   outputs? : OutputSelection,
   io? : IOConstraints,
+  diagnostics? : Diagnostics,
   strongly_typed~ : Bool = false,
   attributes~ : Bool = false,
 ) -> Json raise @mtc.InputError {
@@ -149,13 +151,14 @@ pub fn network(
     "network",
     Some(source),
     settings,
-    build=config(outputs?, io?, strongly_typed~),
+    build=config(outputs?, io?, diagnostics?, strongly_typed~),
     attributes~,
   )
   defer handle.close()
   let result = handle.json()
   verify_selection(result, outputs)
   verify_io(result, io)
+  verify_diagnostics(result, diagnostics)
   result
 }
 
@@ -184,6 +187,7 @@ pub fn build(
   let metadata = handle.json()
   verify_selection(metadata, spec.outputs)
   verify_io(metadata, spec.io)
+  verify_diagnostics(metadata, spec.diagnostics)
   guard metadata is Object(fields) else {
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
   }

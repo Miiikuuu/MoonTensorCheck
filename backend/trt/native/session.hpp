@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../mtc_trt.h"
+#include "debug_values.hpp"
 #include "layout.hpp"
 #include <NvInfer.h>
 #include <NvOnnxParser.h>
@@ -12,8 +13,10 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace mtc {
@@ -126,6 +129,33 @@ public:
                 cudaStream_t stream);
 };
 
+Json configure_diagnostics(nvinfer1::INetworkDefinition &network,
+                           const Json &options);
+size_t component_width(nvinfer1::DataType type);
+
+class DebugCapture final : public nvinfer1::IDebugListener {
+  mutable std::mutex mutex_;
+  DebugValues values_;
+  size_t limit_{};
+  char error_[1024]{};
+  std::string metadata_;
+  std::unordered_set<std::string> outputs_;
+
+public:
+  void enable(nvinfer1::IExecutionContext &context,
+              const std::vector<std::unique_ptr<Buffer>> &outputs,
+              size_t limit);
+  void reset();
+  void check() const;
+  size_t bytes() const { return values_.bytes(); }
+  const DebugValue &at(size_t index) const { return values_.at(index); }
+  MtcTrtView metadata();
+  bool processDebugTensor(const void *addr, nvinfer1::TensorLocation location,
+                          nvinfer1::DataType type, const Dims &shape,
+                          const char *name,
+                          cudaStream_t stream) noexcept override;
+};
+
 Json configure_weights(nvinfer1::ICudaEngine &engine, const Json &options);
 
 class ActivationMemory {
@@ -170,6 +200,7 @@ struct Session {
   std::unique_ptr<nvinfer1::ICudaEngine> engine;
   ActivationMemory activations;
   ChannelTransfer channels;
+  DebugCapture capture;
   std::string activation_stats;
   std::vector<std::unique_ptr<Buffer>> inputs, outputs;
   std::unique_ptr<nvinfer1::IExecutionContext> context;

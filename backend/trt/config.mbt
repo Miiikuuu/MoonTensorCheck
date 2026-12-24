@@ -16,6 +16,7 @@ struct Options {
   host_code : Bool
   allocation_strategy : AllocationStrategy
   weight_budget : Json?
+  debug_tensor_limit : Int32?
 }
 
 ///|
@@ -25,6 +26,8 @@ struct Options {
 /// require allow_python and run in a fresh process per build or active session.
 /// By default the SDK preallocates for the largest optimization profile.
 /// Weight budgets require a plan built with weight_streaming=true.
+/// debug_tensor_limit defaults to 8 MiB per inference, measured before
+/// unpacking. Set it to 0 to suppress optional debug tensors.
 pub fn options(
   device~ : Int32 = 0,
   profile~ : Int32 = 0,
@@ -36,9 +39,13 @@ pub fn options(
   host_code~ : Bool = false,
   allocation_strategy~ : AllocationStrategy = Static,
   weight_streaming_budget? : WeightBudget,
+  debug_tensor_limit? : Int32,
 ) -> Options raise @mtc.InputError {
   guard device >= 0 && profile >= 0 else {
     raise @mtc.InvalidInput("TensorRT device and profile must be nonnegative")
+  }
+  guard debug_tensor_limit.unwrap_or(0) >= 0 else {
+    raise @mtc.InvalidInput("negative TensorRT debug tensor limit")
   }
   let library = library.unwrap_or(
     @env.get_env_var("MTC_TRT_BRIDGE").unwrap_or("libmtc_trt.so"),
@@ -74,6 +81,7 @@ pub fn options(
     timeout_ms,
     host_code,
     allocation_strategy,
+    debug_tensor_limit,
     weight_budget: match weight_streaming_budget {
       Some(budget) => Some(budget.encode())
       None => None
@@ -88,6 +96,7 @@ struct Config {
   profiles : Array[Map[String, ShapeRange]]
   outputs : OutputSelection?
   io : IOConstraints?
+  diagnostics : Diagnostics?
   fp16 : Bool
   bf16 : Bool
   int8 : Bool
@@ -120,6 +129,7 @@ pub fn config(
   profiles~ : ArrayView[Map[String, ShapeRange]] = [],
   outputs? : OutputSelection,
   io? : IOConstraints,
+  diagnostics? : Diagnostics,
   fp16~ : Bool = false,
   bf16~ : Bool = false,
   int8~ : Bool = false,
@@ -206,6 +216,7 @@ pub fn config(
     profiles: snapshot,
     outputs,
     io,
+    diagnostics,
     fp16,
     bf16,
     int8,

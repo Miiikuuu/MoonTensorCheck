@@ -3,6 +3,7 @@
 ///|
 fn TrtArgs::has_memory_options(self : TrtArgs) -> Bool {
   self.values.contains("--allocation-strategy") ||
+  self.values.contains("--debug-tensor-limit") ||
   self.values.contains("--weight-streaming-budget")
 }
 

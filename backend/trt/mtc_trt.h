@@ -36,7 +36,9 @@ enum MtcTrtItem {
   MTC_TRT_DIMS,
   MTC_TRT_LAYERS,
   MTC_TRT_CALIBRATION_CACHE,
-  MTC_TRT_MEMORY_STATS
+  MTC_TRT_MEMORY_STATS,
+  // JSON list of extra ports from this inference. Empty if none.
+  MTC_TRT_DEBUG_OUTPUTS
 };
 
 typedef struct {

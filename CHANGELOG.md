@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- Mark named or unfused [TensorRT debug tensors](docs/TRT_DIAGNOSTICS.md#english), include them in native and Python-plugin results and cap each inference's raw capture at 8 MiB by default. Allow zero to disable capture.
+- Support decomposable TensorRT attention boundaries and report which layers accepted the fallback.
+- Preserve ordinary engine outputs when comparing marked tensors with an independent ONNX Runtime reference. Add paired GPU tests and a [packed example](examples/trt/diagnostics).
+
 ## 0.23.0
 
 - Execute TensorRT channel layouts with ordinary logical inputs and outputs. Check device strides and vector widths for each binding, restore channel order and validate sizes including padding.

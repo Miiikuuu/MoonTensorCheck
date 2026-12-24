@@ -84,6 +84,7 @@ fn render_template(
           "--optimization-profile", "--load-tactics", "--save-tactics", "--save-timing-cache",
           "--save-engine", "--calibration-base-class", "--quantile", "--regression-cutoff",
           "--calibration-data", "--allocation-strategy", "--weight-streaming-budget",
+          "--debug-tensor-limit",
         ] {
         guard !trt.values.contains(key) else {
           raise @mtc.InvalidInput(

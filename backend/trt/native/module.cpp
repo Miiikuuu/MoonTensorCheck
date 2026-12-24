@@ -101,6 +101,7 @@ MtcTrtView Session::get(int item, int index) {
   case MTC_TRT_MEMORY_STATS: {
     require(context != nullptr, "no active TensorRT context");
     auto stats = activations.stats(true);
+    stats["debug_tensor_bytes"] = capture.bytes();
     stats["channel_staging_bytes"] = channels.staging_bytes();
     activation_stats = stats.dump();
     return {activation_stats.data(), activation_stats.size()};
@@ -126,9 +127,20 @@ MtcTrtView Session::get(int item, int index) {
       layers = text;
     }
     return {layers.data(), layers.size()};
+  case MTC_TRT_DEBUG_OUTPUTS:
+    require(complete, "no completed inference");
+    return capture.metadata();
   case MTC_TRT_OUTPUT:
   case MTC_TRT_DIMS: {
     require(complete, "no completed inference");
+    require(index >= 0, "negative TensorRT output index");
+    if (static_cast<size_t>(index) >= outputs.size()) {
+      const auto &value =
+          capture.at(static_cast<size_t>(index) - outputs.size());
+      if (item == MTC_TRT_DIMS)
+        return {value.shape.data(), value.shape.size() * sizeof(int32_t)};
+      return {value.data.data(), value.data.size()};
+    }
     const Buffer &out = *outputs.at(index);
     if (item == MTC_TRT_DIMS)
       return {out.extents.data(), out.extents.size() * sizeof(int32_t)};

@@ -18,6 +18,10 @@ let trt_usage =
   #|  --trt-outputs NAME...              Output names, patterns, or '*' for layer outputs
   #|  --trt-outputs-by-type TYPE...      Select by TensorRT layer type instead
   #|  --trt-exclude-outputs NAME...      Remove names or patterns after selection
+  #|  --mark-debug NAME...              Emit intermediate tensors during inference
+  #|  --mark-unfused-tensors-as-debug-tensors   Request available unfused tensors
+  #|  --decomposable-attentions         Allow attention kernel decomposition
+  #|  --debug-tensor-limit SIZE         Run only. Per-iteration bytes, default 8M, 0 disables
   #|  --tensor-datatypes NAME:TYPE...    Override named network input or output types
   #|  --all-tensor-datatypes TYPE        Set every network I/O datatype
   #|  --tensor-formats NAME:[FMT,...]... Allowed formats for named network ports
@@ -50,6 +54,7 @@ priv struct TrtArgs {
   plugins : Array[String]
   python_plugins : Array[String]
   precisions : Map[String, String]
+  mark_debug : Array[String]
   output_options : Map[String, Array[String]]
   io_options : Map[String, Array[String]]
 }
@@ -64,6 +69,7 @@ fn TrtArgs::new() -> TrtArgs {
     plugins: [],
     python_plugins: [],
     precisions: {},
+    mark_debug: [],
     output_options: {},
     io_options: {},
   }
@@ -118,6 +124,8 @@ fn TrtArgs::consume(
     | "--allow-host-code"
     | "--allow-python"
     | "--strongly-typed"
+    | "--mark-unfused-tensors-as-debug-tensors"
+    | "--decomposable-attentions"
     | "--weight-streaming"
     | "--version-compatible"
     | "--refittable"
@@ -142,6 +150,7 @@ fn TrtArgs::consume(
     "--optimization-profile"
     | "--allocation-strategy"
     | "--weight-streaming-budget"
+    | "--debug-tensor-limit"
     | "--calibration-cache"
     | "--calibration-data"
     | "--calibration-base-class"
@@ -168,6 +177,16 @@ fn TrtArgs::consume(
       }
       self.values[flag] = args[i + 1]
       i + 2
+    }
+    "--mark-debug" => {
+      let end = list_end(args, i + 1)
+      guard end > i + 1 else {
+        raise @mtc.InvalidInput("missing TensorRT debug tensor name")
+      }
+      for name in args[i + 1:end] {
+        self.mark_debug.push(name)
+      }
+      end
     }
     "--trt-outputs"
     | "--trt-outputs-by-type"
@@ -270,6 +289,7 @@ fn TrtArgs::settings(
     host_code=self.flags.contains("--allow-host-code"),
     allocation_strategy=self.allocation_strategy(),
     weight_streaming_budget?=self.weight_budget(),
+    debug_tensor_limit?=self.debug_limit(),
   )
 }
 
@@ -368,6 +388,7 @@ fn TrtArgs::builder(
     profiles=self.profiles(sample),
     outputs?=self.selection(),
     io?=self.io(),
+    diagnostics?=self.diagnostics(),
     fp16=self.flags.contains("--fp16"),
     bf16=self.flags.contains("--bf16"),
     tf32=self.flags.contains("--tf32"),
@@ -415,7 +436,11 @@ fn TrtArgs::has_builder_args(
 ) -> Bool {
   (
     !allow_network &&
-    (!self.output_options.is_empty() || !self.io_options.is_empty())
+    (
+      !self.output_options.is_empty() ||
+      !self.io_options.is_empty() ||
+      !self.mark_debug.is_empty()
+    )
   ) ||
   !self.shapes.is_empty() ||
   self.preview_features is Some(_) ||
@@ -424,7 +449,11 @@ fn TrtArgs::has_builder_args(
   .keys()
   .any(k => {
     !(k is ("--trt" | "--allow-host-code" | "--allow-python")) &&
-    !(allow_network && k == "--strongly-typed")
+    !(allow_network &&
+    k
+    is ("--strongly-typed"
+    | "--mark-unfused-tensors-as-debug-tensors"
+    | "--decomposable-attentions"))
   }) ||
   self.values
   .keys()
@@ -432,6 +461,7 @@ fn TrtArgs::has_builder_args(
     !(k
     is ("--optimization-profile"
     | "--weight-streaming-budget"
+    | "--debug-tensor-limit"
     | "--allocation-strategy"))
   })
 }
@@ -439,6 +469,7 @@ fn TrtArgs::has_builder_args(
 ///|
 fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.flags.is_empty() &&
+  self.mark_debug.is_empty() &&
   self.output_options.is_empty() &&
   self.io_options.is_empty() &&
   self.values.is_empty() &&

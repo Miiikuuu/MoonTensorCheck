@@ -136,9 +136,12 @@ class PluginSession:
         for i, port in enumerate(self.info["inputs"]):
             self.engine.bind(i, feed[port["name"]])
         self.engine.execute()
-        outputs = {
-            port["name"]: self.result(port, i) for i, port in enumerate(self.info["outputs"])
-        }
+        ports = self.info["outputs"]
+        if self.info.get("debug_tensor_limit"):
+            extra = self.engine.debug_outputs()
+            if extra:
+                ports = ports + json.loads(extra)
+        outputs = {port["name"]: self.result(port, i) for i, port in enumerate(ports)}
         if window is not None and self.download:
             offset = len(window.shared) // 2
             self.download.prepare(window.shared, offset, window.offset - offset)

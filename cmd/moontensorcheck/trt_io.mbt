@@ -59,6 +59,7 @@ fn TrtArgs::parsed_network(
     attributes~,
     outputs?=self.selection(),
     io?=self.io(),
+    diagnostics?=self.diagnostics(),
     strongly_typed=self.flags.contains("--strongly-typed"),
   )
 }

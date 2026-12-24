@@ -10,6 +10,7 @@ struct PackedSession {
   handle : Connection
   inputs : @mtc.TensorMetadata
   outputs : ReadOnlyArray[@mtc.TensorSpec]
+  capture : Bool
   mut closed : Bool
 }
 
@@ -29,7 +30,13 @@ pub fn open_packed(
   let inputs = @mtc.parse_metadata(info.stringify())
   let entries : Json = { "inputs": raw }
   let outputs = @mtc.parse_metadata(entries.stringify()).inputs
-  { handle, inputs, outputs, closed: false, }
+  {
+    handle,
+    inputs,
+    outputs,
+    capture: capture_enabled(info, settings),
+    closed: false,
+  }
 }
 
 ///|
@@ -73,7 +80,7 @@ pub fn PackedSession::infer(
   handle.run()
   handle.check()
   let results = []
-  for i, output in self.outputs {
+  for i, output in self.result_ports(handle) {
     guard @mtc.DataType::parse(output.dtype) is Some(dtype) else {
       raise @mtc.InvalidInput("unsupported output dtype: \{output.dtype}")
     }
@@ -108,7 +115,7 @@ fn PackedSession::evaluate(
   handle.run()
   handle.check()
   let outputs : Array[@mtc.Tensor] = []
-  for i, output in self.outputs {
+  for i, output in self.result_ports(handle) {
     let shape = handle.shape(i)
     if output.dtype == "float32" {
       let data = handle.output_f32(i)

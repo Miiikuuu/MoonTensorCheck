@@ -19,6 +19,9 @@ pub fn trt_config(
       "select outputs on the network before configuring the builder",
     )
   }
+  if options.get("diagnostics") is Some(Object(_)) {
+    raise @mtc.InvalidInput("configure TensorRT diagnostics on the network")
+  }
   if options.get("io") is Some(Object(_)) {
     raise @mtc.InvalidInput(
       "set I/O constraints on the network before configuring the builder",
