@@ -3,10 +3,13 @@
 """Native TensorRT execution and bidirectional Polygraphy integration."""
 
 import json
+import os
 
+import numpy as np
 import onnx
 from graph_support import FP, graph, node, port
 from onnx import TensorProto as T
+from onnx import numpy_helper
 from trt_support import BOUNDS, EXACT, EngineTest, call, report, upstream
 
 from cli_support import EXAMPLES
@@ -37,12 +40,57 @@ class NativeTensorRT(EngineTest):
             details,
         )
         self.assertEqual(info["inputs"][0]["shape"], [-1, 2])
+        reader = info["deserialization"]
+        self.assertEqual(reader["mode"], "stream")
+        self.assertEqual(reader["size"], self.engine.stat().st_size)
+        self.assertGreater(reader["host_bytes"] + reader["device_bytes"], 0)
+        self.assertLessEqual(reader["staging_bytes"], 1 << 20)
+        self.assertGreaterEqual(reader["seeks"], 0)
         self.assertEqual(info["outputs"][1]["name"], "sum")
         self.assertEqual(info["profiles"][0]["x"]["opt"], [4, 2])
         self.assertEqual(json.loads(metadata.read_text())["inputs"][0]["max_shape"], [64, 2])
         self.assertEqual(json.loads(details.read_text()), info["inspector"])
         self.assertEqual(len(info["inspector"]["Layers"]), info["num_layers"])
         self.assertGreater(info["num_layers"], 0)
+
+    def test_engine_file_rejects_empty_missing_fifo_and_truncated_inputs(self):
+        path = self.root / "invalid.engine"
+        self.assertIn("cannot open", call("inspect", "model", path, "--trt", status=2))
+        os.mkfifo(path)
+        self.assertIn("regular engine file", call("inspect", "model", path, "--trt", status=2))
+        path.unlink()
+        path.touch()
+        self.assertIn("non-empty", call("inspect", "model", path, "--trt", status=2))
+        with self.engine.open("rb") as stream:
+            path.write_bytes(stream.read(32))
+        self.assertIn("deserialize", call("inspect", "model", path, "--trt", status=2))
+
+    def test_streamed_weights_across_multiple_windows_and_odd_tail(self):
+        path = self.root / "wide.onnx"
+        plan = self.root / "wide.engine"
+        count = (1 << 19) + 1
+        shape = [1, count]
+        values = np.random.default_rng(11).random(shape, dtype=np.float32)
+        model = graph(
+            [node("Add", ["x", "bias"], ["y"], name="wide_bias")],
+            [port("x", FP, shape)],
+            [port("y", FP, shape)],
+            [numpy_helper.from_array(values, name="bias")],
+        )
+        onnx.save(
+            model, path, save_as_external_data=True, location="weights.dat", size_threshold=0
+        )
+        call("convert", path, "-o", plan, "--builder-optimization-level", "0")
+        self.assertGreater(plan.stat().st_size, 2 << 20)
+        reader = report("inspect", "model", plan)["deserialization"]
+        self.assertGreaterEqual(reader["host_bytes"] + reader["device_bytes"], values.nbytes)
+        self.assertLessEqual(reader["staging_bytes"], 1 << 20)
+        result = report(
+            "run", path, plan, "--threads", "1", "--stream", "--iterations", "2", *EXACT
+        )
+        self.assert_exact(result, 2)
+        for iteration in result["pairs"][0]["iterations"]:
+            self.assertEqual(iteration["checks"][0]["stats"]["count"], count)
 
     def test_polygraphy_loads_our_plan_and_we_read_its_plan_and_results(self):
         inputs = self.root / "inputs.json"

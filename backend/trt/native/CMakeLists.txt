@@ -9,13 +9,25 @@ find_library(TRT_LIBRARY NAMES nvinfer libnvinfer.so.10 HINTS ENV MTC_TRT_LIB RE
 find_library(ONNX_PARSER NAMES nvonnxparser libnvonnxparser.so.10 HINTS ENV MTC_TRT_LIB REQUIRED)
 find_library(TRT_PLUGINS NAMES nvinfer_plugin libnvinfer_plugin.so.10 HINTS ENV MTC_TRT_LIB REQUIRED)
 
-add_library(mtc_trt SHARED module.cpp buffer.cpp builder.cpp calibration.cpp runtime.cpp)
+add_library(mtc_trt SHARED module.cpp buffer.cpp builder.cpp calibration.cpp file_reader.cpp runtime.cpp)
 set_target_properties(mtc_trt PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_compile_features(mtc_trt PRIVATE cxx_std_17)
 target_compile_options(mtc_trt PRIVATE -Wall -Wextra -Werror -Wno-deprecated-declarations)
 target_include_directories(mtc_trt SYSTEM PRIVATE ${TRT_INCLUDE})
 target_link_libraries(mtc_trt PRIVATE ${TRT_LIBRARY} ${ONNX_PARSER} ${TRT_PLUGINS}
                       CUDA::cudart nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+
+option(MTC_TRT_READER_TESTS "Exercise engine reader callbacks on a CUDA device" OFF)
+if(MTC_TRT_READER_TESTS)
+  enable_testing()
+  add_executable(test_reader ../../../tests/accelerators/file_reader.cpp file_reader.cpp)
+  target_compile_features(test_reader PRIVATE cxx_std_17)
+  target_compile_options(test_reader PRIVATE -Wall -Wextra -Werror -Wno-deprecated-declarations)
+  target_include_directories(test_reader SYSTEM PRIVATE ${TRT_INCLUDE})
+  target_include_directories(test_reader PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(test_reader PRIVATE CUDA::cudart)
+  add_test(NAME file_reader COMMAND test_reader)
+endif()
 
 option(MTC_TRT_PYTHON_PLUGINS "Build the optional Python plugin host" OFF)
 if(MTC_TRT_PYTHON_PLUGINS)

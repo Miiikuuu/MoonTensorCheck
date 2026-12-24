@@ -45,6 +45,9 @@ class HardwareGuide(unittest.TestCase):
 
     def test_packed_memory_example(self):
         example = ROOT / "_build/native/release/build/examples/trt/trt.exe"
+        source = json.loads(invoke(example, "--inspect").stdout)["deserialization"]
+        self.assertEqual(source["mode"], "memory")
+        self.assertGreater(source["size"], 0)
         first = json.loads(invoke(example).stdout)
         self.assertEqual(first["data"], [0, 2, 0, 4])
         self.assertEqual(json.loads(invoke(example, "--large").stdout), [131073, 2])

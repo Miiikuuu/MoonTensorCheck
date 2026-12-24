@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "file_reader.hpp"
 #include "session.hpp"
 
 namespace mtc {
@@ -66,13 +67,20 @@ void Session::load(const Json &cfg, MtcTrtView source) {
   require(runtime != nullptr, "cannot create TensorRT runtime");
   if (cfg.at("host_code").get<bool>())
     runtime->setEngineHostCodeAllowed(true);
-  {
-    Bytes storage;
-    if (!source.size) {
-      storage = read_file(cfg.at("path").get<std::string>());
-      source = {storage.data(), storage.size()};
-    }
+  Json input;
+  if (source.size) {
     engine.reset(runtime->deserializeCudaEngine(source.data, source.size));
+    input = {{"mode", "memory"}, {"size", source.size}};
+  } else {
+    EngineReader reader(cfg.at("path").get<std::string>());
+    engine.reset(runtime->deserializeCudaEngine(reader));
+    reader.finish();
+    input = {{"mode", "stream"},
+             {"size", reader.file_bytes()},
+             {"host_bytes", reader.host_bytes()},
+             {"device_bytes", reader.device_bytes()},
+             {"staging_bytes", reader.staging_bytes()},
+             {"seeks", reader.seeks()}};
   }
   require(engine != nullptr, "cannot deserialize engine");
   const int profile = cfg.at("profile");
@@ -81,6 +89,7 @@ void Session::load(const Json &cfg, MtcTrtView source) {
           "optimization profile index out of range");
   const bool run = cfg.at("action") == "load";
   Json description{{"name", engine->getName()},
+                   {"deserialization", std::move(input)},
                    {"tensorrt", getInferLibVersion()},
                    {"device", device},
                    {"profile", profile},

@@ -16,6 +16,10 @@ async fn main {
     let profile = @engine.shape_range([2, 2], min=[1, 2], max=[rows, 2])
     let builder = @engine.config(profiles=[{ "x": profile }])
     let result = @engine.build(Memory(relu), builder~)
+    if @env.args().contains("--inspect") {
+      println(@engine.inspect(Memory(result.engine)).stringify())
+      return
+    }
     let session = @engine.open_packed(Memory(result.engine))
     defer session.close()
     let input = ReadOnlyArray::makei(rows * 2, i => {
