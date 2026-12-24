@@ -12,7 +12,7 @@ struct Stream {
 }
 
 ///|
-/// An in-flight upload owns pinned staging until wait or close.
+/// An in-flight upload retains its source or staging until wait or close.
 struct Upload {
   ticket : Handle
 }
@@ -28,11 +28,27 @@ struct Download {
 }
 
 ///|
-/// Create an ordered CUDA stream on this device.
-pub fn Device::stream(self : Device) -> Stream raise @mtc.InputError {
-  let handle = self.handle.stream()
+/// Create an ordered CUDA stream. Cache at most pinned_limit bytes of page-
+/// locked host memory per direction (default 512 KiB). Set it to zero to
+/// disable pinning. Larger or overlapping transfers retain ordinary host
+/// storage and can block the caller while CUDA stages a copy.
+pub fn Device::stream(
+  self : Device,
+  pinned_limit~ : Int32 = 512 * 1024,
+) -> Stream raise @mtc.InputError {
+  guard pinned_limit >= 0 else {
+    raise @mtc.InvalidInput("expected a nonnegative CUDA pinned limit")
+  }
+  let handle = self.handle.stream(pinned_limit)
   handle.check()
   { handle, }
+}
+
+///|
+/// Page-locked host bytes owned by this stream, including pending tickets.
+/// Closing releases unused slots immediately and busy slots after completion.
+pub fn Stream::pinned_bytes(self : Stream) -> UInt64 {
+  self.handle.pinned()
 }
 
 ///|
@@ -51,8 +67,8 @@ pub fn Stream::synchronize(self : Stream) -> Unit raise @mtc.InputError {
 }
 
 ///|
-/// Copy the input to pinned staging before returning. Retain the ticket
-/// to allow work to overlap. Waiting releases its staging buffer.
+/// Schedule an upload. Retain the ticket until its result is needed.
+/// Waiting makes any borrowed staging available for reuse.
 pub fn Stream::upload(
   self : Stream,
   array : DeviceArray,
@@ -99,7 +115,7 @@ pub fn Upload::wait(self : Upload) -> Unit raise @mtc.InputError {
 }
 
 ///|
-/// Retrieve the host tensor once and release the pinned staging.
+/// Retrieve the host tensor once and release this transfer's resources.
 pub fn Download::wait(
   self : Download,
 ) -> @mtc.PackedTensor raise @mtc.InputError {

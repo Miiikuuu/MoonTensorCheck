@@ -26,7 +26,11 @@ extern "C" fn Handle::allocate(self : Handle, size : Int32) -> Handle = "mtc_cud
 
 ///|
 #borrow(self)
-extern "C" fn Handle::stream(self : Handle) -> Handle = "mtc_cuda_stream"
+extern "C" fn Handle::stream(self : Handle, pinned_limit : Int32) -> Handle = "mtc_cuda_stream"
+
+///|
+#borrow(self)
+extern "C" fn Handle::pinned(self : Handle) -> UInt64 = "mtc_cuda_pinned"
 
 ///|
 #borrow(self)

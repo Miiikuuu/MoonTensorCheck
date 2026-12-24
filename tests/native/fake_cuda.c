@@ -198,9 +198,13 @@ int cudaEventDestroy(MtcEvent event) {
 }
 
 int cudaEventRecord(MtcEvent event, MtcStream stream) {
-  assert(!event->stream && stream && stream->device == selected);
+  assert(stream && stream->device == selected);
   if (fault(__func__))
     return 17;
+  if (event->stream) {
+    assert(event->stream->done >= event->position);
+    drop_stream(event->stream);
+  }
   event->stream = stream;
   event->position = stream->submitted;
   stream->refs++;

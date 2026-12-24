@@ -22,12 +22,16 @@ fn copy_round_trip(
 }
 
 ///|
-fn measure_transfers(n : Int32, repeats : Int32) -> Unit raise @mtc.InputError {
+fn measure_transfers(
+  n : Int32,
+  repeats : Int32,
+  pinned_limit? : Int32,
+) -> Unit raise @mtc.InputError {
   let data = Bytes::makei(n, i => ((i % 251 * 107 + 13) % 251).to_byte())
   let host = @mtc.PackedTensor::new(data, name="x", shape=[n], dtype=U8)
   let device = @cuda.open()
   defer device.close()
-  let stream = device.stream()
+  let stream = device.stream(pinned_limit?)
   defer stream.close()
   let array = device.raw(n)
   defer array.close()

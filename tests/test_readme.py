@@ -3,19 +3,14 @@
 """Run the CLI examples and compile the public API from a separate consumer module."""
 
 import json
-import os
-import re
 import shlex
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+from consumer_support import blocks, dependency, run_consumer
+
 from cli_support import ROOT, invoke
-
-
-def blocks(markdown, language=r"\w+"):
-    return re.findall(rf"```{language}\n(.*?)\n```", markdown, re.DOTALL)
 
 
 class ReadmeExamples(unittest.TestCase):
@@ -99,26 +94,14 @@ class ReadmeExamples(unittest.TestCase):
         package, *functions = blocks(english, "moonbit")
         (sample,) = blocks(english, "json")
         json.loads(sample)
-        with tempfile.TemporaryDirectory() as temp:
-            work = Path(temp)
-            consumer = work / "consumer"
-            consumer.mkdir()
-            version = re.search(
-                r'^version = "([^"]+)"', (ROOT / "moon.mod").read_text(encoding="utf8"), re.M
-            )[1]
-            self.assertIn(f'"Miiikuuu/moon_tensor_check@{version}"', english)
-            (consumer / "moon.mod").write_text(
-                'name = "examples/consumer"\nversion = "0.1.0"\n'
-                f'import {{ "Miiikuuu/moon_tensor_check@{version}", }}\n',
-                encoding="utf8",
-            )
-            (consumer / "moon.pkg").write_text(package, encoding="utf8")
-            (consumer / "examples.mbt").write_text("\n\n".join(functions), encoding="utf8")
-            literal = "\n".join(f"    #|{line}" for line in sample.splitlines())
-            (consumer / "examples_wbtest.mbt").write_text(
-                'test "JSON and in-memory examples" {\n  let input =\n'
-                + literal
-                + """
+        self.assertIn(dependency(), english)
+        literal = "\n".join(f"    #|{line}" for line in sample.splitlines())
+        run_consumer(
+            package,
+            functions,
+            'test "JSON and in-memory examples" {\n  let input =\n'
+            + literal
+            + """
   assert_true(check(input, input))
   let layers = @mtc.from_tensors([
     {name: "conv", shape: [], dtype: "float32", data: [1.0]},
@@ -135,20 +118,7 @@ class ReadmeExamples(unittest.TestCase):
   assert_true(sample.index == [1] && sample.abs_diff == 0.5)
 }
 """,
-                encoding="utf8",
-            )
-            # Write only inside the temporary directory even when TMPDIR
-            # is nested in an existing MoonBit module.
-            members = [os.path.relpath(ROOT, work), "./consumer"]
-            (work / "moon.work").write_text(
-                f"members = {json.dumps(members, ensure_ascii=False)}\n", encoding="utf8"
-            )
-            subprocess.run(
-                ["moon", "test", "consumer", "--target", "native", "--deny-warn"],
-                cwd=work,
-                check=True,
-                timeout=120,
-            )
+        )
 
 
 if __name__ == "__main__":

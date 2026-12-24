@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-/// One synchronous copy, then two ordered transfers on a separate stream.
+/// One synchronous copy, then two round trips on a separate stream.
 /// Preserve the exact bits of signed integers outside Double's exact range.
-fn transfers() -> Json raise @mtc.InputError {
+fn transfers(pageable : Bool) -> Json raise @mtc.InputError {
   let device = @gpu.open()
   defer device.close()
-  let stream = device.stream()
+  let stream = if pageable {
+    device.stream(pinned_limit=0)
+  } else {
+    device.stream()
+  }
   defer stream.close()
   let array = device.array([4], dtype=I64)
   defer array.close()
@@ -30,14 +34,32 @@ fn transfers() -> Json raise @mtc.InputError {
   defer upload.close()
   let download = stream.download(array.view(), name="result")
   defer download.close()
+  // The first transfer in each direction is still live. This second pair
+  // uses regular host bytes, preserving the first download independently.
+  let zeros = @mtc.PackedTensor::new(
+    Bytes::make(16, b'\x00'),
+    name="zeros",
+    dtype=I64,
+    shape=[2],
+  )
+  let next = stream.upload(array, zeros)
+  defer next.close()
+  let check = stream.download(array.view())
+  defer check.close()
+  let pinned = stream.pinned_bytes()
+  array.resize([8])
   array.close()
   stream.close()
   device.close()
+  let second = check.wait()
+  next.wait()
   let result = download.wait()
   upload.wait()
   guard reused &&
     aligned &&
     first.data == bits &&
+    second.data == zeros.data &&
+    stream.pinned_bytes() == 0UL &&
     result.data == bits &&
     bytes.data == bits[8:].to_owned() &&
     zero.data.is_empty() else {
@@ -47,6 +69,7 @@ fn transfers() -> Json raise @mtc.InputError {
     "device": @json.to_json(device.info()),
     "reused": @json.to_json(reused),
     "capacity": @json.to_json(capacity),
+    "pinned_bytes": @json.to_json(pinned.to_int()),
     "tail": @json.to_json(
       Array::makei(bytes.data.length(), i => bytes.data[i].to_int()),
     ),
@@ -59,7 +82,7 @@ fn transfers() -> Json raise @mtc.InputError {
 
 ///|
 async fn main {
-  let result = transfers() catch {
+  let result = transfers(@env.args().contains("--pageable")) catch {
     @mtc.InvalidInput(reason) => {
       @stdio.stderr.text.write("error: \{reason}\n")
       @env.exit(2)

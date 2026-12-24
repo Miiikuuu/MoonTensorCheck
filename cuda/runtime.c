@@ -32,11 +32,25 @@ typedef struct {
 
 typedef enum { DEVICE, ARRAY, STREAM, UPLOAD, DOWNLOAD, CLOSED } Kind;
 
+// At most one page-locked buffer per direction on each stream. A pending
+// operation owns exclusive use of its slot. Reusing both the allocation and
+// the event makes small calls cheap without pinning all outstanding inputs.
 typedef struct {
+  void *data;
+  MtcEvent event;
+  int capacity;
+  int busy;
+} Slot;
+
+typedef struct Handle {
   Runtime *rt;
   Kind kind;
   Allocation *allocation;
   MtcStream stream;
+  Slot slots[2];
+  int pinned_limit;
+  struct Handle *origin;
+  moonbit_bytes_t host;
   MtcEvent event;
   void *staging;
   int size;
@@ -225,18 +239,75 @@ static int region(Handle *status, Handle *array, int offset, int size) {
   return 1;
 }
 
+static void clear_slot(Handle *h, Slot *slot) {
+  if (slot->event)
+    CALL(h, EventDestroy, slot->event);
+  if (slot->data)
+    CALL(h, FreeHost, slot->data);
+  memset(slot, 0, sizeof(*slot));
+}
+
+static int stage_transfer(Handle *h, Handle *stream, moonbit_bytes_t data) {
+  Slot *slot = &stream->slots[h->kind == DOWNLOAD];
+  if (slot->busy || h->size > stream->pinned_limit) {
+    // A pageable transfer can block on the host. Keep native MoonBit bytes
+    // alive until the event completes, even if the caller drops the input.
+    if (h->kind == UPLOAD) {
+      moonbit_incref(data);
+      h->host = data;
+    } else {
+      h->host = moonbit_make_bytes_raw(h->size);
+    }
+    h->staging = h->host;
+    return CALL(h, EventCreateWithFlags, &h->event, MTC_EVENT_DISABLE_TIMING);
+  }
+  if (h->size > slot->capacity) {
+    clear_slot(h, slot);
+    if (h->error[0] || !CALL(h, MallocHost, &slot->data, (size_t)h->size))
+      return 0;
+    slot->capacity = h->size;
+    if (!CALL(h, EventCreateWithFlags, &slot->event,
+              MTC_EVENT_DISABLE_TIMING)) {
+      clear_slot(h, slot);
+      return 0;
+    }
+  }
+  slot->busy = 1;
+  moonbit_incref(stream);
+  h->origin = stream;
+  h->event = slot->event;
+  h->staging = slot->data;
+  if (h->kind == UPLOAD)
+    memcpy(h->staging, data, (size_t)h->size);
+  return 1;
+}
+
 static void drop_resources(Handle *h, int wait) {
-  if (h->event) {
-    if (wait)
-      CALL(h, EventSynchronize, h->event);
+  if (h->event && wait)
+    CALL(h, EventSynchronize, h->event);
+  if (h->origin) {
+    // Explicit stream close can precede ticket collection. The retained
+    // object keeps the slot metadata valid, not the native stream.
+    Handle *owner = h->origin;
+    Slot *slot = &owner->slots[h->kind == DOWNLOAD];
+    slot->busy = 0;
+    if (!owner->stream || h->error[0])
+      clear_slot(h, slot);
+    h->origin = NULL;
+    moonbit_decref(owner);
+  } else if (h->event) {
     CALL(h, EventDestroy, h->event);
-    h->event = NULL;
   }
-  if (h->staging) {
-    CALL(h, FreeHost, h->staging);
-    h->staging = NULL;
+  h->event = NULL;
+  if (h->host) {
+    moonbit_decref(h->host);
+    h->host = NULL;
   }
+  h->staging = NULL;
   if (h->stream) {
+    for (int i = 0; i < 2; i++)
+      if (!h->slots[i].busy)
+        clear_slot(h, &h->slots[i]);
     CALL(h, StreamDestroy, h->stream);
     h->stream = NULL;
   }
@@ -297,8 +368,17 @@ MOONBIT_FFI_EXPORT Handle *mtc_cuda_allocate(Handle *parent, int size) {
   return h;
 }
 
-MOONBIT_FFI_EXPORT Handle *mtc_cuda_stream(Handle *parent) {
+MOONBIT_FFI_EXPORT uint64_t mtc_cuda_pinned(Handle *h) {
+  return (uint64_t)h->slots[0].capacity + (uint64_t)h->slots[1].capacity;
+}
+
+MOONBIT_FFI_EXPORT Handle *mtc_cuda_stream(Handle *parent, int pinned_limit) {
   Handle *h = make_handle(STREAM, parent->rt);
+  if (pinned_limit < 0) {
+    fail(h, "negative CUDA pinned limit");
+    return h;
+  }
+  h->pinned_limit = pinned_limit;
   int previous;
   if (enter_device(h, &previous)) {
     CALL(h, StreamCreate, &h->stream);
@@ -348,8 +428,8 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_cuda_download(Handle *h, int offset,
   return bytes;
 }
 
-// The copy borrows MoonBit bytes only until this function returns. Stream
-// ordering and an event protect staging memory if either parent is closed.
+// Use a retained host buffer or a bounded stream slot. Stream ordering
+// and the event protect transfer memory if either parent is closed.
 MOONBIT_FFI_EXPORT Handle *mtc_cuda_enqueue(Handle *stream, Handle *array,
                                             int offset, int size,
                                             moonbit_bytes_t data, int upload) {
@@ -376,11 +456,8 @@ MOONBIT_FFI_EXPORT Handle *mtc_cuda_enqueue(Handle *stream, Handle *array,
     return h;
   h->allocation = array->allocation;
   ++h->allocation->refs;
-  if (CALL(h, MallocHost, &h->staging, (size_t)size) &&
-      CALL(h, EventCreateWithFlags, &h->event, MTC_EVENT_DISABLE_TIMING)) {
+  if (stage_transfer(h, stream, data)) {
     unsigned char *device = (unsigned char *)h->allocation->data + offset;
-    if (upload)
-      memcpy(h->staging, data, (size_t)size);
     void *dst = upload ? (void *)device : h->staging;
     void *src = upload ? h->staging : (void *)device;
     if (CALL(h, MemcpyAsync, dst, src, (size_t)size,
@@ -405,8 +482,13 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_cuda_finish(Handle *h, int download) {
   int previous;
   if (h->size && enter_device(h, &previous)) {
     if (h->event && CALL(h, EventSynchronize, h->event) && download) {
-      out = moonbit_make_bytes_raw(h->size);
-      memcpy(out, h->staging, (size_t)h->size);
+      if (h->host) {
+        out = h->host;
+        h->host = NULL;
+      } else {
+        out = moonbit_make_bytes_raw(h->size);
+        memcpy(out, h->staging, (size_t)h->size);
+      }
     }
     drop_resources(h, 0);
     restore_device(h, previous);

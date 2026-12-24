@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+
+- [Inspect CUDA and exchange packed arrays](docs/CUDA.md#english) using an optional runtime library, typed views, reusable capacity and ordered transfers. No GPU dependency is added to the comparison library.
+- Retain live device buffers until their transfers finish. Bound page-locked staging per stream and allow `pinned_limit=0`. [Measure byte-exact round trips](benchmarks/README.md#cuda-copies) against Polygraphy and the initial implementation.
+
 ## 0.15.0
 
 - [Convert trusted TensorFlow models to ONNX](docs/FRAMEWORKS.md#convert-tensorflow-to-onnx) with `convert --tf` or `@tf.to_onnx`. Carry port aliases into the exported graph, select the opset and control converter optimizations.

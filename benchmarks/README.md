@@ -130,6 +130,36 @@ Set up [TensorRT-RTX](../docs/RTX.md#english) and select the RTX bindings for th
 
 The original worker copied device results into separate NumPy buffers before filling shared memory. The optimized path writes eligible outputs to the existing mapping and registers up to 4 MiB in each direction for CUDA transfers. Tiny inputs show a small overhead. Larger inputs benefit, but the packed million-element run still takes about 30% longer than Polygraphy. The [device checks](../tests/rtx/check_shapes.py) compare every element across three outputs with shared memory enabled and disabled.
 
+### CUDA copies
+
+The [CUDA package](../docs/CUDA.md#english) benchmark measures a host-to-device upload followed by a download to a new host tensor. The stream case includes waiting for completion. Device allocation, imports, three warm-ups and byte-for-byte checks are outside the timer. Each tool runs in its own process, one at a time. The [CSV](cuda-copy.csv) records the medians of 51 round trips. The table shows medians across six trials with reversed order on alternate trials, in microseconds.
+
+| Payload | Sync | Polygraphy sync | Original stream | Stream | Polygraphy stream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB | 6.34 | 48.26 | 629.83 | 6.01 | 48.48 |
+| 128 KiB | 40.86 | 74.12 | 685.01 | 48.95 | 74.24 |
+| 256 KiB | 80.97 | 103.73 | 746.28 | 84.05 | 105.11 |
+| 512 KiB | 166.26 | 196.76 | 857.01 | 157.68 | 195.95 |
+| 1 MiB | 325.41 | 353.22 | 1,052.83 | 327.58 | 356.01 |
+| 4 MiB | 963.56 | 1,635.66 | 3,833.05 | 964.77 | 1,525.36 |
+
+On an i7-13700H and RTX 4060 Laptop GPU, the initial implementation at `1adb59e` allocated and released pinned memory for every stream copy. Reusing a bounded buffer and completion event cut the 1 KiB median from 630 to 6 µs. The synchronous path changed by less than 2% at these sizes. The data covers this host, CUDA runtime 13.3, driver API 13.5 and Polygraphy 0.53.6. It does not measure inference or overlap with other GPU work.
+
+In the [first trial series](cuda-first.csv) the default was 1 MiB per direction. At 1 MiB, MoonTensorCheck took 361.7 µs and Polygraphy took 353.9 µs. The [staging comparison](cuda-staging.csv) tested each size with a fitting cache and with pinning disabled. Pinned storage helped at 1, 16 and 512 KiB. Ordinary host buffers were faster at 64, 128 and 256 KiB, and from 1 through 4 MiB. The default uses the largest tested size that benefited, 512 KiB per direction. For workloads with many streams, set `pinned_limit=0` to avoid retaining a cache.
+
+Set up the [accelerator environment](../docs/TENSORRT.md#english) with the same runtime on both sides. Use an available CPU instead of 6 if needed. The ordinary run needs only `moon build benchmarks --release` and `python benchmarks/cuda_copy.py`. To include the original implementation, build it with the same toolchain.
+
+```bash
+git worktree add --detach target/cuda-before 1adb59e
+(cd target/cuda-before && moon build -j 1 benchmarks --release --deny-warn)
+moon build -j 1 benchmarks --release --deny-warn
+before=target/cuda-before/_build/native/release/build/benchmarks/benchmarks.exe
+taskset -c 6 python benchmarks/cuda_copy.py --bytes 1024 131072 262144 524288 1048576 4194304 --trials 6 --repeats 51 --baseline "$before"
+taskset -c 6 python benchmarks/cuda_copy.py --bytes 1024 16384 65536 131072 262144 524288 1048576 2097152 4194304 --trials 6 --repeats 51 --compare-staging
+taskset -c 6 python benchmarks/cuda_copy.py --bytes 1024 262144 1048576 4194304 --trials 6 --repeats 51 --pinned-limit 1048576 --baseline "$before"
+git worktree remove target/cuda-before
+```
+
 ### TensorRT Python plugins
 
 Set up the [optional extension and SDK](../docs/PYTHON_PLUGINS.md#english) and review the bundled copy plugin. Run the following loop three times on an idle GPU. Adjust the CPU affinity for your host. The command executes the trusted plugin in both clients.
@@ -292,6 +322,23 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 按照 [RTX 指南](../docs/RTX.md#简体中文)准备环境，设置 `POLYGRAPHY_USE_TENSORRT_RTX=1`，再执行 `taskset -c 6,8 python benchmarks/runner.py --backend rtx --repeats 71`。按本机情况选择 CPU 核心。每种规模共用一个 FP32 引擎，预热 5 次，核对 17 个采样值和行和。表中时间为[三组测量](rtx.csv)的中位数，单位为微秒，包含输入检查、进程通信、推理和生成独立输出，排除模型加载与激活。
 
 测试使用 i7-13700H、RTX 4060 笔记本 GPU、TensorRT-RTX 1.8.2.18 和 Polygraphy 0.53.6。工作进程将符合条件的输出直接写入共享区，输入和输出各自最多向 CUDA 注册 4 MiB。256 个元素时有少量额外开销。100 万个元素时，原始字节接口从 2.089 毫秒降至 1.592 毫秒，仍比 Polygraphy 的 1.222 毫秒多约 30%。[硬件测试](../tests/rtx/check_shapes.py)在启用和关闭共享内存时都逐元素核对三个输出。
+
+### CUDA 传输
+
+[CUDA 原生包](../docs/CUDA.md#简体中文)的基准每次上传一份主机数据，再下载到新的主机张量。流式调用包含等待传输完成的时间。设备分配、框架导入、三次预热和逐字节验证在计时之外。各工具在独立进程中依次执行。[原始记录](cuda-copy.csv)保存每轮 51 次往返的中位数，下表为六轮的中位数，单位为微秒。每隔一轮反转顺序。
+
+| 数据量 | 同步 | Polygraphy 同步 | 优化前使用流 | 优化后使用流 | Polygraphy 使用流 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB | 6.34 | 48.26 | 629.83 | 6.01 | 48.48 |
+| 128 KiB | 40.86 | 74.12 | 685.01 | 48.95 | 74.24 |
+| 256 KiB | 80.97 | 103.73 | 746.28 | 84.05 | 105.11 |
+| 512 KiB | 166.26 | 196.76 | 857.01 | 157.68 | 195.95 |
+| 1 MiB | 325.41 | 353.22 | 1,052.83 | 327.58 | 356.01 |
+| 4 MiB | 963.56 | 1,635.66 | 3,833.05 | 964.77 | 1,525.36 |
+
+实测使用 i7-13700H、RTX 4060 笔记本 GPU、CUDA 运行库 13.3、驱动 API 13.5 和 Polygraphy 0.53.6。初版 `1adb59e` 在每次异步传输时重新申请和释放锁页内存。复用有上限的缓冲与完成事件后，1 KiB 往返从约 630 微秒降到 6 微秒。同步路径在上述规模的变化小于 2%。这些数字只衡量数据往返，未测模型推理或与其他 GPU 工作重叠的性能。
+
+[第一组数据](cuda-first.csv)使用单方向 1 MiB 上限，1 MiB 往返中位数为 361.7 微秒，Polygraphy 为 353.9 微秒。[九种规模的对照](cuda-staging.csv)显示，1、16 和 512 KiB 使用锁页缓存更快。64、128、256 KiB 和 1 至 4 MiB 时，普通主机内存更快。默认上限取实测受益的最大尺寸 512 KiB，每条流最多缓存两个缓冲。并发流较多时可以设置 `pinned_limit=0`。参见[复测命令](#cuda-copies)。
 
 ### TensorRT Python 插件
 

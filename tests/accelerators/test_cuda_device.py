@@ -39,6 +39,9 @@ class DeviceMemory(unittest.TestCase):
     def test_device_array_and_stream(self):
         example = CLI.parents[2] / "examples/cuda/cuda.exe"
         host = json.loads(invoke(example).stdout)
+        self.assertEqual(host["pinned_bytes"], 32)
+        direct = json.loads(invoke(example, "--pageable").stdout)
+        self.assertEqual(direct, {**host, "pinned_bytes": 0})
         limits = np.iinfo(np.int64)
         source = np.array([limits.max, limits.min], dtype=np.int64)
         with (

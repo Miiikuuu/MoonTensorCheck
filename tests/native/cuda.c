@@ -52,7 +52,7 @@ static void delayed(const char *library, int discard) {
   Handle *dev = open_device(library, 1);
   expect(dev, NULL);
   assert(mtc_cuda_query(dev, 2) == 2);
-  Handle *s = mtc_cuda_stream(dev);
+  Handle *s = mtc_cuda_stream(dev, 8);
   Handle *a = mtc_cuda_allocate(dev, 8);
   assert(mtc_cuda_pointer(a) && mtc_cuda_pointer(s));
   expect(s, NULL);
@@ -100,11 +100,11 @@ static void failures(const char *library) {
     assert(!mtc_mock_allocations());
   }
   mtc_mock_fail("cudaStreamCreate");
-  Handle *invalid_stream = mtc_cuda_stream(dev);
+  Handle *invalid_stream = mtc_cuda_stream(dev, 8);
   expect(invalid_stream, "cudaStreamCreate");
   close_handle(invalid_stream);
 
-  Handle *s = mtc_cuda_stream(dev);
+  Handle *s = mtc_cuda_stream(dev, 8);
   Handle *a = mtc_cuda_allocate(dev, 8);
   int baseline = mtc_mock_allocations();
   moonbit_bytes_t bytes = moonbit_make_bytes(8, 42);
@@ -138,7 +138,7 @@ static void failures(const char *library) {
   expect(bad_size, "length");
   close_handle(bad_size);
   Handle *other = open_device(library, 0);
-  Handle *foreign = mtc_cuda_stream(other);
+  Handle *foreign = mtc_cuda_stream(other, 8);
   Handle *mixed = mtc_cuda_enqueue(foreign, a, 0, 8, bytes, 1);
   expect(mixed, "same device");
   close_handle(mixed);
@@ -159,6 +159,68 @@ static void failures(const char *library) {
   assert(!mtc_mock_allocations() && !mtc_mock_pending());
 }
 
+static void reuse(const char *library, int limit) {
+  Handle *dev = open_device(library, 1);
+  Handle *s = mtc_cuda_stream(dev, limit);
+  Handle *a = mtc_cuda_allocate(dev, 16);
+  assert(mtc_cuda_pinned(s) == 0);
+  int sizes[] = {4, 8, 4, 16, 8};
+  uint64_t capacity = 0;
+  for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+    int n = sizes[i];
+    moonbit_bytes_t one = moonbit_make_bytes(n, 65);
+    moonbit_bytes_t two = moonbit_make_bytes(n, 66);
+    Handle *u1 = mtc_cuda_enqueue(s, a, 0, n, one, 1);
+    Handle *d1 = mtc_cuda_enqueue(s, a, 0, n, one, 0);
+    Handle *u2 = mtc_cuda_enqueue(s, a, 0, n, two, 1);
+    Handle *d2 = mtc_cuda_enqueue(s, a, 0, n, two, 0);
+    moonbit_decref(one);
+    moonbit_decref(two);
+    if (n <= limit && n > (int)capacity)
+      capacity = n;
+    assert(mtc_cuda_pinned(s) == 2 * capacity);
+    assert(mtc_mock_pending() == 4);
+    matches(mtc_cuda_finish(d2, 1), "BBBBBBBBBBBBBBBB", n);
+    matches(mtc_cuda_finish(d1, 1), "AAAAAAAAAAAAAAAA", n);
+    close_handle(u1);
+    close_handle(u2);
+    close_handle(d1);
+    close_handle(d2);
+    assert(mtc_cuda_pinned(s) == 2 * capacity);
+    assert(!mtc_mock_pending());
+    expect(s, NULL);
+  }
+  mtc_cuda_release(s);
+  assert(mtc_cuda_pinned(s) == 0);
+  close_handle(s);
+  close_handle(a);
+  close_handle(dev);
+  assert(!mtc_mock_allocations());
+}
+
+static void pageable_failure(const char *library) {
+  Handle *dev = open_device(library, 1);
+  Handle *s = mtc_cuda_stream(dev, 0);
+  Handle *a = mtc_cuda_allocate(dev, 4);
+  const char *errors[] = {"cudaEventCreateWithFlags", "cudaMemcpyAsync",
+                          "cudaEventRecord", NULL};
+  for (int i = 0; errors[i]; i++) {
+    for (int up = 0; up <= 1; up++) {
+      moonbit_bytes_t bytes = moonbit_make_bytes(4, 17);
+      mtc_mock_fail(errors[i]);
+      Handle *bad = mtc_cuda_enqueue(s, a, 0, 4, bytes, up);
+      moonbit_decref(bytes);
+      expect(bad, errors[i]);
+      close_handle(bad);
+      assert(!mtc_cuda_pinned(s) && !mtc_mock_pending());
+    }
+  }
+  close_handle(s);
+  close_handle(a);
+  close_handle(dev);
+  assert(!mtc_mock_allocations());
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   Handle *bad = open_device(argv[1], 2);
@@ -175,6 +237,9 @@ int main(int argc, char **argv) {
     delayed(argv[1], 0);
     delayed(argv[1], 1);
     failures(argv[1]);
+    reuse(argv[1], 8);
+    reuse(argv[1], 0);
+    pageable_failure(argv[1]);
   }
   puts("CUDA transfer ordering, device restoration and cleanup passed");
   return 0;

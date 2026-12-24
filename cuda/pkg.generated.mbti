@@ -20,7 +20,7 @@ pub fn Device::array(Self, ReadOnlyArray[Int32], dtype? : @datatype.DataType) ->
 pub fn Device::close(Self) -> Unit
 pub fn Device::info(Self) -> DeviceInfo
 pub fn Device::raw(Self, Int32) -> DeviceArray raise @moon_tensor_check.InputError
-pub fn Device::stream(Self) -> Stream raise @moon_tensor_check.InputError
+pub fn Device::stream(Self, pinned_limit? : Int32) -> Stream raise @moon_tensor_check.InputError
 
 type DeviceArray
 pub fn DeviceArray::capacity(Self) -> Int32
@@ -62,6 +62,7 @@ pub struct RuntimeInfo {
 type Stream
 pub fn Stream::close(Self) -> Unit
 pub fn Stream::download(Self, DeviceView, name? : String) -> Download raise @moon_tensor_check.InputError
+pub fn Stream::pinned_bytes(Self) -> UInt64
 pub fn Stream::pointer(Self) -> UInt64 raise @moon_tensor_check.InputError
 pub fn Stream::synchronize(Self) -> Unit raise @moon_tensor_check.InputError
 pub fn Stream::upload(Self, DeviceArray, @moon_tensor_check.PackedTensor) -> Upload raise @moon_tensor_check.InputError
