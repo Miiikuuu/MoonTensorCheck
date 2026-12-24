@@ -58,10 +58,25 @@ fn Handle::request(self : Handle, header : Json) -> Unit raise @mtc.InputError {
 }
 
 ///|
-fn Handle::response(self : Handle) -> Json raise @mtc.InputError {
+fn Handle::response(
+  self : Handle,
+  preserve_number_repr~ : Bool = false,
+) -> Json raise @mtc.InputError {
   let data = self.receive(-1)
   self.check()
-  let doc = @json.parse(@utf8.decode_lossy(data), reject_duplicate_keys=true) catch {
+  decode_response(data, preserve_number_repr~)
+}
+
+///|
+fn decode_response(
+  data : Bytes,
+  preserve_number_repr~ : Bool,
+) -> Json raise @mtc.InputError {
+  let doc = @json.parse(
+    @utf8.decode_lossy(data),
+    preserve_number_repr~,
+    reject_duplicate_keys=true,
+  ) catch {
     e => raise @mtc.InvalidInput("invalid Python response: \{e}")
   }
   if doc is Object(fields) && fields.get("error") is Some(String(reason)) {

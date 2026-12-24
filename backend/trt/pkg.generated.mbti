@@ -4,6 +4,7 @@ package "Miiikuuu/moon_tensor_check/backend/trt"
 import {
   "Miiikuuu/moon_tensor_check",
   "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
   "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",
@@ -21,7 +22,9 @@ pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], fp16? : Bool, bf16
 
 pub fn inspect(Source, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
 
-pub fn network(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
+pub fn network(Source, settings? : Options, attributes? : Bool) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn onnx_like_from_network(@json.Json) -> @onnx.Model raise @moon_tensor_check.InputError
 
 pub fn open_packed(Source, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
 

@@ -35,7 +35,7 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx target/trt-dem
 moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt --threads 1 --input-shapes 'x:[4,2]' --load-timing-cache target/trt-demo/timings.bin --save-engine target/trt-demo/fixed.plan --iterations 3 --warm-up 1 --atol 0 --rtol 0 --json
 ```
 
-Expect 5/5 streamed and 3/3 cached matches for this FP32 example. Exact agreement is model-dependent. For a new model, choose tolerances using its reference outputs. `inspect capability` returns 1 for unsupported graphs, with parser diagnostics. An accepted graph still needs a successful build. `inspect model MODEL.onnx --trt` lists the network before optimization.
+Expect 5/5 streamed and 3/3 cached matches for this FP32 example. Exact agreement is model-dependent. For a new model, choose tolerances using its reference outputs. `inspect capability` returns 1 for unsupported graphs, with parser diagnostics. An accepted graph still needs a successful build. `inspect model MODEL.onnx --trt` lists the network before optimization. [Export the network for offline viewing](NETWORK.md#english) to inspect layer connections and selected attributes without retaining any weights.
 
 Repeat the min, opt and max groups to build multiple profiles, then select a zero-based `--optimization-profile N`. Without profile groups, `--input-shapes` fixes the supplied inputs. Other dynamic extents default to 1. For a shape tensor, supply values in the profile and use `--values` for execution. Only linear CPU and device I/O are supported. The backend handles FP32, FP16, BF16, INT8, UINT8, INT32, INT64 and bool, including data-dependent output sizes. Use [packed sessions](../backend/trt/runner.mbt) to keep raw bytes and preserve integer precision.
 
@@ -104,7 +104,7 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx target/trt-dem
 moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt --threads 1 --input-shapes 'x:[4,2]' --load-timing-cache target/trt-demo/timings.bin --save-engine target/trt-demo/fixed.plan --iterations 3 --warm-up 1 --atol 0 --rtol 0 --json
 ```
 
-本例使用 FP32，流式运行应通过 5 轮，缓存运行应通过 3 轮。其他模型是否能完全一致取决于具体计算，请根据参考输出设置容差。`inspect capability` 遇到不支持的图会输出诊断并返回 1。通过解析后仍须验证能否成功构建。`inspect model MODEL.onnx --trt` 可查看优化前的网络。
+本例使用 FP32，流式运行应通过 5 轮，缓存运行应通过 3 轮。其他模型是否能完全一致取决于具体计算，请根据参考输出设置容差。`inspect capability` 遇到不支持的图会输出诊断并返回 1。通过解析后仍须验证能否成功构建。`inspect model MODEL.onnx --trt` 可查看优化前的网络。还可[导出网络并离线查看](NETWORK.md#简体中文)，检查层间连接和部分属性，快照中不含权重。
 
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。目前支持主机和设备上的线性输入输出，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 

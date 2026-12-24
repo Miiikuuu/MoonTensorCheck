@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-fn converts_engine(args : ArrayView[String]) -> Bool {
+fn converts_trt(args : ArrayView[String]) -> Bool {
   let mut by_path = false
   for i, arg in args {
     if i + 1 < args.length() {
       if arg == "--convert-to" {
-        return args[i + 1] is ("trt" | "engine" | "tensorrt")
+        return args[i + 1]
+          is ("trt" | "engine" | "tensorrt" | "onnx-like-trt-network")
       }
       if arg is ("-o" | "--output") && engine_path(args[i + 1]) {
         by_path = true
@@ -83,7 +84,7 @@ async fn TrtArgs::build_engine(
 }
 
 ///|
-async fn convert_engine(
+async fn convert_trt(
   argv : ArrayView[String],
   tf_source? : TfExportArgs,
 ) -> Int32 {
@@ -119,7 +120,7 @@ async fn convert_engine(
       }
       "--convert-to" if kind is None &&
         i + 1 < args.length() &&
-        args[i + 1] is ("trt" | "engine" | "tensorrt") => {
+        args[i + 1] is ("trt" | "engine" | "tensorrt" | "onnx-like-trt-network") => {
         kind = Some(args[i + 1])
         continue i + 2
       }
@@ -143,7 +144,36 @@ async fn convert_engine(
     !trt.flags.contains("--allow-host-code") else {
     raise @mtc.InvalidInput(trt_usage)
   }
-  require_calibration_options(trt, generation, inputs)
+  let snapshot = kind == Some("onnx-like-trt-network")
+  if snapshot {
+    guard !trt.has_builder_args() && generation.is_empty() && inputs.is_empty() else {
+      raise @mtc.InvalidInput(
+        "network visualization does not build an engine or accept calibration inputs",
+      )
+    }
+    guard !target.is_blank() && !@fs.exists(target) else {
+      raise @mtc.InvalidInput(
+        "expected an unused network visualization destination",
+      )
+    }
+    if tf_source is None && file.to_lower().has_suffix(".json") {
+      guard trt.is_empty() && device is None && files.directory is None else {
+        raise @mtc.InvalidInput(
+          "saved network descriptions cannot use parser, plugin or device options",
+        )
+      }
+      let network = @json.parse(
+        @fs.read_text(file),
+        preserve_number_repr=true,
+        reject_duplicate_keys=true,
+      ) catch {
+        e => raise @mtc.InvalidInput("invalid network JSON: \{e}")
+      }
+      return files.save_network_view(target, network, json~)
+    }
+  } else {
+    require_calibration_options(trt, generation, inputs)
+  }
   let settings = trt.settings(device)
   let model : @trt.Source = if tf_source is Some(source) {
     Memory(
@@ -153,6 +183,13 @@ async fn convert_engine(
     Memory(load_graph(file, directory=dir).serialize())
   } else {
     File(file)
+  }
+  if snapshot {
+    return files.save_network_view(
+      target,
+      @trt.network(model, settings~, attributes=true),
+      json~,
+    )
   }
   let built = trt.build_engine(
     model,
@@ -226,7 +263,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       !path.to_lower().has_suffix(".onnx") =>
       @trt.inspect(File(path), settings~, layers~)
     ("model", Some(path)) if metadata is None && dump is None =>
-      @trt.network(File(path), settings~)
+      @trt.network(File(path), settings~, attributes=layers)
     ("capability", Some(path)) => @trt.capability(File(path), settings~)
     _ => raise @mtc.InvalidInput(trt_usage)
   }

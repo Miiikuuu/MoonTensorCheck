@@ -57,6 +57,8 @@ async fn save(
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
+  #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
+  #|       VIEW.onnx only describes the TensorRT network for visualization.
   #|       moontensorcheck convert --tf TRUSTED_MODEL -o OUTPUT.onnx [--opset N]
   #|       moontensorcheck convert --tf TRUSTED_MODEL -o OUTPUT.engine|OUTPUT.rtx
   #|  --tf-inputs NAME... --tf-outputs NAME...    Bind [ALIAS=]PORT for export
@@ -81,16 +83,16 @@ async fn convert(args : ArrayView[String]) -> Int32 {
     if converts_rtx(rest[:]) {
       return rtx_command("convert", rest[:], tf_source~)
     }
-    if converts_engine(rest[:]) {
-      return convert_engine(rest[:], tf_source~)
+    if converts_trt(rest[:]) {
+      return convert_trt(rest[:], tf_source~)
     }
     return convert_graph(rest[:], tf_source~)
   }
   if converts_rtx(args) {
     return rtx_command("convert", args)
   }
-  if converts_engine(args) {
-    return convert_engine(args)
+  if converts_trt(args) {
+    return convert_trt(args)
   }
   if !args.contains("-h") &&
     !args.contains("--help") &&

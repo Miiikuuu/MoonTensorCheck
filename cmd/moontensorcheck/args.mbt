@@ -16,6 +16,7 @@ let usage =
   #|       moontensorcheck run MODEL.onnx --onnxrt --rtx
   #|       moontensorcheck inspect capability MODEL.onnx [--json]
   #|       moontensorcheck convert MODEL.onnx -o MODEL.engine [--convert-to trt]
+  #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
   #|       moontensorcheck run MODEL.engine | MODEL.onnx --onnxrt --trt
   #|       moontensorcheck inspect model MODEL.onnx [--graph] [--json]
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]

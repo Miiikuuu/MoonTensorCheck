@@ -3,6 +3,8 @@
 ///|
 let trt_usage =
   #|Usage: moontensorcheck convert MODEL.onnx --convert-to trt -o MODEL.engine
+  #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
+  #|       TensorRT network views are for visualization only. Do not run them.
   #|       moontensorcheck run MODEL.onnx [--onnxrt] --trt [--save-engine MODEL.engine]
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck inspect runtime --trt

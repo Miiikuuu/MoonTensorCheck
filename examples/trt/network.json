@@ -1,0 +1,92 @@
+{
+  "name": "score",
+  "inputs": [
+    {
+      "name": "scores",
+      "dtype": "float32",
+      "shape": [
+        -1,
+        4
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "best",
+      "dtype": "float32",
+      "shape": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "index",
+      "dtype": "int32",
+      "shape": [
+        -1,
+        1
+      ]
+    }
+  ],
+  "shape_inputs": [],
+  "layers": [
+    {
+      "index": 0,
+      "name": "positive",
+      "op": "ACTIVATION",
+      "type": 2,
+      "precision_eligible": true,
+      "inputs": [
+        "scores"
+      ],
+      "outputs": [
+        {
+          "name": "relu_out",
+          "dtype": "float32",
+          "shape": [
+            -1,
+            4
+          ]
+        }
+      ],
+      "attributes": {
+        "type": "RELU",
+        "alpha": 0.0,
+        "beta": 0.0
+      }
+    },
+    {
+      "index": 1,
+      "name": "rank",
+      "op": "TOPK",
+      "type": 15,
+      "precision_eligible": true,
+      "inputs": [
+        "relu_out"
+      ],
+      "outputs": [
+        {
+          "name": "best",
+          "dtype": "float32",
+          "shape": [
+            -1,
+            1
+          ]
+        },
+        {
+          "name": "index",
+          "dtype": "int32",
+          "shape": [
+            -1,
+            1
+          ]
+        }
+      ],
+      "attributes": {
+        "op": "MAX",
+        "axes": 2,
+        "k": 1
+      }
+    }
+  ]
+}

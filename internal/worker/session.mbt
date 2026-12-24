@@ -52,7 +52,9 @@ pub fn start(
       }
     }
   }
-  let info = handle.response()
+  // Preserve types in reusable model metadata. Per-inference shape and
+  // timing responses are consumed immediately and need no number strings.
+  let info = handle.response(preserve_number_repr=true)
   let inputs = @mtc.parse_metadata(info.stringify())
   { handle, inputs, info, }
 }

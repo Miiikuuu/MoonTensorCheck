@@ -80,8 +80,9 @@ fn make_node(
   name : String,
   domain : String,
   attributes : Map[String, AttributeValue],
+  allow_no_outputs~ : Bool = false,
 ) -> Value raise @mtc.InputError {
-  guard !op.is_blank() && !outputs.is_empty() else {
+  guard !op.is_blank() && (allow_no_outputs || !outputs.is_empty()) else {
     raise @mtc.InvalidInput("node requires an operator and output names")
   }
   let node : Message = { fields: [], }

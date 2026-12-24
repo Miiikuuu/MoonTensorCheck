@@ -11,6 +11,8 @@ import {
 // Values
 pub fn attribute_value(@json.Json) -> AttributeValue raise @moon_tensor_check.InputError
 
+pub fn graph_snapshot(String, ArrayView[NodeSpec], inputs~ : ArrayView[@common.TensorSpec], outputs~ : ArrayView[@common.TensorSpec], values? : ArrayView[@common.TensorSpec]) -> Model raise @moon_tensor_check.InputError
+
 pub fn load_failure(String) -> LintReport
 
 pub fn parse(BytesView) -> Model raise @moon_tensor_check.InputError

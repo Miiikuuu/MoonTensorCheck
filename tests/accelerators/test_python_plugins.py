@@ -118,6 +118,24 @@ class PythonPlugins(unittest.TestCase):
         nodes = onnx.load(self.copy).graph.node
         self.assertEqual(sum(n.op_type == "Copy" and n.domain == "mtc" for n in nodes), 2)
 
+    def test_network_view_with_python_plugin_and_offline_replay(self):
+        fmt = ["--convert-to", "onnx-like-trt-network"]
+        view = self.demo / "plugin-view.onnx"
+        replay = self.demo / "replayed.onnx"
+        saved = self.demo / "network.json"
+        call("convert", self.copy, *fmt, "-o", view, "--python-plugins", PLUGIN, status=2)
+        self.assertFalse(view.exists())
+        call("convert", self.copy, *fmt, "-o", view, *TRUST)
+        model = onnx.load(view)
+        self.assertEqual(sum(n.op_type.startswith("PLUGIN") for n in model.graph.node), 2)
+        text = call(
+            "inspect", "model", self.copy, "--trt", "--show", "layers", "--json", *TRUST
+        )
+        saved.write_text(text)
+        with patch.dict(os.environ, MTC_TRT_BRIDGE="/missing/bridge.so"):
+            call("convert", saved, *fmt, "-o", replay)
+        self.assertEqual(view.read_bytes(), replay.read_bytes())
+
     def test_cross_loading_and_fresh_process_registration(self):
         network = report("inspect", "model", self.copy, "--trt", *TRUST)
         self.assertGreaterEqual(len(network["layers"]), 4)

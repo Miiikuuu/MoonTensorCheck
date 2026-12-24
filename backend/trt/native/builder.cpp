@@ -51,49 +51,6 @@ static Json capability(nvonnxparser::IParser &parser, MtcTrtView model,
   return result;
 }
 
-static Json network_info(INetworkDefinition &network) {
-  auto layers = Json::array();
-  for (int i = 0; i < network.getNbLayers(); ++i) {
-    auto *layer = network.getLayer(i);
-    auto inputs = Json::array();
-    auto outputs = Json::array();
-    bool eligible =
-        layer->getType() != LayerType::kCONSTANT && layer->getNbOutputs() > 0;
-    for (int j = 0; j < layer->getNbInputs(); ++j) {
-      auto *t = layer->getInput(j);
-      if (t)
-        inputs.push_back(t->getName());
-    }
-    for (int j = 0; j < layer->getNbOutputs(); ++j) {
-      auto *t = layer->getOutput(j);
-      eligible &=
-          t && t->isExecutionTensor() &&
-          (t->getType() == DataType::kFLOAT ||
-           t->getType() == DataType::kHALF || t->getType() == DataType::kBF16 ||
-           t->getType() == DataType::kINT8);
-      if (t)
-        outputs.push_back({{"name", t->getName()},
-                           {"shape", dimensions(t->getDimensions())},
-                           {"dtype", type_name(t->getType())}});
-    }
-    layers.push_back({{"name", layer->getName()},
-                      {"type", static_cast<int>(layer->getType())},
-                      {"index", i},
-                      {"precision_eligible", eligible},
-                      {"inputs", inputs},
-                      {"outputs", outputs}});
-  }
-  auto shapes = Json::array();
-  for (int i = 0; i < network.getNbInputs(); ++i) {
-    auto *input = network.getInput(i);
-    if (input->isShapeTensor())
-      shapes.push_back(input->getName());
-  }
-  return Json{{"name", network.getName()},
-              {"layers", layers},
-              {"shape_inputs", shapes}};
-}
-
 static IOptimizationProfile *add_profiles(IBuilder &builder,
                                           INetworkDefinition &network,
                                           IBuilderConfig &config,
@@ -250,7 +207,7 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     throw std::runtime_error("ONNX parser rejected graph: " +
                              errors(*parser).dump());
   if (cfg.at("action") == "network") {
-    info = network_info(*network).dump();
+    info = network_info(*network, cfg.value("network_attributes", false)).dump();
     return;
   }
   std::unique_ptr<Selector> selector;

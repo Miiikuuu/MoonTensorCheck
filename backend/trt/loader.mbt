@@ -60,6 +60,7 @@ fn acquire(
   settings : Options?,
   build? : Config,
   layers~ : Bool = false,
+  attributes~ : Bool = false,
 ) -> Connection raise @mtc.InputError {
   let opts = if settings is Some(x) { x } else { options() }
   let (path, data) = match source {
@@ -78,6 +79,7 @@ fn acquire(
     "profile": @json.to_json(opts.profile),
     "plugins": @json.to_json(opts.plugins),
     "host_code": @json.to_json(opts.host_code),
+    "network_attributes": @json.to_json(attributes),
     "build": if build is Some(spec) {
       @json.to_json(spec)
     } else {
@@ -131,11 +133,20 @@ pub fn runtime(settings? : Options) -> Json raise @mtc.InputError {
 
 ///|
 /// Parse an ONNX network and return its TensorRT layers before optimization.
+/// Include selected scalar and vector parameters with attributes=true.
+/// Constant weights are never embedded in the report.
 pub fn network(
   source : Source,
   settings? : Options,
+  attributes~ : Bool = false,
 ) -> Json raise @mtc.InputError {
-  let handle = acquire("network", Some(source), settings, build=config())
+  let handle = acquire(
+    "network",
+    Some(source),
+    settings,
+    build=config(),
+    attributes~,
+  )
   defer handle.close()
   handle.json()
 }

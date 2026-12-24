@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- Export a [TensorRT network view](docs/NETWORK.md#english) before optimization using `convert --convert-to onnx-like-trt-network`. Inspect a saved JSON network offline and render a local HTML graph with the MoonBit CLI. The visualization omits weights and cannot run inference.
+- Preserve typed layer attributes, dynamic dimensions, multiple outputs and low-bit port types. Keep numeric representations intact across the optional Python worker so offline replay reproduces the direct export.
+- Compare views with Polygraphy and verify the bilingual walkthrough, external weights and Python plugin replay. Rebuild the optional TensorRT module for the new inspection fields.
+
 ## 0.17.0
 
 - Load trusted TensorRT plan files with a seekable reader. Host reads go directly to the SDK, and device reads share at most 1 MiB of pinned memory per active reader.

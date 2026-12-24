@@ -51,6 +51,7 @@ public:
 extern Logger logger;
 Bytes read_file(const std::string &path);
 Json dimensions(const Dims &shape);
+Json network_info(nvinfer1::INetworkDefinition &network, bool attributes);
 const char *type_name(nvinfer1::DataType type);
 
 class Buffer final : public nvinfer1::IOutputAllocator {

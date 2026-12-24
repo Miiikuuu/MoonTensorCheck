@@ -43,6 +43,14 @@ fn port_value(port : @mtc.TensorSpec) -> Value raise @mtc.InputError {
   guard @mtc.DataType::parse(port.dtype) is Some(dtype) else {
     raise @mtc.InvalidInput("unsupported ONNX port type: \{port.dtype}")
   }
+  typed_port_value(port, dtype.onnx())
+}
+
+///|
+fn typed_port_value(
+  port : @mtc.TensorSpec,
+  code : Int32,
+) -> Value raise @mtc.InputError {
   let shape : Message = { fields: [], }
   for dim in port.shape {
     let item : Message = { fields: [], }
@@ -58,7 +66,7 @@ fn port_value(port : @mtc.TensorSpec) -> Value raise @mtc.InputError {
   }
   let tensor : Message = {
     fields: [
-      { tag: 1, value: Number(dtype.onnx().to_uint64()), },
+      { tag: 1, value: Number(code.to_uint64()), },
       { tag: 2, value: shape.nested(), },
     ],
   }
