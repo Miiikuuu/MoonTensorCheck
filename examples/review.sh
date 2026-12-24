@@ -7,11 +7,16 @@ cd "$(dirname "$0")/.."
 if [[ $# == 0 ]]; then
     moon build -j 1 cmd/moontensorcheck
     cli=_build/native/debug/build/cmd/moontensorcheck/moontensorcheck.exe
-elif [[ $# == 1 && $1 == --release ]]; then
-    moon build --release -j 1 cmd/moontensorcheck
+elif [[ $# == 1 && $1 == --built-release ]]; then
+    # CI has just built the full project. Reuse that exact executable.
     cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
 else
-    printf '%s\n' 'Usage: bash examples/review.sh [--release]' >&2
+    printf '%s\n' 'Usage: bash examples/review.sh [--built-release]' >&2
+    exit 2
+fi
+
+if [[ ! -x "$cli" ]]; then
+    printf 'Missing CLI %s. Run without --built-release to build it.\n' "$cli" >&2
     exit 2
 fi
 
