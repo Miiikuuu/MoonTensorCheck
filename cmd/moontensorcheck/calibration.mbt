@@ -103,7 +103,7 @@ async fn TrtArgs::calibrator(
     let shape_inputs = Map([])
     if !profiles.is_empty() {
       if metadata.inputs.any(input => input.dtype is ("int32" | "int64")) {
-        guard @trt.network(source, settings~) is Object(info) &&
+        guard self.parsed_network(source, settings) is Object(info) &&
           info.get("shape_inputs") is Some(Array(names)) else {
           raise @mtc.InvalidInput("missing calibration shape metadata")
         }

@@ -53,7 +53,7 @@ Check that `selected_outputs` contains `positive` and `sum`, and that all three 
 
 Use `--trt-outputs 'pos*' sum` for names or shell-style patterns. Quote wildcards. A single `'*'` or `mark all` skips constants, shape layers and internal loop or conditional results. Alternatively, `--trt-outputs-by-type` selects case-insensitive TensorRT layer types in the specified order. `--trt-exclude-outputs` applies last, using the original outputs when provided alone. Duplicates are removed in first-match order. A missing literal name, an absent layer type or an empty final selection is an error.
 
-Selections apply to a live ONNX parser and to newly built engines, including [Python plugins](PYTHON_PLUGINS.md#english). A saved JSON snapshot or serialized engine cannot be relabeled by these flags. Marking many intermediate layers can change fusion, timing and memory use. Choose a small subset when debugging large models. The MoonBit equivalent is `let outputs = @trt.select_outputs(names=["pos*", "sum"])` with `@trt.network(File(path), outputs~)` or `@trt.config(outputs~)`. See the [cross-tool checks](../tests/accelerators/test_outputs.py).
+Apply [I/O datatypes and formats](TRT_IO.md#english) to the final set of ports. Selections apply to a live ONNX parser and to newly built engines, including [Python plugins](PYTHON_PLUGINS.md#english). A saved JSON snapshot or serialized engine cannot be relabeled by these flags. Marking many intermediate layers can change fusion, timing and memory use. Choose a small subset when debugging large models. The MoonBit equivalent is `let outputs = @trt.select_outputs(names=["pos*", "sum"])` with `@trt.network(File(path), outputs~)` or `@trt.config(outputs~)`. See the [cross-tool checks](../tests/accelerators/test_outputs.py).
 
 ## 简体中文
 
@@ -106,4 +106,4 @@ $cli run target/view/demo/changed.onnx --onnxrt --trt --onnx-outputs positive su
 
 用 `--trt-outputs 'pos*' sum` 指定名称或通配模式。请给通配符加引号。单独使用 `'*'` 或 `mark all` 时跳过常量、形状层及循环或条件分支的内部结果。也可用 `--trt-outputs-by-type` 按指定顺序选择 TensorRT 层类型，类型名忽略大小写。`--trt-exclude-outputs` 最后执行，单独使用时从原输出中排除。重复命中以首次为准。不存在的明确名称、没有对应输出的层类型或空的最终选择都会报错。
 
-这些选项适用于实时解析的 ONNX 网络和新构建的引擎，包括[使用 Python 插件](PYTHON_PLUGINS.md#简体中文)的场景。已保存的 JSON 快照和已构建的引擎无法重新指定输出。标记大量中间层会影响算子融合、耗时和内存占用，排查大模型时请优先选择少数层。MoonBit 可用 `let outputs = @trt.select_outputs(names=["pos*", "sum"])`，再通过 `@trt.network(File(path), outputs~)` 或 `@trt.config(outputs~)` 传入。详见[跨工具对照测试](../tests/accelerators/test_outputs.py)。
+可为选定的端口设置[输入输出类型和布局](TRT_IO.md#简体中文)。这些选项适用于实时解析的 ONNX 网络和新构建的引擎，包括[使用 Python 插件](PYTHON_PLUGINS.md#简体中文)的场景。已保存的 JSON 快照和已构建的引擎无法重新指定输出。标记大量中间层会影响算子融合、耗时和内存占用，排查大模型时请优先选择少数层。MoonBit 可用 `let outputs = @trt.select_outputs(names=["pos*", "sum"])`，再通过 `@trt.network(File(path), outputs~)` 或 `@trt.config(outputs~)` 传入。详见[跨工具对照测试](../tests/accelerators/test_outputs.py)。

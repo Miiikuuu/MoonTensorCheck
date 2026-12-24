@@ -236,11 +236,16 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   std::vector<std::string> selected;
   if (options.contains("outputs") && !options.at("outputs").is_null())
     selected = modify_outputs(*network, options.at("outputs"));
+  Json io;
+  if (options.contains("io") && !options.at("io").is_null())
+    io = configure_io(*network, options.at("io"));
   if (cfg.at("action") == "network") {
     auto result =
         network_info(*network, cfg.value("network_attributes", false));
     if (!selected.empty())
       result["selected_outputs"] = selected;
+    if (!io.is_null())
+      result["io_constraints"] = std::move(io);
     info = result.dump();
     return;
   }
@@ -304,6 +309,8 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     result["preview_features"] = options.at("preview_features");
   if (!selected.empty())
     result["selected_outputs"] = selected;
+  if (!io.is_null())
+    result["io_constraints"] = std::move(io);
   info = result.dump();
 }
 } // namespace mtc

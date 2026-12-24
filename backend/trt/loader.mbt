@@ -141,18 +141,21 @@ pub fn network(
   source : Source,
   settings? : Options,
   outputs? : OutputSelection,
+  io? : IOConstraints,
+  strongly_typed~ : Bool = false,
   attributes~ : Bool = false,
 ) -> Json raise @mtc.InputError {
   let handle = acquire(
     "network",
     Some(source),
     settings,
-    build=config(outputs?),
+    build=config(outputs?, io?, strongly_typed~),
     attributes~,
   )
   defer handle.close()
   let result = handle.json()
   verify_selection(result, outputs)
+  verify_io(result, io)
   result
 }
 
@@ -180,6 +183,7 @@ pub fn build(
   defer handle.close()
   let metadata = handle.json()
   verify_selection(metadata, spec.outputs)
+  verify_io(metadata, spec.io)
   guard metadata is Object(fields) else {
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
   }

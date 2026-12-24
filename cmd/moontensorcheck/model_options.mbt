@@ -39,6 +39,8 @@ let model_usage =
   #|  --trt-outputs NAME...          Select outputs on a parsed TensorRT network
   #|  --trt-outputs-by-type TYPE...  Select by TensorRT layer type
   #|  --trt-exclude-outputs NAME...  Exclude TensorRT output names or patterns
+  #|  --tensor-datatypes NAME:TYPE... --all-tensor-datatypes TYPE
+  #|  --tensor-formats NAME:[FMT,...]... --all-tensor-formats FMT...
   #|  --onnx-outputs-by-type OP...   Select intermediate outputs by operator
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory

@@ -56,6 +56,8 @@ std::vector<std::string> modify_outputs(nvinfer1::INetworkDefinition &network,
                                         const Json &settings);
 Json network_info(nvinfer1::INetworkDefinition &network, bool attributes);
 const char *type_name(nvinfer1::DataType type);
+const char *format_name(nvinfer1::TensorFormat format);
+Json configure_io(nvinfer1::INetworkDefinition &network, const Json &rules);
 
 class Buffer final : public nvinfer1::IOutputAllocator {
   void *device_{};

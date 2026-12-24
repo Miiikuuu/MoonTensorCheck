@@ -34,6 +34,10 @@ const char *type_name(DataType type) {
     return "int4";
   case DataType::kFP4:
     return "fp4";
+#if NV_TENSORRT_VERSION >= 101600
+  case DataType::kE8M0:
+    return "e8m0";
+#endif
   default:
     return "unsupported";
   }

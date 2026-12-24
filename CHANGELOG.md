@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- [Constrain TensorRT I/O types and layouts](docs/TRT_IO.md#english) by tensor name or across every port, after intermediate output selection. Support network inspection, snapshots, engine builds and trusted Python plugins.
+- Record accepted constraints and report the actual engine layout and vectorized dimension. Validate incompatible names and settings before saving artifacts.
+
 ## 0.21.0
 
 - Control [TensorRT execution memory](docs/TRT_MEMORY.md#english) with static, per-profile and runtime activation allocation. Inspect memory bounds without creating a context and query required and reserved bytes in live packed sessions, including plugin workers.

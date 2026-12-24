@@ -116,12 +116,15 @@ void Session::load(const Json &cfg, MtcTrtView source) {
     const auto dtype = engine->getTensorDataType(name);
     const auto shape = engine->getTensorShape(name);
     const auto *format = engine->getTensorFormatDesc(name, profile);
-    Json port{{"name", name},
-              {"dtype", type_name(dtype)},
-              {"shape", dimensions(shape)},
-              {"location", host ? "host" : "device"},
-              {"format", format ? format : ""},
-              {"shape_inference", engine->isShapeInferenceIO(name)}};
+    Json port{
+        {"name", name},
+        {"dtype", type_name(dtype)},
+        {"shape", dimensions(shape)},
+        {"location", host ? "host" : "device"},
+        {"format", format ? format : ""},
+        {"format_name", format_name(engine->getTensorFormat(name, profile))},
+        {"vectorized_dim", engine->getTensorVectorizedDim(name, profile)},
+        {"shape_inference", engine->isShapeInferenceIO(name)}};
     if (input) {
       for (int p = 0; p < count; ++p)
         description["profiles"][p][name] = ranges(*engine, name, p);

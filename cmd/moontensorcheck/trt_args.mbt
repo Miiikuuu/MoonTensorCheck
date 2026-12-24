@@ -18,6 +18,10 @@ let trt_usage =
   #|  --trt-outputs NAME...              Output names, patterns, or '*' for layer outputs
   #|  --trt-outputs-by-type TYPE...      Select by TensorRT layer type instead
   #|  --trt-exclude-outputs NAME...      Remove names or patterns after selection
+  #|  --tensor-datatypes NAME:TYPE...    Override named network input or output types
+  #|  --all-tensor-datatypes TYPE        Set every network I/O datatype
+  #|  --tensor-formats NAME:[FMT,...]... Allowed formats for named network ports
+  #|  --all-tensor-formats FMT...        Allowed formats for all network ports
   #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
   #|  --weight-streaming                 Enable streaming in a strongly typed engine
   #|  --weight-streaming-budget SIZE     Run/inspect a plan with -2, -1, bytes or 0..100%
@@ -47,6 +51,7 @@ priv struct TrtArgs {
   python_plugins : Array[String]
   precisions : Map[String, String]
   output_options : Map[String, Array[String]]
+  io_options : Map[String, Array[String]]
 }
 
 ///|
@@ -60,6 +65,7 @@ fn TrtArgs::new() -> TrtArgs {
     python_plugins: [],
     precisions: {},
     output_options: {},
+    io_options: {},
   }
 }
 
@@ -163,16 +169,32 @@ fn TrtArgs::consume(
       self.values[flag] = args[i + 1]
       i + 2
     }
-    "--trt-outputs" | "--trt-outputs-by-type" | "--trt-exclude-outputs" => {
-      let end = list_end(args, i + 1)
+    "--trt-outputs"
+    | "--trt-outputs-by-type"
+    | "--trt-exclude-outputs"
+    | "--tensor-datatypes"
+    | "--all-tensor-datatypes"
+    | "--tensor-formats"
+    | "--all-tensor-formats" => {
+      let limit = list_end(args, i + 1)
+      let end = if flag == "--all-tensor-datatypes" {
+        limit.min(i + 2)
+      } else {
+        limit
+      }
       guard end > i + 1 else {
         raise @mtc.InvalidInput("missing value for \{flag}")
       }
-      if !self.output_options.contains(flag) {
-        self.output_options[flag] = []
+      let group = if flag.has_prefix("--trt-") {
+        self.output_options
+      } else {
+        self.io_options
+      }
+      if !group.contains(flag) {
+        group[flag] = []
       }
       for value in args[i + 1:end] {
-        self.output_options[flag].push(value)
+        group[flag].push(value)
       }
       end
     }
@@ -345,6 +367,7 @@ fn TrtArgs::builder(
   @trt.config(
     profiles=self.profiles(sample),
     outputs?=self.selection(),
+    io?=self.io(),
     fp16=self.flags.contains("--fp16"),
     bf16=self.flags.contains("--bf16"),
     tf32=self.flags.contains("--tf32"),
@@ -388,15 +411,21 @@ fn TrtArgs::selection(
 ///|
 fn TrtArgs::has_builder_args(
   self : TrtArgs,
-  allow_selection~ : Bool = false,
+  allow_network~ : Bool = false,
 ) -> Bool {
-  (!allow_selection && !self.output_options.is_empty()) ||
+  (
+    !allow_network &&
+    (!self.output_options.is_empty() || !self.io_options.is_empty())
+  ) ||
   !self.shapes.is_empty() ||
   self.preview_features is Some(_) ||
   !self.precisions.is_empty() ||
   self.flags
   .keys()
-  .any(k => !(k is ("--trt" | "--allow-host-code" | "--allow-python"))) ||
+  .any(k => {
+    !(k is ("--trt" | "--allow-host-code" | "--allow-python")) &&
+    !(allow_network && k == "--strongly-typed")
+  }) ||
   self.values
   .keys()
   .any(k => {
@@ -411,6 +440,7 @@ fn TrtArgs::has_builder_args(
 fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.flags.is_empty() &&
   self.output_options.is_empty() &&
+  self.io_options.is_empty() &&
   self.values.is_empty() &&
   self.preview_features is None &&
   self.shapes.is_empty() &&

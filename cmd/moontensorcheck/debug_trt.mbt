@@ -49,7 +49,7 @@ fn DebugBuilder::trial(
 fn DebugBuilder::eligible(
   self : DebugBuilder,
 ) -> Array[String] raise @mtc.InputError {
-  guard @trt.network(self.model, settings=self.settings) is Object(network) &&
+  guard self.args.parsed_network(self.model, self.settings) is Object(network) &&
     network.get("layers") is Some(Array(layers)) else {
     raise @mtc.InvalidInput("missing TensorRT network layers")
   }

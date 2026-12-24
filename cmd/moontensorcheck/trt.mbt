@@ -147,7 +147,7 @@ async fn convert_trt(
   }
   let snapshot = kind == Some("onnx-like-trt-network")
   if snapshot {
-    guard !trt.has_builder_args(allow_selection=true) &&
+    guard !trt.has_builder_args(allow_network=true) &&
       generation.is_empty() &&
       inputs.is_empty() else {
       raise @mtc.InvalidInput(
@@ -190,7 +190,7 @@ async fn convert_trt(
   if snapshot {
     return files.save_network_view(
       target,
-      @trt.network(model, settings~, attributes=true, outputs?=trt.selection()),
+      trt.parsed_network(model, settings, attributes=true),
       json~,
     )
   }
@@ -259,7 +259,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let parsed_network = command == "model" &&
     source is Some(path) &&
     path.to_lower().has_suffix(".onnx")
-  guard !trt.has_builder_args(allow_selection=parsed_network) else {
+  guard !trt.has_builder_args(allow_network=parsed_network) else {
     raise @mtc.InvalidInput("inspect does not accept builder options")
   }
   guard !trt.has_memory_options() || (command == "model" && !parsed_network) else {
@@ -274,12 +274,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       !path.to_lower().has_suffix(".onnx") =>
       @trt.inspect(File(path), settings~, layers~)
     ("model", Some(path)) if metadata is None && dump is None =>
-      @trt.network(
-        File(path),
-        settings~,
-        attributes=layers,
-        outputs?=trt.selection(),
-      )
+      trt.parsed_network(File(path), settings, attributes=layers)
     ("capability", Some(path)) => @trt.capability(File(path), settings~)
     _ => raise @mtc.InvalidInput(trt_usage)
   }

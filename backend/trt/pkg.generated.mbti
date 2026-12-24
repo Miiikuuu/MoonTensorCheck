@@ -18,11 +18,13 @@ pub fn calibration(feed? : CalibrationFeed, cache? : Bytes, algorithm? : String,
 
 pub fn capability(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
 
-pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], outputs? : OutputSelection, fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, weight_streaming? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, preview_features? : ReadOnlyArray[String], verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
+pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], outputs? : OutputSelection, io? : IOConstraints, fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, weight_streaming? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, preview_features? : ReadOnlyArray[String], verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
 
 pub fn inspect(Source, settings? : Options, layers? : Bool) -> @json.Json raise @moon_tensor_check.InputError
 
-pub fn network(Source, settings? : Options, outputs? : OutputSelection, attributes? : Bool) -> @json.Json raise @moon_tensor_check.InputError
+pub fn io_constraints(datatypes? : Map[String, String], formats? : Map[String, ReadOnlyArray[String]], all_datatypes? : String, all_formats? : ArrayView[String]) -> IOConstraints raise @moon_tensor_check.InputError
+
+pub fn network(Source, settings? : Options, outputs? : OutputSelection, io? : IOConstraints, strongly_typed? : Bool, attributes? : Bool) -> @json.Json raise @moon_tensor_check.InputError
 
 pub fn onnx_like_from_network(@json.Json) -> @onnx.Model raise @moon_tensor_check.InputError
 
@@ -65,6 +67,9 @@ pub fn CalibrationFeed::push(Self, @comparator.Tensors) -> Unit raise @moon_tens
 
 #derive(@json.ToJson)
 type Config
+
+#derive(@json.ToJson)
+type IOConstraints
 
 type Options
 
