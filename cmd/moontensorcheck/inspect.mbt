@@ -3,7 +3,7 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
-  #|       moontensorcheck inspect runtime [--trt | --rtx] [--json]
+  #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx] [--json]
   #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
   #|       moontensorcheck inspect tactics REPLAY.json [--json]
   #|       moontensorcheck inspect diff-tactics --good PATH --bad PATH [--json]
@@ -20,6 +20,22 @@ let inspect_usage =
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
   if !args.is_empty() && args[0] is ("tactics" | "diff-tactics") {
     return inspect_tactics(args)
+  }
+  if args is ["runtime", .. flags] && flags.contains("--cuda") {
+    guard flags is ["--cuda"] ||
+      flags is ["--cuda", "--json"] ||
+      flags is ["--json", "--cuda"] else {
+      raise @mtc.InvalidInput(inspect_usage)
+    }
+    let info = @cuda.runtime()
+    if flags.contains("--json") {
+      println(@json.to_json(info).stringify())
+    } else {
+      println(
+        "CUDA runtime \{info.runtime_version} driver API \{info.driver_version} devices \{info.device_count}",
+      )
+    }
+    return 0
   }
   if args is [action, .. tail] &&
     action is ("runtime" | "model") &&

@@ -1,0 +1,20 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/int",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "native-stub": [ "runtime.c" ],
+)
+
+import {
+  "moonbitlang/core/test",
+} for "test"
+
+import {
+  "moonbitlang/core/test",
+} for "wbtest"

@@ -16,3 +16,5 @@ cc -std=c11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
     tests/native/worker.c internal/worker/transport.c internal/worker/tensors.c \
     "$moon_home/lib/runtime/runtime.c" -lm -o "$work/worker"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$work/worker"
+
+bash tests/native/check_cuda.sh

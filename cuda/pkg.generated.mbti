@@ -1,0 +1,75 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/cuda"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/datatype",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn open(device? : Int32, library? : String) -> Device raise @moon_tensor_check.InputError
+
+pub fn runtime(library? : String) -> RuntimeInfo raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+type Device
+pub fn Device::array(Self, ReadOnlyArray[Int32], dtype? : @datatype.DataType) -> DeviceArray raise @moon_tensor_check.InputError
+pub fn Device::close(Self) -> Unit
+pub fn Device::info(Self) -> DeviceInfo
+pub fn Device::raw(Self, Int32) -> DeviceArray raise @moon_tensor_check.InputError
+pub fn Device::stream(Self) -> Stream raise @moon_tensor_check.InputError
+
+type DeviceArray
+pub fn DeviceArray::capacity(Self) -> Int32
+pub fn DeviceArray::close(Self) -> Unit
+pub fn DeviceArray::copy_from(Self, @moon_tensor_check.PackedTensor) -> Unit raise @moon_tensor_check.InputError
+pub fn DeviceArray::copy_to(Self, name? : String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+pub fn DeviceArray::dtype(Self) -> @datatype.DataType
+pub fn DeviceArray::nbytes(Self) -> Int32
+pub fn DeviceArray::pointer(Self) -> UInt64 raise @moon_tensor_check.InputError
+pub fn DeviceArray::resize(Self, ReadOnlyArray[Int32]) -> Unit raise @moon_tensor_check.InputError
+pub fn DeviceArray::shape(Self) -> ReadOnlyArray[Int32]
+pub fn DeviceArray::view(Self, shape? : ReadOnlyArray[Int32], dtype? : @datatype.DataType, offset? : Int32) -> DeviceView raise @moon_tensor_check.InputError
+
+#derive(@json.ToJson)
+pub struct DeviceInfo {
+  index : Int32
+  compute_major : Int32
+  compute_minor : Int32
+}
+
+type DeviceView
+pub fn DeviceView::copy_to(Self, name? : String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+pub fn DeviceView::dtype(Self) -> @datatype.DataType
+pub fn DeviceView::nbytes(Self) -> Int32
+pub fn DeviceView::pointer(Self) -> UInt64 raise @moon_tensor_check.InputError
+pub fn DeviceView::shape(Self) -> ReadOnlyArray[Int32]
+
+type Download
+pub fn Download::close(Self) -> Unit
+pub fn Download::wait(Self) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+
+#derive(@json.ToJson)
+pub struct RuntimeInfo {
+  runtime_version : Int32
+  driver_version : Int32
+  device_count : Int32
+}
+
+type Stream
+pub fn Stream::close(Self) -> Unit
+pub fn Stream::download(Self, DeviceView, name? : String) -> Download raise @moon_tensor_check.InputError
+pub fn Stream::pointer(Self) -> UInt64 raise @moon_tensor_check.InputError
+pub fn Stream::synchronize(Self) -> Unit raise @moon_tensor_check.InputError
+pub fn Stream::upload(Self, DeviceArray, @moon_tensor_check.PackedTensor) -> Upload raise @moon_tensor_check.InputError
+
+type Upload
+pub fn Upload::close(Self) -> Unit
+pub fn Upload::wait(Self) -> Unit raise @moon_tensor_check.InputError
+
+// Type aliases
+
+// Traits
