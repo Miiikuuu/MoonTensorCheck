@@ -22,14 +22,40 @@ fn storage_bits(dtype : String) -> Int32? {
 }
 
 ///|
-fn Weight::byte_count(self : Weight) -> Int32 raise @mtc.InputError {
+// A file range can be larger than a MoonBit buffer. Check the element
+// product first, then scale by bytes without overflowing a bit count.
+fn Weight::storage_length(self : Weight) -> Int64 raise @mtc.InputError {
   guard storage_bits(self.dtype) is Some(width) else {
     raise @mtc.InvalidInput(
       "\{self.name}: expected a fixed-width numeric initializer",
     )
   }
-  let count = @mtc.element_count(self.name, self.shape)
-  let size = (count.to_int64() * width.to_int64() + 7L) / 8L
+  if self.shape.contains(0) {
+    return 0L
+  }
+  let mut count = 1L
+  for dim in self.shape {
+    guard dim > 0 && count <= 0x7fff_ffff_ffff_ffffL / dim.to_int64() else {
+      raise @mtc.InvalidInput(
+        "\{self.name}: initializer element count overflows",
+      )
+    }
+    count *= dim.to_int64()
+  }
+  if width < 8 {
+    let per_byte = (8 / width).to_int64()
+    return (count - 1L) / per_byte + 1L
+  }
+  let bytes = (width / 8).to_int64()
+  guard count <= 0x7fff_ffff_ffff_ffffL / bytes else {
+    raise @mtc.InvalidInput("\{self.name}: initializer byte length overflows")
+  }
+  count * bytes
+}
+
+///|
+fn Weight::byte_count(self : Weight) -> Int32 raise @mtc.InputError {
+  let size = self.storage_length()
   guard size <= @int.MAX_VALUE.to_int64() else {
     raise @mtc.InvalidInput("\{self.name}: initializer exceeds byte limit")
   }

@@ -136,6 +136,45 @@ test "graph output selection supports globs, ordering, exclusions and op names" 
 }
 
 ///|
+test "shared and numbered layouts expose checked payloads without I/O" {
+  let source = @onnx.parse(baseline)
+  let inline = source.external_layout("weights", size_threshold=5)
+  assert_true(inline.files.is_empty())
+  assert_eq(inline.model.serialize(), baseline)
+  for shared in [true, false] {
+    let layout = source.external_layout(
+      "weights",
+      size_threshold=4,
+      all_tensors_to_one_file=shared,
+    )
+    assert_eq(layout.files.length(), 1)
+    let file = layout.files[0]
+    assert_eq(file.location, if shared { "weights" } else { "weights.0" })
+    assert_eq(file.parts.length(), 1)
+    let refs = layout.model.external_data()
+    let ranges = layout.model.external_ranges()
+    assert_eq(ranges[0].length, refs[0].length.to_int64())
+    assert_eq(ranges[0].location, file.location)
+    assert_eq(ranges[0].offset, 0L)
+    assert_eq(refs[0].location, file.location)
+    assert_eq(refs[0].offset, 0L)
+    assert_eq(refs[0].name, "bias")
+    assert_true(layout.model.weight("axes").unpack().data == [1.0])
+    let restored = layout.model.embed_external([file.parts[0].to_owned()])
+    assert_eq(restored.weight("bias").data, source.weight("bias").data)
+    ignore(@test.expect_error(() => layout.model.external_layout("again")))
+  }
+  ignore(
+    @test.expect_error(() => source.external_layout("data", size_threshold=-1)),
+  )
+  ignore(
+    @test.expect_error(() => {
+      source.external_layout("../data", all_tensors_to_one_file=false)
+    }),
+  )
+}
+
+///|
 test "external payload round trip preserves shape control and opaque fields" {
   let bytes = baseline + b"\x82\x10\x03raw"
   let source = @onnx.parse(bytes)

@@ -13,3 +13,7 @@ import {
   "moonbitlang/core/test",
   "Miiikuuu/moon_tensor_check" @mtc,
 } for "test"
+
+import {
+  "moonbitlang/core/test",
+} for "wbtest"
