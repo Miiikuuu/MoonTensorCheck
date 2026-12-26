@@ -191,6 +191,42 @@ fn[T] comparison_stream(
 }
 
 ///|
+/// Transform one aligned sample at a time before delivering it to this
+/// evaluator. Each runner is transformed once per visited sample, even
+/// when it belongs to more than one pair. Use the returned stream for
+/// all pushes and finalization.
+pub fn[T] RunStream::with_postprocess(
+  self : RunStream[T],
+  transform : (Tensors) -> Tensors raise InputError,
+) -> RunStream[T] {
+  new_stream(
+    (batch, start, more) => {
+      let count = batch.iteration_count()
+      for i in 0..<count {
+        let runners = batch.runners.mapi((r, runner) => {
+          let row = runner.iterations[i]
+          let outputs = transform(row.outputs) catch {
+            InvalidInput(msg) =>
+              raise InvalidInput(
+                "runner \{r} (\{runner.name}), iteration \{start+i}: \{msg}",
+              )
+          }
+          RunnerResults::{
+            name: runner.name,
+            iterations: [{ ..row, outputs, }],
+          }
+        })
+        if !self.push({ runners, }, more=more || i + 1 < count) {
+          return false
+        }
+      }
+      true
+    },
+    () => self.finish(),
+  )
+}
+
+///|
 /// Validate values across batches and number iterations globally.
 pub fn validation_stream(
   check_nan? : Bool,

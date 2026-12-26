@@ -35,6 +35,19 @@ Use `--compare` or `--compare-func` with `--runs`, a multi-runner [live comparis
 - `--check-average` makes an independent decision for each criterion. Use a scalar statistic such as `max` for `simple`. Rank verdicts, elementwise masks and `--fail-fast` are incompatible with averaging. Saved scores can be rechecked without a model. Changing a rank or reconstructing an elementwise mask needs the original tensors.
 - `--compare ... --json` returns parallel `criteria` and `comparisons` arrays plus `passed` and `stopped_early`. Exit 0 requires all criteria to pass. The single-metric `--metric` and `--threshold` options keep their existing report format and are mutually exclusive with `--compare`.
 
+### Postprocess runner outputs
+
+A classifier can keep its winning class while its scores drift. In the same sample, changing 4 to 4.25 leaves the second class ahead. The following command checks all adjacent runner pairs. Every criterion passes because the winning class is unchanged and the original `label` values agree.
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --postprocess scores:top-1 --compare indices simple l2 --json
+```
+
+- `--postprocess` (alias `--postprocess-func`) applies to `run` and `--runs`. It transforms each runner's outputs once per visited iteration, before validation, output matching and every criterion. To check original NaNs, validate the raw outputs separately. `--save-outputs` keeps the original tensors. `--save-accuracy-results` stores decisions on the processed outputs.
+- `--postprocess top-3,axis=0 scores:top-2 label:top-0` takes the top three along axis 0 by default, selects two from the last axis of `scores` and leaves `label` unchanged. Without a default, unlisted outputs keep their values. Use exact raw names present in every runner. Separate the rule with the final colon, as in `head:0:top-2`. K is clamped to the axis length.
+- For a rank check alongside metrics on the **original** scores, use `--compare indices l2 --top-k 1`. The flags `--postprocess` and `--top-k` are mutually exclusive. See [ranking](PORTING.md#ranking) for details.
+- In MoonBit, call `stream.with_postprocess(ts => @mtc.top_k(ts, k=1))` and use the returned stream for every `push` and `finish`. The [stream tests](../runs_test.mbt) count each transformation and check early termination.
+
 ### MoonBit API
 
 Import `"Miiikuuu/moon_tensor_check" @mtc` in `moon.pkg`. The named callbacks below run in order. The runner pair and thresholds are the same as the second command above for the two distance metrics.
@@ -96,6 +109,19 @@ moon run cmd/moontensorcheck -- inspect data scores.json --all --json
 - 所有指标共享同一份输出，只有下标比较会应用 Top-K。[流式模式](INDEXED_RUNS.md#简体中文)每轮按运行器对处理。`--fail-fast` 会先算完首个失败运行器对的全部指标。提前中止的报告无法导出或复查。
 - `--check-average` 对每个指标分别判定。使用 `simple` 时要选择 `max` 等标量统计量。求均值时不能使用排名、逐元素判定或 `--fail-fast`。复查已保存的分数无需模型，重新排名或恢复逐元素超差位置需要原始张量。
 - `--compare ... --json` 返回按位置对应的 `criteria` 和 `comparisons` 数组，以及 `passed` 和 `stopped_early`。全部通过才返回 0。原有单指标选项 `--metric`、`--threshold` 保留原报告格式，与 `--compare` 互斥。
+
+### 运行器输出后处理
+
+分类分数有偏差时，第一名仍可能相同。样例中 4 变成了 4.25，第二个类别依旧领先。下面的命令比较所有相邻运行器对。第一名保持不变，原始 `label` 也相同，因此三项指标全部通过。
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --postprocess scores:top-1 --compare indices simple l2 --json
+```
+
+- `run` 和 `--runs` 都支持 `--postprocess`，别名是 `--postprocess-func`。每轮每个运行器的输出在校验、名称匹配和各项比较之前只处理一次。若要排查原始 NaN，应单独校验原始值。`--save-outputs` 保存原始张量，`--save-accuracy-results` 保存后处理后的比较结果。
+- `--postprocess top-3,axis=0 scores:top-2 label:top-0` 默认沿第 0 轴取前三名，`scores` 单独沿最后一轴取前两名，`label` 保留原值。没有默认规则时，未指定的输出保持不变。请使用各运行器都存在的原始输出名，最后一个冒号分隔名称和规则，例如 `head:0:top-2`。K 超过轴长度时取整条轴。
+- 若想比较第一名，同时检查**原始分数**的 L2 距离，可以用 `--compare indices l2 --top-k 1`。`--postprocess` 与 `--top-k` 互斥。详见[排名规则](PORTING.md#ranking)。
+- 在 MoonBit 中调用 `stream.with_postprocess(ts => @mtc.top_k(ts, k=1))`，之后在返回的流上调用 `push` 和 `finish`。[流式测试](../runs_test.mbt)会核对处理次数和提前停止的位置。
 
 ### MoonBit 接口
 

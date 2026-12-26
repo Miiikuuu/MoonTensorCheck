@@ -288,9 +288,9 @@ class MultipleCriteria(unittest.TestCase):
             (ROOT / "docs/MULTI_COMPARE.md").read_text(encoding="utf8").split("## 简体中文\n")
         )
         self.assertEqual(blocks(english), blocks(chinese))
-        (commands,) = blocks(english, "sh")
+        commands, ranking = blocks(english, "sh")
         reports = []
-        for line in commands.splitlines():
+        for line in [*commands.splitlines(), *ranking.splitlines()]:
             prefix = "moon run cmd/moontensorcheck -- "
             self.assertTrue(line.startswith(prefix))
             args = shlex.split(line.removeprefix(prefix))
@@ -298,7 +298,9 @@ class MultipleCriteria(unittest.TestCase):
             result = invoke(*args)
             self.assertEqual(result.returncode, 0, result.stderr)
             reports.append(json.loads(result.stdout, parse_constant=self.fail))
-        first, updated, inspected = reports
+        first, updated, inspected, ranked = reports
+        self.assertEqual(ranked["criteria"], ["indices", "simple", "l2"])
+        self.assertTrue(ranked["passed"])
         self.assertTrue(first["passed"] and updated["passed"])
         self.assertEqual([r["pairs"][0]["matched"] for r in updated["comparisons"]], [2, 2, 3])
         self.assertEqual(

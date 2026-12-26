@@ -45,12 +45,13 @@ fn metric_name(name : String) -> String {
 ///|
 // Both parsers must consume exactly the same number of arguments. A
 // negative threshold is a value, even when it starts with a minus sign.
-fn criterion_end(
+fn comparison_group_end(
   args : ArrayView[String],
   i : Int32,
 ) -> Int32 raise @mtc.InputError {
   let flag = args[i]
-  guard flag is ("--compare" | "--compare-func") ||
+  guard is_postprocess(flag) ||
+    flag is ("--compare" | "--compare-func") ||
     threshold_target(flag) is Some(_) else {
     return i
   }
@@ -124,27 +125,24 @@ fn MetricBounds::add(
 ///|
 fn Criteria::consume(
   self : Criteria,
-  args : ArrayView[String],
-  i : Int32,
-) -> Int32 raise @mtc.InputError {
-  let end = criterion_end(args, i)
-  guard end != i else { return i }
-  match threshold_target(args[i]) {
+  flag : String,
+  values : ArrayView[String],
+) -> Unit raise @mtc.InputError {
+  match threshold_target(flag) {
     Some(target) => {
       let bounds = self.bounds.get_or_init(target, () => {
         fallback: None,
         named: Map([]),
       })
-      for j in (i + 1)..<end {
-        bounds.add(target, args[i], args[j])
+      for value in values {
+        bounds.add(target, flag, value)
       }
     }
     None =>
-      for j in (i + 1)..<end {
-        self.add(args[j])
+      for value in values {
+        self.add(value)
       }
   }
-  end
 }
 
 ///|

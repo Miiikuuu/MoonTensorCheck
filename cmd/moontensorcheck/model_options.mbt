@@ -55,6 +55,7 @@ let model_usage =
   #|  --stream                        Keep all models active and save to directories
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
+  #|  --postprocess [NAME:]top-K[,axis=N]...   Rank outputs after saving raw model values
   #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
   #|Multiple runners accept --runs comparison options. Use --validate to check values.
 
@@ -269,6 +270,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let rtx = RtxArgs::new()
   let generation = Generation::new()
   let comparison = ["--runs"]
+  let mut explicit = false
   for i = 0; i < args.length(); i = i + 1 {
     let next = frameworks.consume(args, i)
     if next != i {
@@ -338,12 +340,18 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         continue i + 2
       }
       arg if arg.has_prefix("-") => {
-        let end = criterion_end(args, i)
+        let end = comparison_group_end(args, i)
         if end != i {
+          if !is_postprocess(arg) {
+            explicit = true
+          }
           for j in i..<end {
             comparison.push(args[j])
           }
           continue end
+        }
+        if arg != "--json" {
+          explicit = true
         }
         let count = comparison_arity(arg)
         guard i + count < args.length() else {
@@ -391,7 +399,6 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "--polygraphy requires --save-inputs or --save-outputs",
     )
   }
-  let explicit = comparison.any(arg => arg != "--runs" && arg != "--json")
   // Keep the placeholder path outside trailing variable-length compare options.
   comparison.insert(1, models[0])
   guard parse_args(comparison) is Some(compare) && compare.runs is Some(mode) else {

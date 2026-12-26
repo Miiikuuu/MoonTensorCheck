@@ -219,6 +219,63 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual(json.loads(offline.stdout), online)
         self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
 
+    def test_postprocess_prints_indices_and_saves_original_model_outputs(self):
+        raw = self.work / "unranked.json"
+        flags = ["--postprocess", "y:top-1"]
+        output = json.loads(
+            self.call(
+                "run",
+                self.model,
+                "--iterations",
+                "3",
+                "--shape",
+                "x",
+                "4,2",
+                "--save-outputs",
+                raw,
+                "--json",
+                *flags,
+            )
+        )
+        values = json.loads(raw.read_text())["runners"][0]["iterations"]
+        for printed, original in zip(output["runners"][0]["iterations"], values, strict=True):
+            ranks, total = printed["outputs"]["tensors"]
+            scores, saved_total = original["outputs"]["tensors"]
+            self.assertEqual(
+                (scores["name"], scores["shape"], scores["dtype"]), ("y", [4, 2], "float32")
+            )
+            self.assertEqual(
+                (ranks["name"], ranks["shape"], ranks["dtype"]), ("y", [4, 1], "int32")
+            )
+            self.assertEqual(total, saved_total)
+            self.assertEqual(printed["runtime"], original["runtime"])
+            self.assertEqual(
+                ranks["data"], np.array(scores["data"]).reshape(4, 2).argmax(axis=1).tolist()
+            )
+        for stream in (False, True):
+            report = json.loads(
+                self.call(
+                    "run",
+                    self.model,
+                    "--load-outputs",
+                    raw,
+                    "--iterations",
+                    "3",
+                    "--shape",
+                    "x",
+                    "4,2",
+                    *(["--stream"] if stream else []),
+                    "--compare",
+                    "l2",
+                    "simple",
+                    "--json",
+                    *flags,
+                )
+            )
+            self.assertTrue(report["passed"])
+            for result in report["comparisons"]:
+                self.assertEqual(result["pairs"][0]["matched"], 3)
+
     def test_multiple_criteria_agree_for_cached_streaming_and_output_replay(self):
         options = [
             "--json",

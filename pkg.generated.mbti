@@ -171,6 +171,7 @@ pub fn PackedTensor::unpack(Self) -> @comparator.Tensor raise InputError
 type RunStream[T]
 pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
 pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool raise InputError
+pub fn[T] RunStream::with_postprocess(Self[T], (@comparator.Tensors) -> @comparator.Tensors raise InputError) -> Self[T]
 
 // Type aliases
 pub using @comparator {type AccuracyResult}

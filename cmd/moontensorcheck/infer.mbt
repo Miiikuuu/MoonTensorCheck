@@ -2,7 +2,7 @@
 
 ///|
 priv enum Evaluator {
-  Unchecked
+  Unchecked(Postprocess?)
   Validation(@mtc.RunStream[@mtc.RunValidation])
   Accuracy(@mtc.RunStream[@mtc.AccuracyResults])
 }
@@ -12,17 +12,11 @@ fn InferenceOptions::evaluator(
   self : InferenceOptions,
 ) -> Evaluator raise @mtc.InputError {
   if self.mode.validate {
-    Validation(
-      @mtc.validation_stream(
-        check_nan=self.compare.check_nan,
-        check_inf=self.compare.check_inf,
-        fail_fast=self.mode.fail_fast,
-      ),
-    )
+    Validation(new_validation_stream(self.compare, self.mode))
   } else if self.runners.length() > 1 || !self.load_outputs.is_empty() {
     Accuracy(new_accuracy_stream(self.compare, self.mode))
   } else {
-    Unchecked
+    Unchecked(self.mode.postprocess)
   }
 }
 
@@ -36,7 +30,11 @@ fn Evaluator::consume(
   match self {
     Accuracy(stream) => stream.push(runs, more~)
     Validation(stream) => stream.push(runs, more~)
-    Unchecked => {
+    Unchecked(postprocess) => {
+      let runs = match postprocess {
+        None => runs
+        Some(config) => @mtc.postprocess(runs, outputs => config.apply(outputs))
+      }
       if json {
         println(@json.to_json(runs).stringify())
       } else {
@@ -65,7 +63,7 @@ async fn Evaluator::finish(
   options : InferenceOptions,
 ) -> Int32 {
   match self {
-    Unchecked => 0
+    Unchecked(_) => 0
     Validation(stream) => finish_validation(options.compare, stream.finish())
     Accuracy(stream) =>
       finish_accuracy(options.compare, options.mode, stream.finish())

@@ -237,3 +237,71 @@ test "streamed validation rejects layout changes and numbers samples globally" {
   ignore(@test.expect_error(() => broken.push(other)))
   ignore(@test.expect_error(() => broken.finish()))
 }
+
+///|
+test "stream preprocessing visits each runner once per sample before all criteria" {
+  let a = sample(2)
+  let b = sample(3)
+  let c = sample(-1)
+  let data = @moon_tensor_check.from_runs([
+    { name: "cpu", iterations: [a, b, c], },
+    { name: "fp16", iterations: [b, c, c], },
+    { name: "int8", iterations: [a, b, c], },
+  ])
+  let visited = []
+  let comparisons = [(0, 1), (1, 2), (0, 2)]
+  let stream = @moon_tensor_check.multi_accuracy_stream(
+    measured_functions([]),
+    comparisons~,
+    fail_fast=true,
+  ).with_postprocess(tensors => {
+    visited.push(tensors.get("logits").unwrap().data[1])
+    @moon_tensor_check.top_k(tensors, k=1)
+  })
+  assert_false(stream.push(data))
+  let report = stream.finish()
+  assert_true(visited == [2, 3, 2, 3, -1, 3])
+  assert_true(report.stopped_early)
+  for result in report.comparisons {
+    assert_true(result.pairs.map(p => p.total) == [2, 1, 1])
+  }
+  let post = @moon_tensor_check.postprocess(data, ts => {
+    @moon_tensor_check.top_k(ts, k=1)
+  })
+  let expected = @moon_tensor_check.compare_many(
+    post,
+    measured_functions([]),
+    comparisons~,
+    fail_fast=true,
+  )
+  assert_eq(@json.to_json(report), @json.to_json(expected))
+  assert_true(
+    data.runners[0].iterations[0].outputs.get("logits").unwrap().data == [1, 2],
+  )
+  ignore(@test.expect_error(() => stream.push(data)))
+}
+
+///|
+test "postprocessing can precede validation and preserves more across batches" {
+  let a = sample(2)
+  let b = sample(@double.not_a_number)
+  let data = @moon_tensor_check.from_runs([
+    { name: "cpu", iterations: [a], },
+    { name: "gpu", iterations: [b], },
+  ])
+  let stream = @moon_tensor_check.validation_stream().with_postprocess(ts => {
+    @moon_tensor_check.top_k(ts, k=1)
+  })
+  assert_true(stream.push(data))
+  assert_true(stream.finish().passed)
+  let early = @moon_tensor_check.accuracy_stream(fail_fast=true).with_postprocess(ts =>
+      ts,
+  )
+  assert_false(early.push(data, more=true))
+  assert_true(early.finish().stopped_early)
+  let broken = @moon_tensor_check.validation_stream().with_postprocess(ts => {
+    @moon_tensor_check.top_k(ts, k=1, axis=1)
+  })
+  ignore(@test.expect_error(() => broken.push(data)))
+  ignore(@test.expect_error(() => broken.finish()))
+}

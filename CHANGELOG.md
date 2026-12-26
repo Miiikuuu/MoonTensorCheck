@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0
+
+- Apply [Top-K rules by output](docs/MULTI_COMPARE.md#postprocess-runner-outputs) before live or saved validation and comparison. Support `--postprocess` and `--postprocess-func` with a default K, named overrides and separate axes. Keep the model outputs saved by `--save-outputs` unchanged.
+- Add `RunStream::with_postprocess` to apply a custom transform once per visited runner and sample across all criteria and pairs. Check early exit, global iteration numbers and parity with Polygraphy and ONNX Runtime.
+
 ## 0.30.0
 
 - [Apply multiple comparison criteria](docs/MULTI_COMPARE.md#english) to the same runner outputs in cached, streamed and saved runs. Expand ordered distance and quality groups and support separate per-output thresholds. Complete the current pair before stopping on a failure.

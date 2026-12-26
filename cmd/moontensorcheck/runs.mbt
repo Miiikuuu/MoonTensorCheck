@@ -3,6 +3,7 @@
 ///|
 priv struct RunOptions {
   sources : Array[String]
+  postprocess : Postprocess?
   validate : Bool
   pairs : Array[(Int32, Int32)]
   fail_fast : Bool
@@ -96,11 +97,7 @@ async fn[T] read_runs(
 ///|
 async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
   if mode.validate {
-    let stream = @mtc.validation_stream(
-      check_nan=options.check_nan,
-      check_inf=options.check_inf,
-      fail_fast=mode.fail_fast,
-    )
+    let stream = new_validation_stream(options, mode)
     let report = read_runs(mode.sources, stream)
     return finish_validation(options, report)
   }
@@ -194,16 +191,32 @@ fn finish_validation(options : Options, report : @mtc.RunValidation) -> Int32 {
 }
 
 ///|
+fn new_validation_stream(
+  options : Options,
+  mode : RunOptions,
+) -> @mtc.RunStream[@mtc.RunValidation] {
+  mode.prepare(
+    @mtc.validation_stream(
+      check_nan=options.check_nan,
+      check_inf=options.check_inf,
+      fail_fast=mode.fail_fast,
+    ),
+  )
+}
+
+///|
 fn new_accuracy_stream(
   options : Options,
   mode : RunOptions,
 ) -> @mtc.RunStream[@mtc.AccuracyResults] raise @mtc.InputError {
   let comparisons = if mode.pairs.is_empty() { None } else { Some(mode.pairs) }
-  @mtc.multi_accuracy_stream(
-    options.functions(),
-    comparisons?,
-    fail_fast=mode.fail_fast,
-    check_average?=mode.check_average,
+  mode.prepare(
+    @mtc.multi_accuracy_stream(
+      options.functions(),
+      comparisons?,
+      fail_fast=mode.fail_fast,
+      check_average?=mode.check_average,
+    ),
   )
 }
 

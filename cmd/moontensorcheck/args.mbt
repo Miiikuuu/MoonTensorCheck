@@ -33,6 +33,8 @@ let usage =
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy
   #|  --per-sample   Restore per-sample verdicts when rechecking saved averages
+  #|  --postprocess [NAME:]top-K[,axis=N]...  Apply Top-K before all run checks
+  #|    --postprocess-func is an alias. Unspecified outputs keep their values.
   #|  --compare NAME...  Apply all criteria to each pair (--compare-func is an alias)
   #|    simple, indices, l2, cosine_similarity, psnr, snr, perceptual_metrics
   #|    distance_metrics = l2 + cosine_similarity, quality_metrics = psnr + snr
@@ -115,6 +117,7 @@ fn parse_args(
   let mut index_tolerance = None
   let index_tolerance_by_name = Map([])
   let criteria = Criteria::new()
+  let mut postprocess = None
   let mut metric = None
   let mut lpips_model = None
   let mut threshold = None
@@ -137,8 +140,18 @@ fn parse_args(
   let mut json = false
   for i = 0; i < args.length(); i = i + 1 {
     let arg = args[i]
-    let next = criteria.consume(args, i)
+    let next = comparison_group_end(args, i)
     if next != i {
+      let values = args[i + 1:next]
+      if is_postprocess(arg) {
+        let config = postprocess.unwrap_or(Postprocess::new())
+        for value in values {
+          config.add(value)
+        }
+        postprocess = Some(config)
+      } else {
+        criteria.consume(arg, values)
+      }
       continue next
     }
     match arg {
@@ -358,6 +371,18 @@ fn parse_args(
       "check accuracy expects one file and only saved-score options",
     )
   }
+  if postprocess is Some(_) {
+    guard runs && !recheck else {
+      raise @mtc.InvalidInput(
+        "--postprocess requires raw outputs from --runs or run",
+      )
+    }
+    guard top_k is None else {
+      raise @mtc.InvalidInput(
+        "choose --postprocess or --top-k to avoid ranking twice",
+      )
+    }
+  }
   let run_options = if runs {
     guard !paths.is_empty() else {
       raise @mtc.InvalidInput("--runs expects a file or iteration directory")
@@ -367,6 +392,7 @@ fn parse_args(
     }
     Some(RunOptions::{
       sources: paths,
+      postprocess,
       recheck,
       save_accuracy,
       validate,
