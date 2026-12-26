@@ -32,7 +32,7 @@ moon run cmd/moontensorcheck -- inspect model target/debug-demo/good.onnx --grap
 
 The [check](../examples/debug/check_bias.py) feeds float32 zeros and returns 17 for a nonzero output. The failing `Add` adds 0.125. The passing `Relu` preserves zero. Matching a specific symptom avoids treating an unrelated error such as an invalid model as the target failure. Adapt the input generator and oracle to your model, especially when a cut exposes new input tensors.
 
-Bisection assumes a monotonic failure along each boundary. `--mode linear` tries every position on each pass. Neither strategy guarantees a globally minimal subgraph. The reducer moves outputs first and then inputs, retaining edges that cross each cut. Use `--no-reduce-inputs` or `--no-reduce-outputs` to fix a boundary. Annotated graphs work with `--no-shape-inference`. Otherwise missing port information requires ONNX Runtime. The tool executes final checks again, even after replay. `--min-good` only writes a model if a passing candidate was found and rechecked.
+Bisection assumes a monotonic failure along each boundary. `--mode linear` tries every position on each pass. Neither strategy guarantees a globally minimal subgraph. The reducer moves outputs first and then inputs, retaining edges that cross each cut. Use `--no-reduce-inputs` or `--no-reduce-outputs` to fix a boundary. Annotated graphs work with `--no-shape-inference`. For missing port metadata, use the default ONNX Runtime probe or [static ONNX inference](GRAPH.md#infer-shapes-with-onnx) with `--no-onnxruntime-shape-inference`. The tool executes final checks again, even after replay. `--min-good` only writes a model if a passing candidate was found and rechecked.
 
 ### Checkpoint and artifact rules
 
@@ -70,7 +70,7 @@ moon run cmd/moontensorcheck -- inspect model target/debug-demo/good.onnx --grap
 
 [检查脚本](../examples/debug/check_bias.py)输入全零的 float32 张量，发现非零输出时返回 17。失败子图只剩一个加上 0.125 的 `Add`，通过的子图只剩一个保持零值的 `Relu`。限定报错文本和返回码可避免把模型无效等无关错误当成目标故障。切分模型会暴露中间输入，请按业务调整输入生成和判定逻辑。
 
-二分搜索假设移动边界时故障判定呈单调变化。`--mode linear` 逐一尝试每个边界位置。两种方法都不保证得到全局最小子图。工具先缩输出再缩输入，保留所有跨边界的依赖。用 `--no-reduce-inputs` 或 `--no-reduce-outputs` 固定一侧。标注齐全的模型可用 `--no-shape-inference`，其余模型需要 ONNX Runtime 补充端口信息。即使使用回放，工具也会重新执行最终检查。只有找到并复验通过的模型才会写入 `--min-good`。
+二分搜索假设移动边界时故障判定呈单调变化。`--mode linear` 逐一尝试每个边界位置。两种方法都不保证得到全局最小子图。工具先缩输出再缩输入，保留所有跨边界的依赖。用 `--no-reduce-inputs` 或 `--no-reduce-outputs` 固定一侧。标注齐全的模型可用 `--no-shape-inference`。缺少端口信息时，默认用 ONNX Runtime 补全，也可以用 `--no-onnxruntime-shape-inference` 改用 [ONNX 静态推断](GRAPH.md#用-onnx-静态推断形状)。即使使用回放，工具也会重新执行最终检查。只有找到并复验通过的模型才会写入 `--min-good`。
 
 ### 检查点和产物
 

@@ -96,6 +96,36 @@ test "clearing inferred shapes keeps types, graph inputs and input aliases" {
 }
 
 ///|
+test "an inserted cast only invalidates the new edge and downstream types" {
+  let source = @onnx.parse(baseline)
+    .annotate([@mtc.spec("positive", "float32", [Symbol("batch"), Fixed(2)])])
+    .mark_outputs(["sum", "x", "bias"])
+  let inserted = source.insert(
+    "Cast",
+    inputs=["y"],
+    outputs=["y"],
+    attributes={ "to": Integer(7L) },
+    prepare_inference=true,
+  )
+  let info = @onnx.parse(inserted.serialize()).info()
+  assert_eq(info.inputs[0].dtype, "float32")
+  assert_eq(info.outputs[0].dtype, "undefined")
+  assert_eq(info.outputs[1].dtype, "float32")
+  assert_true(info.outputs[1].shape == info.inputs[0].shape)
+  assert_true(info.outputs[2].shape == Some([]))
+  assert_true(
+    info.values.any(t => t.name == "positive" && t.dtype == "float32"),
+  )
+  assert_true(info.values.any(t => t.name == "y" && t.dtype == "float32"))
+  assert_eq(source.info().outputs[0].dtype, "float32")
+  ignore(
+    @test.expect_error(() => {
+      source.clear_inferred_shapes(changed_types=["absent"])
+    }),
+  )
+}
+
+///|
 test "a shape probe requests just the cut points and discards stale declarations" {
   let graph = @onnx.parse(baseline).annotate([
     @mtc.spec("positive", "float32", [Fixed(4), Fixed(2)]),

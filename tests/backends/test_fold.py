@@ -141,6 +141,19 @@ class ConstantFolding(GraphCase):
         fixed = self.fold("--shape", "x", "5,3,4", path=self.root / "fixed.onnx")
         self.assertEqual(len(fixed.node), 0)
         self.assertEqual(len(fixed.input), 1)
+        static = self.fold(
+            "--shape",
+            "x",
+            "5,3,4",
+            "--no-onnxruntime-shape-inference",
+            path=self.root / "schema.onnx",
+        )
+        self.assertEqual(len(static.node), 0)
+        for lhs, rhs in zip(fixed.initializer, static.initializer, strict=True):
+            self.assertEqual(lhs.name, rhs.name)
+            np.testing.assert_array_equal(
+                numpy_helper.to_array(lhs), numpy_helper.to_array(rhs), strict=True
+            )
 
     def test_random_values_and_overridable_initializers_remain_live(self):
         self.save(

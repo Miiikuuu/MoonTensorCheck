@@ -274,29 +274,50 @@ pub fn Model::mark_outputs(
 }
 
 ///|
-/// Forget stale top-level output and intermediate shapes after changing
-/// graph inputs. Preserve tensor types, input aliases, initializer shapes
-/// and other metadata. Refill the selected output shapes before export.
+/// Forget stale top-level output and intermediate shapes before inference.
+/// Also forget derived tensor element types at and downstream of changed_types.
+/// Input contracts, initializer aliases and port metadata stay intact.
 pub fn Model::clear_inferred_shapes(
   self : Model,
+  changed_types~ : ArrayView[String] = [],
 ) -> Model raise @mtc.InputError {
-  let inputs = Map([])
+  let inputs = self.constant_names()
   for port in self.info.inputs {
     inputs[port.name] = true
   }
-  for weight in self.info.initializers {
-    inputs[weight.name] = true
+  let changed = Map([])
+  if !changed_types.is_empty() {
+    let deps = self.dependencies()
+    ensure_known(changed_types, self.names())
+    for name in changed_types {
+      changed[name] = true
+    }
+    for i in self.topological_order(deps) {
+      if deps.reads[i].any(name => changed.contains(name)) {
+        for name in self.info.nodes[i].outputs {
+          if !name.is_empty() {
+            changed[name] = true
+          }
+        }
+      }
+    }
   }
   let mut graph = self.graph
   for tag in [12, 13] {
     let entries = []
     for item in graph.all(tag) {
       let port = item.message()
-      if !inputs.contains(port.text(1)) &&
+      let name = port.text(1)
+      if !inputs.contains(name) &&
         port.sub(2) is Some(kind) &&
         kind.sub(1) is Some(tensor) &&
-        tensor.one(2) is Some(_) {
-        let unshaped = tensor.replacing(2, [])
+        (changed.contains(name) || tensor.one(2) is Some(_)) {
+        // Keep the TypeProto shell. ONNX can append a duplicate value_info
+        // when the entire type field is absent.
+        let mut unshaped = tensor.replacing(2, [])
+        if changed.contains(name) {
+          unshaped = unshaped.replacing(1, [])
+        }
         let updated = kind.replacing(1, [unshaped.nested()])
         entries.push(port.replacing(2, [updated.nested()]).nested())
       } else {

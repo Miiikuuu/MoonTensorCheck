@@ -118,7 +118,7 @@ pub struct LintSummary {
 type Model
 pub fn Model::annotate(Self, ArrayView[@common.TensorSpec]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::captures(Self) -> Map[Int32, Array[String]] raise @moon_tensor_check.InputError
-pub fn Model::clear_inferred_shapes(Self) -> Self raise @moon_tensor_check.InputError
+pub fn Model::clear_inferred_shapes(Self, changed_types? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::embed_external(Self, ArrayView[Bytes]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::external_data(Self) -> Array[ExternalData] raise @moon_tensor_check.InputError
 pub fn Model::external_layout(Self, String, size_threshold? : Int32, all_tensors_to_one_file? : Bool) -> ExternalLayout raise @moon_tensor_check.InputError
@@ -128,7 +128,7 @@ pub fn Model::extract(Self, inputs? : Array[String], outputs? : Array[String], t
 pub fn Model::fold_constants(Self, (Self) -> Array[@moon_tensor_check.PackedTensor] raise @moon_tensor_check.InputError, fold_shapes? : Bool, size_threshold? : Int32, partitioning? : FoldPartitioning, on_failure? : (ReadOnlyArray[String], String) -> Unit) -> Self raise @moon_tensor_check.InputError
 pub fn Model::info(Self) -> GraphInfo
 pub fn Model::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
-pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : ArrayView[String], name? : String, domain? : String, attributes? : Map[String, AttributeValue]) -> Self raise @moon_tensor_check.InputError
+pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : ArrayView[String], name? : String, domain? : String, attributes? : Map[String, AttributeValue], prepare_inference? : Bool) -> Self raise @moon_tensor_check.InputError
 pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
 pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError

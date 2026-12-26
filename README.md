@@ -88,7 +88,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
 | Work with external weights | [Split, repack and edit ONNX graphs with missing weight files](docs/GRAPH.md#split-and-repack-an-onnx-model) |
 | Fold independent constant branches | [Isolate evaluation failures](docs/GRAPH.md#isolate-constant-evaluation-failures) · [Compare CLI performance](benchmarks/README.md#partitioned-constant-folding) |
-| Fix dynamic shapes for one input | [Probe a model or cut points](docs/GRAPH.md#infer-shapes-from-one-sample) · [Reproduce an Iris export](examples/integrations/README.md#english) |
+| Infer tensor shapes | [Keep symbolic axes with ONNX](docs/GRAPH.md#infer-shapes-with-onnx) · [Probe one sample or cut points](docs/GRAPH.md#infer-shapes-from-one-sample) · [Reproduce an Iris export](examples/integrations/README.md#english) |
 | Run on Huawei Ascend | [Compile ONNX to OM and compare NPU with CPU](docs/ASCEND.md#english) · [Check A3 and 950 targets offline](docs/ASCEND.md#check-an-a3-or-950-target) · [Run five dynamic batches](examples/ascend/smoke.sh) · [Replay 910B4, A3 and 950PR results offline](docs/ASCEND.md#replay-mnist-without-an-npu) |
 | Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) · [Packed GPU example](examples/trt) |
 | Inspect TensorRT networks | [Trace an engine offline](docs/TRT_VIEWER.md#english) · [View a parsed network](docs/NETWORK.md#english) · [Compare intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) · [I/O types and formats](docs/TRT_IO.md#english) · [Channel layouts](docs/TRT_IO.md#run-channel-layouts) |
@@ -268,7 +268,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.51.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.52.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -457,7 +457,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
 | 处理外部权重 | [拆分和重新打包 ONNX 模型，缺少权重时裁剪子图](docs/GRAPH.md#拆分和重新打包-onnx-模型) |
 | 分别折叠常量分支 | [隔离常量求值失败](docs/GRAPH.md#隔离常量求值失败) · [对照 CLI 性能](benchmarks/README.md#分区常量折叠) |
-| 根据一次输入固定动态形状 | [探测模型或子图切点](docs/GRAPH.md#用一组样本推断形状) · [复现 Iris 模型导出](examples/integrations/README.md#简体中文) |
+| 推断张量形状 | [用 ONNX 保留符号维度](docs/GRAPH.md#用-onnx-静态推断形状) · [探测样本或子图切点](docs/GRAPH.md#用一组样本推断形状) · [复现 Iris 模型导出](examples/integrations/README.md#简体中文) |
 | 在华为昇腾上运行 | [将 ONNX 转成 OM 并对比 NPU 与 CPU](docs/ASCEND.md#简体中文) · [离线核对 A3 和 950 型号](docs/ASCEND.md#核对-a3-和-950-的目标型号) · [运行五轮动态批量测试](examples/ascend/smoke.sh) · [离线复核 910B4、A3 和 950PR 结果](docs/ASCEND.md#在没有-npu-的机器上回放-mnist) |
 | 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) · [GPU 原始字节示例](examples/trt) |
 | 查看 TensorRT 网络 | [离线追踪引擎](docs/TRT_VIEWER.md#简体中文) · [查看解析后的网络](docs/NETWORK.md#简体中文) · [对照中间输出](docs/NETWORK.md#选择-tensorrt-中间输出) · [输入输出类型和布局](docs/TRT_IO.md#简体中文) · [通道转换](docs/TRT_IO.md#执行通道布局转换) |
@@ -637,7 +637,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.51.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.52.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
