@@ -76,6 +76,7 @@ async fn iteration_files(
 async fn[T] read_runs(
   sources : ArrayView[String],
   stream : @mtc.RunStream[T],
+  plots? : PlotCapture,
 ) -> T {
   let files = iteration_files(sources)
   for i, path in files {
@@ -85,10 +86,14 @@ async fn[T] read_runs(
       }
       if index_run_file(path, part=files.length() > 1) is Some(reader) {
         defer reader.close()
-        push_indexed(reader, stream, more=i + 1 < files.length())
+        push_indexed(reader, stream, plots?, more=i + 1 < files.length())
       } else {
         let batch = @mtc.parse_runs_bytes(@fs.read_binary(path))
-        stream.push(batch, more=i + 1 < files.length())
+        let more = stream.push(batch, more=i + 1 < files.length())
+        if plots is Some(writer) {
+          writer.flush(runs=batch)
+        }
+        more
       }
     } catch {
       @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
@@ -105,12 +110,12 @@ async fn[T] read_runs(
 async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
   if mode.checks is ValidateOnly {
     let stream = new_validation_stream(options, mode)
-    let report = read_runs(mode.sources, stream)
+    let report = read_runs(mode.sources, stream, plots?=options.plots)
     return finish_validation(options, report)
   }
   if mode.checks is ValidateAndCompare {
     let stream = new_evaluation_stream(options, mode)
-    let result = read_runs(mode.sources, stream)
+    let result = read_runs(mode.sources, stream, plots?=options.plots)
     return finish_evaluation(options, mode, result)
   }
   let report = if mode.recheck {
@@ -122,7 +127,7 @@ async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
     recheck_saved(options, mode, saved)
   } else {
     let stream = new_accuracy_stream(options, mode)
-    read_runs(mode.sources, stream)
+    read_runs(mode.sources, stream, plots?=options.plots)
   }
   finish_accuracy(options, mode, report)
 }

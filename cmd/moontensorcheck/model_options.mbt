@@ -69,6 +69,8 @@ let model_usage =
   #|Generation accepts the options of data generate. One runner returns outputs.
   #|  --postprocess [NAME:]top-K[,axis=N]...   Rank outputs after saving raw model values
   #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
+  #|  --save-heatmaps DIR             Save error maps for the simple comparison
+  #|  --save-error-metrics-plot DIR   Plot errors against reference magnitude
   #|  --validate                      Check for NaN, add --check-inf to require finite values
   #|  --validate --compare NAME...    Require finite values and accuracy on the same samples
   #|Multiple runners accept --runs comparison options.
@@ -242,6 +244,8 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--lpips-model"
     | "--top-k"
     | "--axis"
+    | "--save-heatmaps"
+    | "--save-error-metrics-plot"
     | "--save-accuracy-results" => 1
     "--pair" | "--match-output" => 2
     _ => raise @mtc.InvalidInput("unknown or incomplete run option: \{arg}")
@@ -548,6 +552,14 @@ async fn parse_inference(
       }
     }
   }
+  let plot_dirs = if compare.plots is Some(capture) {
+    if script is None {
+      capture.check_paths(mode.save_accuracy)
+    }
+    capture.directories()
+  } else {
+    []
+  }
   capture.check_paths(
     sources,
     load_outputs,
@@ -558,6 +570,7 @@ async fn parse_inference(
         script
       },
       mode.save_accuracy,
+      ..plot_dirs,
       trt.values.get("--save-engine"),
       rtx.values.get("--save-runtime-cache"),
       trt.values.get("--save-timing-cache"),

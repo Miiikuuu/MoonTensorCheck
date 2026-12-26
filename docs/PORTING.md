@@ -68,6 +68,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [`RunResults` and `AccuracyResult`][struct] | [`runs.mbt`](../comparator/runs.mbt), [`accuracy.mbt`](../comparator/accuracy.mbt), [`average.mbt`](../comparator/average.mbt) | Runner pairs, ordered iterations, per-sample results and averaged scores. |
 | [`Comparator.compare_accuracy`][orchestrator] and [`run_comparison`][run] | [`comparator.mbt`](../comparator/comparator.mbt) | Match names, check dimensions, dispatch comparisons and preserve reference order. |
 | [`SimpleCompareFunc`][criterion] and its [elementwise mask][mask] | [`compare.mbt`](../comparator/compare.mbt) | Absolute and relative errors, zero denominators, signed infinities and inclusive tolerances. |
+| [Heatmaps and error plots][plots] | [Lazy error views](../comparator/error_view.mbt), [SVG charts](../tools/plot) and [CLI writer](../cmd/moontensorcheck/plots.mbt) | One file per output, iteration, pair and chart type. Stack leading axes and bound the number of cells. Use linear scales, count nonfinite points and keep the peak of each bin. Interactive display flags are unsupported. [Tests](../tests/test_plots.py) capture the actual arrays passed to Polygraphy's renderers. |
 | [`comparator/util.py`][stats] | [`stats.mbt`](../comparator/stats.mbt) | One pass computes counts and maxima. Store the first ten failures with zero-based coordinates. |
 | [`SimpleThreshold.passed`][threshold] and [reductions][aggregates] | [`reduction.mbt`](../comparator/reduction.mbt) | Independent absolute and relative reductions select the verdict. Diagnostic samples always use the elementwise mask. |
 | [Comparison arguments][comparison-cli] | [`tolerances.mbt`](../cmd/moontensorcheck/tolerances.mbt) | Parse the last colon in `NAME:VALUE`. The native CLI rejects empty names and duplicate defaults or names, including duplicates across aliases. `--threshold` also accepts named values for `--metric`. [CLI tests](../tests/test_tolerances.py) cover both pass and fail boundaries. |
@@ -300,6 +301,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [run]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L580
 [criterion]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L965-L990
 [mask]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1022-L1027
+[plots]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/util.py#L224-L461
 [stats]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/util.py
 [metadata]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/common/struct.py
 [loader-cli]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/data_loader.py

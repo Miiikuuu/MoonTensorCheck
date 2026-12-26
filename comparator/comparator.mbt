@@ -48,11 +48,14 @@ pub fn compare_named(
 /// Per-output modes, quantiles and bounds override defaults independently.
 /// Named quantiles require an effective quantile mode for that output.
 /// collect_stats retains max, mean and median scores for re-evaluation.
+/// on_output receives a lazy error view for each successfully aligned
+/// tensor, including numerical mismatches. It skips structural failures.
 pub fn compare_stat(
   reference : Tensors,
   actual : Tensors,
   check_error_stat~ : String = "elemwise",
   collect_stats~ : Bool = false,
+  on_output? : (ErrorView) -> Unit,
   error_quantile? : Double,
   check_error_stat_by_name~ : Map[String, String] = Map([]),
   error_quantile_by_name~ : Map[String, Double] = Map([]),
@@ -99,6 +102,9 @@ pub fn compare_stat(
     let passed = match stats.decision {
       None => stats.mismatches == 0
       Some(d) => d.passed
+    }
+    if on_output is Some(visit) {
+      visit(ErrorView::new(expected, observed, check, tolerance, stats, passed))
     }
     { ..bounded, status: verdict(passed), stats: Some(stats), summary, }
   })

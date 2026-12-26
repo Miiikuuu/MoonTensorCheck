@@ -38,6 +38,7 @@ async fn index_data_file(
 async fn[T] push_indexed(
   reader : @runfile.Reader,
   stream : @mtc.RunStream[T],
+  plots? : PlotCapture,
   more~ : Bool = false,
 ) -> Bool {
   let mut proceed = true
@@ -50,6 +51,9 @@ async fn[T] push_indexed(
         batch,
         more=more || cursor < reader.iteration_count(),
       )
+      if plots is Some(writer) {
+        writer.flush(runs=batch)
+      }
     }
   }
   proceed

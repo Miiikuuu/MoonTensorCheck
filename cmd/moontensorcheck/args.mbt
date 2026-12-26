@@ -34,6 +34,8 @@ let usage =
   #|       moontensorcheck surgeon prune|weight-strip|weight-reconstruct MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck check lint MODEL.onnx [--static] [--output REPORT.json]
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
+  #|  --save-heatmaps DIR  Save per-output absolute and relative error maps as SVG
+  #|  --save-error-metrics-plot DIR  Plot errors against reference magnitude
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy
   #|  --per-sample   Restore per-sample verdicts when rechecking saved averages
   #|  --postprocess [NAME:]top-K[,axis=N]...  Apply Top-K before all run checks
@@ -81,6 +83,7 @@ let usage =
 
 ///|
 priv struct Options {
+  plots : PlotCapture?
   reference : String
   matching : @mtc.Matching?
   runs : RunOptions?
@@ -114,6 +117,7 @@ fn parse_args(
   let paths = []
   let mut runs = recheck
   let mut save_accuracy = None
+  let plot_paths = Map([])
   let mut fail_fast = false
   let mut check_average = None
   let pairs = []
@@ -156,6 +160,16 @@ fn parse_args(
     match arg {
       "--help" | "-h" => return None
       "--runs" if !recheck => runs = true
+      "--save-heatmaps" | "--save-error-metrics-plot" => {
+        guard i + 1 < args.length() &&
+          !args[i + 1].has_prefix("-") &&
+          !args[i + 1].is_blank() &&
+          !plot_paths.contains(arg) else {
+          raise @mtc.InvalidInput("\{arg} expects one directory")
+        }
+        plot_paths[arg] = args[i + 1]
+        continue i + 2
+      }
       "--save-accuracy-results" => {
         guard save_accuracy is None &&
           i + 1 < args.length() &&
@@ -399,6 +413,16 @@ fn parse_args(
       guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
     }
   }
+  let plots = PlotCapture::new(
+    plot_paths,
+    pairs,
+    simple=!recheck &&
+      !validation_only &&
+      (
+        criteria.names.contains("simple") ||
+        (criteria.names.is_empty() && ranking is None && metric is None)
+      ),
+  )
   let use_lpips = metric is Some("lpips") ||
     criteria.names.contains("perceptual_metrics")
   let perceptual = if use_lpips && !recheck {
@@ -422,6 +446,7 @@ fn parse_args(
   }
   Some({
     criteria,
+    plots,
     perceptual,
     reference: paths[0],
     matching,

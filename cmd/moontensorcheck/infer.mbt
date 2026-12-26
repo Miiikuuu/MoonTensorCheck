@@ -24,7 +24,21 @@ fn InferenceOptions::evaluator(
 }
 
 ///|
-fn Evaluator::consume(
+async fn Evaluator::consume(
+  self : Evaluator,
+  runs : @mtc.RunResults,
+  options : Options,
+  more : Bool,
+) -> Bool {
+  let proceed = self.evaluate(runs, options.json, more)
+  if options.plots is Some(plots) {
+    plots.flush(runs~)
+  }
+  proceed
+}
+
+///|
+fn Evaluator::evaluate(
   self : Evaluator,
   runs : @mtc.RunResults,
   json : Bool,
@@ -113,7 +127,7 @@ async fn infer_cached(
   }
   let combined = load_results(options.load_outputs, live=runs)
   options.capture.save_cached(cache, runs)
-  ignore(evaluator.consume(combined, options.compare.json, false))
+  ignore(evaluator.consume(combined, options.compare, false))
 }
 
 ///|
@@ -140,7 +154,7 @@ async fn infer_streaming(
     let runs = group.step(feed)
     let (combined, _) = aligned_outputs(saved, index, live=(runs, more))
     options.capture.save_sample(index, feed, runs)
-    let proceed = evaluator.consume(combined, options.compare.json, more)
+    let proceed = evaluator.consume(combined, options.compare, more)
     if !proceed {
       if feeds is Saved(reader) {
         reader.validate_tail()
@@ -174,7 +188,7 @@ async fn compare_saved(
   let mut index = 0
   while true {
     let (batch, more) = aligned_outputs(readers, index)
-    if !evaluator.consume(batch, options.compare.json, more) {
+    if !evaluator.consume(batch, options.compare, more) {
       for reader in readers {
         reader.validate_tail()
       }

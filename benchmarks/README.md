@@ -212,6 +212,12 @@ moon build --release -j 1
 taskset -c 6 python benchmarks/multiple.py --size 100000 --count 64 --repeats 6 --split-runners --validate --csv target/joint.csv
 ```
 
+#### Error plot overhead
+
+Run `python benchmarks/plots.py --sides 128 512 1024 --repeats 3` after a release build on Linux. The driver alternates fresh CLI processes with plotting off and with [both SVG plots](../docs/ERROR_PLOTS.md#english) enabled. The timer includes reading two dense float64 NPY files, comparing them, writing any SVGs and capturing the report. The first trial is a warm-up. Each row reports median elapsed milliseconds, maximum child RSS in KiB and total SVG bytes.
+
+A planted error of 0.25 in the last element passes at the absolute tolerance boundary. Each run must return the same report and preserve this maximum in both plots. The driver also checks every element contributes to a bin and the number of bins stays bounded. Reading the input tensors still needs memory proportional to their size.
+
 #### Finite-value scan
 
 The [in-memory harness](main.mbt) measures one float64 output on one runner and checks the full value count. The Python worker calls `Comparator.validate` with both checks on. Each worker constructs one vector before timing. These results include the diagnostics each library normally computes. Polygraphy also computes output statistics. Rows show median peak RSS (MiB) and median time (ms) across [six rotated trials](validation.csv), with one warm-up and 13 measurements per process.
@@ -528,6 +534,12 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 [联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
 
 [单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
+
+### 误差图开销
+
+在 Linux 上完成 release 构建后执行 `python benchmarks/plots.py --sides 128 512 1024 --repeats 3`。交替启动关闭绘图和开启[两种 SVG 图](../docs/ERROR_PLOTS.md#简体中文)的独立进程。耗时包含读取两份 float64 NPY、比较、写图和捕获报告。第一轮只做预热。结果列出耗时中位数（毫秒）、子进程最大 RSS（KiB）和 SVG 总字节数。
+
+最后一个元素的误差为 0.25，正好达到绝对容差边界。每次比较的报告必须相同，两张图都要保留该最大误差的位置。脚本还检查每个元素都已计入，且图的分块数受限。读取输入张量本身仍然需要与数据量成正比的内存。
 
 ### 输出布局与分位数内存开销
 

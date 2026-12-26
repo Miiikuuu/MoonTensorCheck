@@ -125,5 +125,5 @@ async fn infer_isolated(
   if options.capture.outputs is Some(path) {
     options.capture.save_dataset(path, Runs(runs))
   }
-  ignore(evaluator.consume(combined, options.compare.json, false))
+  ignore(evaluator.consume(combined, options.compare, false))
 }

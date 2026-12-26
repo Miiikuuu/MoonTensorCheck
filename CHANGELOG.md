@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.41.0
+
+- Add [`--save-heatmaps` and `--save-error-metrics-plot`](docs/ERROR_PLOTS.md#english) to simple comparisons. Write standalone SVGs with deterministic numeric filenames, explicit nonfinite counts and reference coordinates.
+- Expose lazy, replayable error views via `compare_stat(on_output=...)`. Use the optional portable `tools/plot` package to render them without a GUI or Python.
+- Compare the plotted values with Polygraphy's renderer inputs. Check the live, isolated, indexed and streaming paths. Include a real [ONNX Runtime MNIST regression](docs/ERROR_PLOTS.md#inspect-the-mnist-regression).
+
 ## 0.40.0
 
 - Accept Polygraphy's `[DEFAULT] [NAME:VALUE ...]` syntax for absolute and relative tolerances, error statistics, quantiles and index displacement. Keep the existing `-for NAME VALUE` options. Split on the final colon to preserve tensor port names.

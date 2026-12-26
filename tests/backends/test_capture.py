@@ -71,6 +71,41 @@ class Capture(unittest.TestCase):
         self.assertEqual(repeated.returncode, 2)
         self.assertIn("already exists", repeated.stderr)
 
+    def test_plots_keep_the_same_names_and_values_across_runner_modes(self):
+        expected = None
+        for i, mode in enumerate([[], ["--stream"], ["--use-subprocess"]]):
+            root = self.work / f"plots-{i}"
+            plots = ["--save-heatmaps", root, "--save-error-metrics-plot", root]
+            args = [
+                self.model,
+                "--name",
+                "a",
+                "--name",
+                "b",
+                "--iters",
+                "3",
+                *mode,
+                "--validate",
+                "--compare",
+                "simple",
+                "l2",
+                "--json",
+            ]
+            self.call(*args, *plots, "--gen-script", self.work / f"run-{i}.py")
+            self.assertFalse(root.exists())
+            baseline = self.call(*args)
+            actual = self.call(*args, *plots)
+            self.assertEqual(actual.stdout, baseline.stdout)
+            files = {p.name: p.read_bytes() for p in root.glob("*.svg")}
+            self.assertEqual(len(files), 6)
+            if expected is not None:
+                self.assertEqual(files, expected)
+            expected = files
+        self.call(
+            self.model, "--save-heatmaps", self.inputs, "--save-inputs", self.inputs, status=2
+        )
+        self.assertFalse(self.inputs.exists())
+
     def test_named_value_ranges_replay_the_same_inputs_as_the_upstream_cli(self):
         identities(
             self.model, [("x:0", TensorProto.FLOAT, [89]), ("ids", TensorProto.INT32, [9])]

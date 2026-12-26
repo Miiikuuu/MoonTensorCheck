@@ -40,7 +40,7 @@ pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String
 
 pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
-pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
+pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, on_output? : (@comparator.ErrorView) -> Unit, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
 pub fn concat_data(ArrayView[@data.Dataset]) -> @data.Dataset raise InputError
 
@@ -202,7 +202,11 @@ pub using @comparator {type Decision}
 
 pub using @common {type Dimension}
 
+pub using @comparator {type ElementError}
+
 pub using @comparator {type ErrorSummary}
+
+pub using @comparator {type ErrorView}
 
 pub using @comparator {type IndexDecision}
 

@@ -1,6 +1,6 @@
 name = "Miiikuuu/moon_tensor_check"
 
-version = "0.40.0"
+version = "0.41.0"
 
 readme = "README.md"
 
