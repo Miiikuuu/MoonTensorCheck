@@ -49,7 +49,11 @@ fn BackendOptions::plan(
     ignore(self.ascend_options())
   }
   let direct = trt.flags.contains("--trt")
-  let ort = onnxrt || !self.providers.is_empty()
+  let ort = onnxrt || self.has_providers()
+  guard self.priority.is_empty() ||
+    paths.any(path => !om_path(path) && !engine_path(path) && !rtx_path(path)) else {
+    raise @mtc.InvalidInput("--providers requires an ONNX Runtime model")
+  }
   let multi = (direct && ort) ||
     (rtx.enabled && (ort || direct)) ||
     (pluginref && (ort || direct || rtx.enabled))

@@ -4,6 +4,8 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs PATH...] [--save-outputs PATH]
+  #|  --providers EP...              ONNX Runtime provider priority (--execution-providers)
+  #|  --graph-optimization-level N   ONNX Runtime graph optimization enum name
   #|       moontensorcheck run [MODEL.onnx] MODEL.om [--device N] [--ascend-raw-names]
   #|       moontensorcheck inspect runtime --ascend [--json]
   #|       moontensorcheck inspect board --ascend --npu-id N [--chip-id N] [--require-healthy] [--json]

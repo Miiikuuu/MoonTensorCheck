@@ -4,6 +4,7 @@
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE|DIR [-a] [--histogram] [-s] [-n N] [--line-width N] [--json]
   #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx | --ascend] [--json]
+  #|       moontensorcheck inspect runtime --providers EP... [--json]
   #|       moontensorcheck inspect board --ascend --npu-id N [--chip-id N] [--require-healthy] [--json]
   #|       moontensorcheck inspect model MODEL.om [--device N] [--ascend-raw-names] [--json] [--save-input-metadata FILE]
   #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
@@ -87,17 +88,8 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
     ) {
     return inspect_trt("model", tail)
   }
-  if args is ["runtime"] || args is ["runtime", "--json"] {
-    let runtime = @onnxrt.runtime()
-    if args.length() == 2 {
-      println(@json.to_json(runtime).stringify())
-    } else {
-      println("ONNX Runtime \{runtime.version}")
-      for provider in runtime.providers {
-        println("  \{provider}")
-      }
-    }
-    return 0
+  if args is ["runtime", .. flags] {
+    return inspect_ort_runtime(flags)
   }
   if args is ["model", .. tail] {
     return inspect_model(tail)
@@ -113,4 +105,44 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
   }
   guard args[0] == "data" else { raise @mtc.InvalidInput(inspect_usage) }
   inspect_data_command(args)
+}
+
+///|
+fn inspect_ort_runtime(args : ArrayView[String]) -> Int32 raise @mtc.InputError {
+  let backend = BackendOptions::new()
+  let mut json = false
+  for i = 0; i < args.length(); {
+    match args[i] {
+      "--json" if !json => {
+        json = true
+        continue i + 1
+      }
+      "--providers" | "--execution-providers" =>
+        continue backend.consume(args, i)
+      _ => raise @mtc.InvalidInput(inspect_usage)
+    }
+  }
+  let settings = backend.options()
+  let runtime = @onnxrt.runtime(settings~)
+  let selected = if backend.priority.is_empty() {
+    None
+  } else {
+    Some(settings.resolve_providers(runtime.providers[:]))
+  }
+  if json {
+    let doc = @json.to_json(runtime)
+    if selected is Some(names) && doc is Object(fields) {
+      fields["selected_providers"] = @json.to_json(names)
+    }
+    println(doc.stringify())
+  } else {
+    println("ONNX Runtime \{runtime.version}")
+    for provider in runtime.providers {
+      println("  \{provider}")
+    }
+    if selected is Some(names) {
+      println("Priority: \{names.join(" > ")}")
+    }
+  }
+  0
 }
