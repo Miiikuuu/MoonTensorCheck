@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.0
+
+- Set [provider priority](docs/BACKENDS.md#provider-priority) within an ONNX Runtime session using `--providers` or `--execution-providers`. Preview resolved names with `inspect runtime` and select any of the four Polygraphy graph optimization levels.
+- Add ordered MoonBit session options and native CANN registration for ONNX on Ascend. Compare CPU and Azure sessions with Polygraphy. Verify the [CANN wheel](tests/backends/cann_wheel.py) on CPU and fail on a missing AscendCL library. CANN device execution remains unverified.
+
 ## 0.47.0
 
 - Run [trusted Python postprocessors and comparators](docs/OUTPUT_SCRIPTS.md#english) with `--postprocess-func-script` and `--compare-func-script`. Keep raw captures and timing, reuse one interpreter for output callbacks and export named boolean verdicts.

@@ -120,6 +120,12 @@ The [hardware walkthrough](TENSORRT.md) covers SDK versions, profiles, precision
 
 Bisection follows upstream midpoint rounding and uses extra keys to check the original model and the first output. Additional fresh checks confirm the failing and optional passing graphs before saving. Regex matching uses MoonBit syntax. Replay files are opt-in. The [walkthrough](DEBUG.md) covers limits and command arguments.
 
+## ONNX Runtime sessions
+
+The [session arguments][ort-args] supply the two priority flags and four graph optimization levels. [SessionFromOnnx][ort-loader] resolves names before creating a session. [MoonBit](../backend/onnxrt/providers.mbt) keeps exact matches and case-insensitive fragments in runtime order. It rejects duplicate entries and extra text wrapped around a provider name. Repeated singular `--provider` flags still create separate runners.
+
+The [C bridge](../backend/onnxrt/ort.c) uses the same loaded library for discovery and ordered registration. CUDA, TensorRT and CANN use provider-specific options. Other accelerators need support in the runtime's generic registration API. [Tests](../tests/backends/test_ort_priority.py) compare saved Polygraphy outputs across all four graph optimization levels. [CANN verification](BACKENDS.md#onnx-runtime-cann) separates package and device coverage.
+
 ## ONNX conversion
 
 [OnnxFromTfGraph][onnx-loader] supplies the default opset (11) and optimization order. The [TensorFlow adapter](../backend/tf/export.py) adds explicit port aliases and checks the serialized graph before returning it. An [engine conversion](FRAMEWORKS.md#build-a-tensorrt-or-tensorrt-rtx-engine) uses the same in-memory model. TensorRT receives a ModelProto directly and the separate RTX process receives a binary attachment. Use a file for models with external weights.
@@ -338,6 +344,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [indices]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1162-L1271
 [merge]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/data/subtool/merge.py#L61
 [base-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/base/runner.py
+[ort-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnxrt/loader.py#L37-L55
 [ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
 [ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py
 [onnx-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py

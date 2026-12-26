@@ -5,17 +5,17 @@
 priv type Handle
 
 ///|
-#borrow(path, model, library)
-extern "C" fn open_native(
+#borrow(self, path, model, providers)
+extern "C" fn Handle::create_session(
+  self : Handle,
   path : Bytes,
   model : Bytes,
-  library : Bytes,
   optimization : Int32,
   threads : Int32,
-  provider : Int32,
+  providers : FixedArray[Int32],
   device : Int32,
   disable_cpu : Int32,
-) -> Handle = "mtc_ort_open"
+) -> Unit = "mtc_ort_create_session"
 
 ///|
 #borrow(self)

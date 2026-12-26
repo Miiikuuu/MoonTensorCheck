@@ -17,7 +17,8 @@ pub(all) enum Model {
 /// creates a session, so merely constructing these options loads no code.
 struct Options {
   library : String
-  provider : Int32
+  providers : ReadOnlyArray[String]
+  partial_names : Bool
   device : Int32
   threads : Int32
   optimization : Int32
@@ -25,47 +26,49 @@ struct Options {
 }
 
 ///|
-/// Configure the CPU, CUDA or TensorRT provider. Set MTC_ONNXRUNTIME_LIBRARY
-/// or pass library to specify the shared library instead of system lookup.
-/// Disable CPU fallback to reject graphs with unassigned GPU nodes.
+/// Configure one provider or an ordered list for a single ONNX Runtime
+/// session. List entries resolve against the selected runtime on activation.
+/// Use MTC_ONNXRUNTIME_LIBRARY or library to select a runtime build.
 pub fn options(
-  provider~ : String = "cpu",
+  provider? : String,
+  providers? : ArrayView[String],
   device~ : Int32 = 0,
   threads~ : Int32 = 0,
   optimization~ : String = "all",
   library? : String,
   allow_cpu_fallback~ : Bool = true,
 ) -> Options raise @mtc.InputError {
-  let backend = match provider.to_lower() {
-    "cpu" | "cpuexecutionprovider" => 0
-    "cuda" | "cudaexecutionprovider" => 1
-    "tensorrt" | "tensorrtexecutionprovider" => 2
-    _ =>
-      raise @mtc.InvalidInput("unsupported ONNX Runtime provider: \{provider}")
-  }
+  let requested = provider_requests(provider, providers)
   let level = match optimization {
-    "disabled" => 0
-    "basic" => 1
-    "extended" => 2
-    "all" => 99
+    "disabled" | "ORT_DISABLE_ALL" => 0
+    "basic" | "ORT_ENABLE_BASIC" => 1
+    "extended" | "ORT_ENABLE_EXTENDED" => 2
+    "all" | "ORT_ENABLE_ALL" => 99
     _ =>
       raise @mtc.InvalidInput(
         "invalid graph optimization level: \{optimization}",
       )
   }
-  guard device >= 0 && threads >= 0 && (backend != 0 || device == 0) else {
+  let cpu = requested.length() == 1 && is_cpu(requested[0])
+  guard device >= 0 && threads >= 0 && (!cpu || device == 0) else {
     raise @mtc.InvalidInput("invalid device or CPU thread count")
+  }
+  guard providers is None || allow_cpu_fallback || !requested.any(is_cpu) else {
+    raise @mtc.InvalidInput(
+      "explicit CPU provider conflicts with disabled CPU fallback",
+    )
   }
   let library = library.unwrap_or(
     @env.get_env_var("MTC_ONNXRUNTIME_LIBRARY").unwrap_or(""),
   )
   {
     library,
-    provider: backend,
+    providers: requested,
+    partial_names: providers is Some(_),
     device,
     threads,
     optimization: level,
-    disable_cpu: backend != 0 && !allow_cpu_fallback,
+    disable_cpu: !allow_cpu_fallback && !(providers is None && cpu),
   }
 }
 
@@ -87,13 +90,18 @@ fn open_model(
     Memory(bytes) if !bytes.is_empty() => ("", bytes)
     _ => raise @mtc.InvalidInput("empty model path or model buffer")
   }
-  let handle = open_native(
-    c_string(path),
+  let filename = c_string(path)
+  let handle = probe_native(c_string(settings.library))
+  errdefer handle.close()
+  handle.check()
+  let available = handle.providers()
+  let indices = settings.provider_indices(available[:])
+  handle.create_session(
+    filename,
     data,
-    c_string(settings.library),
     settings.optimization,
     settings.threads,
-    settings.provider,
+    indices,
     settings.device,
     if settings.disable_cpu {
       1
@@ -101,11 +109,7 @@ fn open_model(
       0
     },
   )
-  let err = handle.error()
-  if !err.is_empty() {
-    handle.close()
-    raise @mtc.InvalidInput(@utf8.decode_lossy(err))
-  }
+  handle.check()
   handle
 }
 
@@ -190,18 +194,7 @@ pub fn runtime(settings? : Options) -> RuntimeInfo raise @mtc.InputError {
   let handle = probe_native(c_string(config.library))
   defer handle.close()
   handle.check()
-  let providers = ReadOnlyArray::makei(handle.provider_count(), i => {
-    identifier(handle.provider(i))
-  })
-  let expected = match config.provider {
-    1 => "CUDAExecutionProvider"
-    2 => "TensorrtExecutionProvider"
-    _ => "CPUExecutionProvider"
-  }
-  guard providers.contains(expected) else {
-    raise @mtc.InvalidInput(
-      "\{expected} is unavailable in this ONNX Runtime build",
-    )
-  }
+  let providers = handle.providers()
+  ignore(config.provider_indices(providers[:]))
   { version: identifier(handle.version()), providers, }
 }

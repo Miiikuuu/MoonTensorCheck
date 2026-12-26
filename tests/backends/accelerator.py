@@ -75,7 +75,7 @@ def check_half(directory, provider, device):
                 "run",
                 model,
                 converted,
-                "--provider",
+                "--providers",
                 provider,
                 "--no-cpu-fallback",
                 "--device",
@@ -108,7 +108,7 @@ def check_half(directory, provider, device):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("providers", nargs="+", choices=["cuda", "tensorrt"])
+    parser.add_argument("providers", nargs="+", choices=["cuda", "tensorrt", "cann"])
     parser.add_argument("--device", type=int, default=0)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:

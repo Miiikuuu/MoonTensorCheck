@@ -171,7 +171,7 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
   }
   guard cpu ||
     (
-      backend.providers.is_empty() &&
+      !backend.has_providers() &&
       backend.threads is None &&
       backend.optimization is None &&
       !backend.no_cpu_fallback

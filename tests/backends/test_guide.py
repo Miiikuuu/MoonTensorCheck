@@ -55,6 +55,14 @@ class ModelWalkthrough(unittest.TestCase):
                         for item in report["accuracy"]["comparisons"]:
                             self.assertEqual(item["pairs"][0]["matched"], 7)
 
+    def test_priority_walkthrough(self):
+        probe, run = self.run_guide("BACKENDS", containing="--execution-providers")
+        self.assertEqual(json.loads(probe)["selected_providers"], ["CPUExecutionProvider"])
+        (runner,) = json.loads(run)["runners"]
+        expected = json.loads((EXAMPLES / "ascend/expected.json").read_text(encoding="utf8"))
+        rows = expected["runners"][0]["iterations"]
+        self.assertEqual([{"outputs": it["outputs"]} for it in runner["iterations"]], rows)
+
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")
         (index,) = [i for i, out in enumerate(results) if '"unbounded_dds"' in out]
@@ -108,7 +116,7 @@ class ModelWalkthrough(unittest.TestCase):
         self.assertIn(" Add ", outputs[4])
         self.assertIn(" Relu ", outputs[5])
 
-    def run_guide(self, name):
+    def run_guide(self, name, containing=None):
         outputs = []
         text = (ROOT / f"docs/{name}.md").read_text(encoding="utf8")
         english, chinese = text.split("## 简体中文\n")
@@ -116,6 +124,9 @@ class ModelWalkthrough(unittest.TestCase):
         snippets = re.findall(pattern, english, re.DOTALL)
         self.assertTrue(snippets)
         self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
+        if containing is not None:
+            snippets = [block for block in snippets if containing in block]
+            self.assertEqual(len(snippets), 1)
         prefix = "moon run cmd/moontensorcheck -- "
         with tempfile.TemporaryDirectory() as work:
             (Path(work) / "examples").symlink_to(EXAMPLES, target_is_directory=True)

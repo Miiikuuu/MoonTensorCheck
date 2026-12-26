@@ -39,11 +39,14 @@ let model_usage =
   #|  --xla --freeze-graph --save-pb FILE --save-tensorboard DIR --save-timeline DIR
   #|  --worker-timeout-ms N           Per activation and inference, default 120000
   #|  --input-shapes NAME:[D,...]...  Set concrete input shapes
-  #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
+  #|  --provider cpu|cuda|tensorrt|cann|azure  ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
-  #|  --no-cpu-fallback              Require GPU providers to handle all nodes
+  #|  --providers EP...              Provider priority in each session (--execution-providers)
+  #|  --no-cpu-fallback              Require non-CPU providers to handle all nodes
   #|  --device N --threads N          Logical GPU/NPU device and CPU intra-op thread count
   #|  --optimization LEVEL           disabled, basic, extended or all
+  #|  --graph-optimization-level LEVEL  Use ONNX Runtime enum names
+  #|    ORT_DISABLE_ALL, ORT_ENABLE_BASIC, ORT_ENABLE_EXTENDED, ORT_ENABLE_ALL
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
   #|  --trt-outputs NAME...          Select outputs on a parsed TensorRT network
   #|  --trt-outputs-by-type TYPE...  Select by TensorRT layer type
@@ -85,6 +88,7 @@ let model_usage =
 ///|
 priv struct BackendOptions {
   providers : Array[String]
+  priority : Array[String]
   mut raw_om_names : Bool
   mut no_cpu_fallback : Bool
   mut device : Int32?
@@ -96,12 +100,18 @@ priv struct BackendOptions {
 fn BackendOptions::new() -> BackendOptions {
   {
     providers: [],
+    priority: [],
     raw_om_names: false,
     no_cpu_fallback: false,
     device: None,
     threads: None,
     optimization: None,
   }
+}
+
+///|
+fn BackendOptions::has_providers(self : BackendOptions) -> Bool {
+  !self.providers.is_empty() || !self.priority.is_empty()
 }
 
 ///|
@@ -116,15 +126,49 @@ fn BackendOptions::consume(
       self.raw_om_names = true
       return i + 1
     }
-    "--provider" if i + 1 < args.length() => self.providers.push(args[i + 1])
+    "--provider" => {
+      guard self.priority.is_empty() &&
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") else {
+        raise @mtc.InvalidInput(
+          "expected --provider NAME without a priority list",
+        )
+      }
+      self.providers.push(args[i + 1])
+    }
+    "--providers" | "--execution-providers" => {
+      guard !self.has_providers() else {
+        raise @mtc.InvalidInput(
+          "choose repeated --provider or one --providers list",
+        )
+      }
+      let mut end = i + 1
+      while end < args.length() {
+        let value = args[end]
+        if value.has_prefix("-") ||
+          value.to_lower().has_suffix(".onnx") ||
+          engine_path(value) ||
+          om_path(value) ||
+          rtx_path(value) {
+          break
+        }
+        self.priority.push(value)
+        end += 1
+      }
+      guard !self.priority.is_empty() else {
+        raise @mtc.InvalidInput("\{args[i]} requires at least one provider")
+      }
+      return end
+    }
     "--no-cpu-fallback" => {
       self.no_cpu_fallback = true
       return i + 1
     }
     "--device" => self.device = Some(integer_option(args, i, self.device))
     "--threads" => self.threads = Some(integer_option(args, i, self.threads))
-    "--optimization" if self.optimization is None && i + 1 < args.length() =>
-      self.optimization = Some(args[i + 1])
+    "--optimization" | "--graph-optimization-level" if self.optimization is None &&
+      i + 1 < args.length() &&
+      !args[i + 1].has_prefix("-") => self.optimization = Some(args[i + 1])
     _ => return i
   }
   i + 2
@@ -137,18 +181,28 @@ fn BackendOptions::options(
   with_npu~ : Bool = false,
 ) -> @onnxrt.Options raise @mtc.InputError {
   let provider = match self.providers {
-    [] => "cpu"
-    [single] => single
-    values => values[index]
+    [] => None
+    [single] => Some(single)
+    values => Some(values[index])
   }
-  let device = if (with_npu || self.providers.length() > 1) &&
-    provider.to_lower() is ("cpu" | "cpuexecutionprovider") {
+  let cpu = match self.priority {
+    [] =>
+      provider.unwrap_or("cpu").to_lower() is ("cpu" | "cpuexecutionprovider")
+    [name] => name.to_lower() is ("cpu" | "cpuexecutionprovider")
+    _ => false
+  }
+  let device = if (with_npu || self.providers.length() > 1) && cpu {
     0
   } else {
     self.device.unwrap_or(0)
   }
   @onnxrt.options(
-    provider~,
+    provider?,
+    providers?=if self.priority.is_empty() {
+      None
+    } else {
+      Some(self.priority[:])
+    },
     allow_cpu_fallback=!self.no_cpu_fallback,
     device~,
     threads?=self.threads,
@@ -205,7 +259,7 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
   }
   guard path is Some(file) else { raise @mtc.InvalidInput(model_usage) }
   if om_path(file) {
-    guard backend.providers.is_empty() &&
+    guard !backend.has_providers() &&
       !backend.no_cpu_fallback &&
       backend.threads is None &&
       backend.optimization is None &&
