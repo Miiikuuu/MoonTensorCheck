@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from html import escape
 from pathlib import Path
 from unittest.mock import patch
 
@@ -235,8 +236,15 @@ class TensorRTViewer(unittest.TestCase):
         )
         script = (ROOT / "tests/viewer/controls.js").read_text(encoding="utf8")
         html = self.page.read_text(encoding="utf8")
+        # Headless Chrome may start at zero width or clamp the outer window to
+        # 500 px. Exercise the actual viewer in a fixed-size browsing context.
+        viewer = html.replace("</body>", f"<script>{script}</script></body>")
         self.page.write_text(
-            html.replace("</body>", f"<script>{script}</script></body>"), encoding="utf8"
+            '<!doctype html><meta charset="utf-8"><body>'
+            f'<iframe width="480" height="750" srcdoc="{escape(viewer)}" '
+            'onload="document.body.dataset.check=this.contentDocument.body.dataset.check">'
+            "</iframe></body>",
+            encoding="utf8",
         )
         result = subprocess.run(
             [
@@ -250,7 +258,6 @@ class TensorRTViewer(unittest.TestCase):
                 "--disable-component-update",
                 "--disable-extensions",
                 f"--user-data-dir={self.root / 'profile'}",
-                "--window-size=480,750",
                 "--dump-dom",
                 self.page.as_uri(),
             ],
