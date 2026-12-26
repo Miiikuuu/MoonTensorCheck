@@ -195,10 +195,13 @@ fn Criteria::check(
         "--check-average cannot be combined with indices or --fail-fast",
       )
     }
+    // Named scalar modes can cover every output. When names are supplied,
+    // averaging checks coverage after resolving them against the tensors.
+    let elementwise_default = stat is Some("elemwise") ||
+      (!recheck && stat is None)
     if simple &&
       (
-        (!recheck && stat is None) ||
-        stat is Some("elemwise") ||
+        (elementwise_default && stat_by_name.is_empty()) ||
         stat_by_name.values().any(s => s == "elemwise")
       ) {
       raise @mtc.InvalidInput(

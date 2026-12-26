@@ -32,7 +32,7 @@ Use `--compare` or `--compare-func` with `--runs`, a multi-runner [live comparis
 
 - Individual names such as `--compare l2 snr` also work. Each scalar threshold option takes a default, output overrides or both. The last colon separates the output and the number, so `--l2-threshold 0 logits:0:0.2` sets a maximum of 0.2 for `logits:0`. L2 and LPIPS use upper bounds. Other scalar metrics use lower bounds.
 - All criteria see the same outputs. Top-K belongs to the indices comparison only. In [streaming mode](INDEXED_RUNS.md#english), each pair is evaluated before advancing to the next pair. `--fail-fast` finishes every requested criterion on the failing pair. An incomplete report cannot be exported or rechecked.
-- `--check-average` makes an independent decision for each criterion. Use a scalar statistic such as `max` for `simple`. Rank verdicts, elementwise masks and `--fail-fast` are incompatible with averaging. Saved scores can be rechecked without a model. Changing a rank or reconstructing an elementwise mask needs the original tensors.
+- `--check-average` makes an independent decision for each criterion. For `simple`, choose a scalar statistic for every output. Set a default with `--check-error-stat max` or cover both outputs in the example with `--check-error-stat-for scores max --check-error-stat-for label mean`. Rank verdicts, elementwise masks and `--fail-fast` are incompatible with averaging. Saved scores can be rechecked without a model. Changing a rank or reconstructing an elementwise mask needs the original tensors.
 - `--compare ... --json` returns parallel `criteria` and `comparisons` arrays plus `passed` and `stopped_early`. Exit 0 requires all criteria to pass. The single-metric `--metric` and `--threshold` options keep their existing report format and are mutually exclusive with `--compare`.
 
 ### Postprocess runner outputs
@@ -107,7 +107,7 @@ moon run cmd/moontensorcheck -- inspect data scores.json --all --json
 
 - 也可以单独指定指标，例如 `--compare l2 snr`。标量阈值可以只给默认值、只按输出设值，或两者同时使用。最后一个冒号分隔名称和数值，例如 `--l2-threshold 0 logits:0:0.2` 把 `logits:0` 的上限设为 0.2。L2 和 LPIPS 使用上限，其他标量指标使用下限。
 - 所有指标共享同一份输出，只有下标比较会应用 Top-K。[流式模式](INDEXED_RUNS.md#简体中文)每轮按运行器对处理。`--fail-fast` 会先算完首个失败运行器对的全部指标。提前中止的报告无法导出或复查。
-- `--check-average` 对每个指标分别判定。使用 `simple` 时要选择 `max` 等标量统计量。求均值时不能使用排名、逐元素判定或 `--fail-fast`。复查已保存的分数无需模型，重新排名或恢复逐元素超差位置需要原始张量。
+- `--check-average` 对每个指标分别判定。使用 `simple` 时，每个输出都要有标量统计量。可以用 `--check-error-stat max` 设置默认值，也可以用 `--check-error-stat-for scores max --check-error-stat-for label mean` 分别指定示例中的两个输出。求均值时不能使用排名、逐元素判定或 `--fail-fast`。复查已保存的分数无需模型，重新排名或恢复逐元素超差位置需要原始张量。
 - `--compare ... --json` 返回按位置对应的 `criteria` 和 `comparisons` 数组，以及 `passed` 和 `stopped_early`。全部通过才返回 0。原有单指标选项 `--metric`、`--threshold` 保留原报告格式，与 `--compare` 互斥。
 
 ### 运行器输出后处理

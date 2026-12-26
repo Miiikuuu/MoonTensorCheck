@@ -145,6 +145,46 @@ class MultipleCriteria(unittest.TestCase):
                 )
                 self.assertEqual(group["comparisons"][1], l2)
 
+    def test_average_uses_effective_statistic_for_each_output(self):
+        named = [
+            "--check-error-stat-for",
+            "scores",
+            "max",
+            "--check-error-stat-for",
+            "label",
+            "mean",
+        ]
+        flags = ["--compare", "simple", "l2", "--check-average"]
+        single = self.checked("--runs", RUN, "--check-average", *named)
+        group = self.checked("--runs", RUN, *flags, *named)
+        self.assertEqual(group["comparisons"][0], single)
+        averages = single["pairs"][0]["averages"]
+        self.assertEqual(
+            {a["name"]: a["decision"]["check_error_stat"] for a in averages},
+            {"scores": "max", "label": "mean"},
+        )
+        self.assertEqual(
+            self.checked(
+                "run", "--load-outputs", RUN, *flags, "--check-error-stat", "elemwise", *named
+            ),
+            group,
+        )
+        self.checked("--runs", RUN, *flags, *named, "--save-accuracy-results", self.saved)
+        rechecked = self.checked(
+            "check", "accuracy", self.saved, *flags, "--check-error-stat", "elemwise", *named
+        )
+        self.assertEqual(rechecked["comparisons"][0]["pairs"][0]["averages"], averages)
+
+    def test_average_rejects_remaining_elementwise_outputs(self):
+        flags = ["--runs", RUN, "--compare", "simple", "l2", "--check-average"]
+        for options in [
+            ["--check-error-stat-for", "scores", "max"],
+            ["--check-error-stat", "max", "--check-error-stat-for", "label", "elemwise"],
+        ]:
+            with self.subTest(options=options):
+                self.rejected(*flags, *options, "--save-accuracy-results", self.saved)
+                self.assertFalse(self.saved.exists())
+
     def test_recheck_native_and_polygraphy_scores_with_distinct_bounds(self):
         original = self.checked(
             "--runs",
