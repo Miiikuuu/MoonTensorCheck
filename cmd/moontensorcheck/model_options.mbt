@@ -72,6 +72,9 @@ let model_usage =
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
   #|  --postprocess [NAME:]top-K[,axis=N]...   Rank outputs after saving raw model values
+  #|  --postprocess-func-script FILE.py[:FUNC]  Trusted postprocess_outputs(row)
+  #|  --compare-func-script FILE.py[:FUNC]      Trusted compare_outputs(left, right)
+  #|    Requires Python and NumPy. Each script overrides its built-in counterpart.
   #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
   #|  --save-heatmaps DIR             Save error maps for the simple comparison
   #|  --save-error-metrics-plot DIR   Plot errors against reference magnitude
@@ -271,6 +274,8 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--check-average"
     | "--indices" => 0
     "--metric"
+    | "--postprocess-func-script"
+    | "--compare-func-script"
     | "--match-outputs"
     | "--lpips-model"
     | "--top-k"
@@ -459,7 +464,7 @@ async fn parse_inference(
           }
           continue end
         }
-        if arg != "--json" {
+        if arg != "--json" && arg != "--postprocess-func-script" {
           explicit = true
         }
         let count = comparison_arity(arg)
@@ -568,7 +573,12 @@ async fn parse_inference(
   let sources = if input_script is Some(loader) {
     [loader.path]
   } else {
-    load_inputs
+    load_inputs.copy()
+  }
+  for spec in [mode.scripts.postprocess, mode.scripts.compare] {
+    if spec is Some(callback) {
+      sources.push(callback.path)
+    }
   }
   if script is Some(target) {
     // Check provider names and numeric ranges even when no runtime is loaded.

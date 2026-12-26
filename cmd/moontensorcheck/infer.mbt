@@ -2,7 +2,7 @@
 
 ///|
 priv enum Evaluator {
-  Unchecked(Postprocess?)
+  Unchecked(RunOptions)
   Validation(@mtc.RunStream[@mtc.RunValidation])
   Evaluation(@mtc.RunStream[@mtc.RunEvaluation])
   Accuracy(@mtc.RunStream[@mtc.AccuracyResults])
@@ -19,7 +19,7 @@ fn InferenceOptions::evaluator(
   } else if self.plan.selected.length() > 1 || !self.load_outputs.is_empty() {
     Accuracy(new_accuracy_stream(self.compare, self.mode))
   } else {
-    Unchecked(self.mode.postprocess)
+    Unchecked(self.mode)
   }
 }
 
@@ -48,11 +48,8 @@ fn Evaluator::evaluate(
     Accuracy(stream) => stream.push(runs, more~)
     Evaluation(stream) => stream.push(runs, more~)
     Validation(stream) => stream.push(runs, more~)
-    Unchecked(postprocess) => {
-      let runs = match postprocess {
-        None => runs
-        Some(config) => @mtc.postprocess(runs, outputs => config.apply(outputs))
-      }
+    Unchecked(mode) => {
+      let runs = mode.transform(runs)
       if json {
         println(@json.to_json(runs).stringify())
       } else {
@@ -250,6 +247,7 @@ async fn execute_plan(
   options : InferenceOptions,
   argv : ArrayView[String],
 ) -> Int32 {
+  options.mode.scripts.warn()
   let evaluator = options.evaluator()
   if options.plan.selected.is_empty() {
     compare_saved(options, evaluator)

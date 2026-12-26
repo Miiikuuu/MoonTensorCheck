@@ -13,6 +13,11 @@ options(
   "native-stub": [ "transport.c", "tensors.c" ],
   "pre-build": [
     {
+      "input": "scripts.py",
+      "output": "scripts.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name scripts_code",
+    },
+    {
       "input": "worker.py",
       "output": "worker.generated.mbt",
       "command": "moon tool embed --text -i $input -o $output --name worker_code",

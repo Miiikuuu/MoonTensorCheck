@@ -45,6 +45,9 @@ let usage =
   #|  --per-sample   Restore per-sample verdicts when rechecking saved averages
   #|  --postprocess [NAME:]top-K[,axis=N]...  Apply Top-K before all run checks
   #|    --postprocess-func is an alias. Unspecified outputs keep their values.
+  #|  --postprocess-func-script FILE.py[:FUNC]  Run trusted postprocess_outputs(row)
+  #|  --compare-func-script FILE.py[:FUNC]      Run trusted compare_outputs(left, right)
+  #|    Scripts override the corresponding built-in functions in run and --runs.
   #|  --compare NAME...  Apply all criteria to each pair (--compare-func is an alias)
   #|    Add --validate to require finite outputs from every runner in the same pass
   #|    simple, indices, l2, cosine_similarity, psnr, snr, perceptual_metrics
@@ -126,45 +129,44 @@ fn parse_args(
   let mut fail_fast = false
   let mut check_average = None
   let pairs = []
-  let mut indices = false
-  let mut top_k = None
-  let mut axis = None
-  let limits = Tolerances::new()
-  let criteria = Criteria::new()
+  let builtin = BuiltinOptions::new()
+  let scripts = OutputScripts::new()
   let mut postprocess = None
-  let mut metric = None
-  let mut lpips_model = None
   let mut validate = false
   let mut check_inf = false
   let mut check_nan = true
-  let mut equal_inf = false
-  let aliases = Map([])
-  let mut name_matching = None
-  let mut check_shapes = true
   let mut json = false
   for i = 0; i < args.length(); i = i + 1 {
     let arg = args[i]
     let next = comparison_group_end(args, i)
-    if next != i {
-      let values = args[i + 1:next]
-      if is_postprocess(arg) {
-        let config = postprocess.unwrap_or(Postprocess::new())
-        for value in values {
-          config.add(value)
-        }
-        postprocess = Some(config)
-      } else if output_option(arg) is Some(option) {
-        limits.consume(criteria, option, arg, values)
-      } else {
-        for value in values {
-          criteria.add(value)
-        }
+    if is_postprocess(arg) {
+      let config = postprocess.unwrap_or(Postprocess::new())
+      for value in args[i + 1:next] {
+        config.add(value)
       }
+      postprocess = Some(config)
       continue next
     }
     match arg {
       "--help" | "-h" => return None
       "--runs" if !recheck => runs = true
+      "--postprocess-func-script" => {
+        scripts.postprocess = Some(
+          script_option(
+            args,
+            i,
+            scripts.postprocess is Some(_),
+            "postprocess_outputs",
+          ),
+        )
+        continue i + 2
+      }
+      "--compare-func-script" => {
+        scripts.compare = Some(
+          script_option(args, i, scripts.compare is Some(_), "compare_outputs"),
+        )
+        continue i + 2
+      }
       "--save-heatmaps" | "--save-error-metrics-plot" => {
         guard i + 1 < args.length() &&
           !args[i + 1].has_prefix("-") &&
@@ -201,64 +203,54 @@ fn parse_args(
         pairs.push((first, second))
         continue i + 3
       }
-      "--indices" => indices = true
-      "--top-k" => {
-        top_k = Some(integer_option(args, i, top_k))
-        continue i + 2
-      }
-      "--axis" => {
-        axis = Some(integer_option(args, i, axis))
-        continue i + 2
-      }
-      "--lpips-model" => {
-        guard lpips_model is None &&
-          i + 1 < args.length() &&
-          !args[i + 1].has_prefix("-") else {
-          raise @mtc.InvalidInput("expected one --lpips-model FILE")
-        }
-        lpips_model = Some(args[i + 1])
-        continue i + 2
-      }
-      "--metric" => {
-        guard metric is None && i + 1 < args.length() else {
-          raise @mtc.InvalidInput("expected one --metric MODE")
-        }
-        metric = Some(args[i + 1])
-        continue i + 2
-      }
       "--validate" => validate = true
       "--check-inf" => check_inf = true
       "--no-check-nan" => check_nan = false
-      "--equal-inf" | "--infinities-compare-equal" => equal_inf = true
-      "--match-output" => {
-        guard i + 2 < args.length() &&
-          !args[i + 1].has_prefix("-") &&
-          !args[i + 2].has_prefix("-") &&
-          !args[i + 1].is_blank() &&
-          !args[i + 2].is_blank() &&
-          !aliases.contains(args[i + 1]) else {
-          raise @mtc.InvalidInput(
-            "--match-output expects a unique reference and an actual name",
-          )
-        }
-        aliases[args[i + 1]] = args[i + 2]
-        continue i + 3
-      }
-      "--match-outputs" => {
-        guard name_matching is None &&
-          i + 1 < args.length() &&
-          args[i + 1] is ("exact" | "polygraphy") else {
-          raise @mtc.InvalidInput("--match-outputs expects exact or polygraphy")
-        }
-        name_matching = Some(args[i + 1])
-        continue i + 2
-      }
-      "--no-shape-check" => check_shapes = false
       "--json" => json = true
-      _ if arg.has_prefix("-") =>
-        raise @mtc.InvalidInput("unknown option: \{arg}")
+      _ if arg.has_prefix("-") => continue builtin.consume(args, i, next)
       _ => paths.push(arg)
     }
+  }
+  if scripts.postprocess is Some(_) || scripts.compare is Some(_) {
+    guard runs && !recheck else {
+      raise @mtc.InvalidInput(
+        "output scripts require raw results from --runs or run",
+      )
+    }
+  }
+  if scripts.postprocess is Some(_) && postprocess is Some(_) {
+    scripts.warnings.push("--postprocess-func-script overrides --postprocess")
+    postprocess = None
+  }
+  if scripts.compare is Some(_) {
+    guard check_average is None && plot_paths.is_empty() else {
+      raise @mtc.InvalidInput(
+        "--compare-func-script returns verdicts and cannot supply --check-average or error plots",
+      )
+    }
+    if builtin.selected {
+      scripts.warnings.push(
+        "--compare-func-script overrides built-in criteria, tolerances and matching options",
+      )
+    }
+  }
+  let {
+    criteria,
+    limits,
+    equal_inf,
+    indices,
+    top_k,
+    axis,
+    metric,
+    lpips_model,
+    aliases,
+    check_shapes,
+    name_matching,
+    ..
+  } = if scripts.compare is Some(_) && builtin.selected {
+    BuiltinOptions::new()
+  } else {
+    builtin
   }
   let atol = limits.atol.fallback
   let atol_by_name = limits.atol.named
@@ -280,7 +272,9 @@ fn parse_args(
   let no_thresholds = limits.threshold.is_empty()
   // Preserve the standalone validation report and its NaN-only default.
   // Explicit criteria opt into Polygraphy's combined finite-value check.
-  let validation_only = validate && criteria.names.is_empty()
+  let validation_only = validate &&
+    criteria.names.is_empty() &&
+    scripts.compare is None
   let matching = if check_shapes && aliases.is_empty() && name_matching is None {
     None
   } else {
@@ -343,6 +337,7 @@ fn parse_args(
     Some(RunOptions::{
       sources: paths,
       postprocess,
+      scripts,
       recheck,
       save_accuracy,
       checks: if validation_only {

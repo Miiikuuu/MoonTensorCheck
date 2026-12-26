@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+/// An explicitly selected Python source file and the callable it exports.
+#derive(ToJson)
+pub(all) struct Script {
+  path : String
+  function : String
+}
+
+///|
+/// A single trusted interpreter. Callbacks share module state when their
+/// paths resolve to the same file. Close it after the last iteration.
+struct Hooks {
+  session : @worker.Session
+  transform : Bool
+  compare : Bool
+  mut closed : Bool
+}
+
+///|
+/// Load one or both output callbacks. The interpreter defaults to
+/// MTC_PYTHON or python on PATH. Each request gets its own timeout.
+pub fn open(
+  postprocess? : Script,
+  compare? : Script,
+  interpreter? : String,
+  timeout_ms? : Int32,
+) -> Hooks raise @mtc.InputError {
+  guard postprocess is Some(_) || compare is Some(_) else {
+    raise @mtc.InvalidInput("expected at least one output script")
+  }
+  for spec in [postprocess, compare] {
+    if spec is Some(s) {
+      guard s.path.has_suffix(".py") &&
+        !s.path.contains("\u0000") &&
+        !s.function.is_blank() else {
+        raise @mtc.InvalidInput(
+          "expected a .py output script and function name",
+        )
+      }
+    }
+  }
+  let session = @worker.start_script(
+    adapter_code,
+    {
+      "postprocess": @worker.optional(postprocess),
+      "compare": @worker.optional(compare),
+    },
+    interpreter?,
+    timeout_ms?,
+  )
+  {
+    session,
+    transform: postprocess is Some(_),
+    compare: compare is Some(_),
+    closed: false,
+  }
+}
+
+///|
+/// Close the worker. Repeated calls are safe.
+pub fn Hooks::close(self : Hooks) -> Unit {
+  if !self.closed {
+    self.closed = true
+    self.session.close()
+  }
+}
+
+///|
+/// Invoke the configured postprocessor on one named iteration.
+pub fn Hooks::postprocess(
+  self : Hooks,
+  name : String,
+  row : @mtc.IterationResult,
+) -> @mtc.Tensors raise @mtc.InputError {
+  guard !self.closed && self.transform else {
+    raise @mtc.InvalidInput("no active postprocessing script")
+  }
+  errdefer self.close()
+  self.session.postprocess(name, row)
+}
+
+///|
+/// Invoke the configured comparator and validate its named boolean results.
+pub fn Hooks::compare(
+  self : Hooks,
+  left : String,
+  reference : @mtc.IterationResult,
+  right : String,
+  actual : @mtc.IterationResult,
+) -> @mtc.Comparison raise @mtc.InputError {
+  guard !self.closed && self.compare else {
+    raise @mtc.InvalidInput("no active comparison script")
+  }
+  errdefer self.close()
+  self.session.compare(left, reference, right, actual)
+}

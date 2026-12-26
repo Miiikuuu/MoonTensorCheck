@@ -9,6 +9,7 @@ __pycache__/
 .ruff_cache/
 internal/worker/*.generated.mbt
 data/script/*.generated.mbt
+comparator/script/*.generated.mbt
 internal/graphview/*.generated.mbt
 backend/pyt/*.generated.mbt
 backend/tf/*.generated.mbt

@@ -2,6 +2,7 @@ import {
   "Miiikuuu/moon_tensor_check/tools/plugin",
   "Miiikuuu/moon_tensor_check/tools/plot",
   "Miiikuuu/moon_tensor_check/data/script" @input_script,
+  "Miiikuuu/moon_tensor_check/comparator/script" @output_script,
   "moonbitlang/core/async",
   "moonbitlang/core/async/process",
   "Miiikuuu/moon_tensor_check/tools/debug" @debugger,

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+/// Start only on explicit request. The adapter shares the script loading
+/// rules between input factories and user-supplied output callbacks.
+pub fn start_script(
+  adapter : String,
+  config : Json,
+  interpreter? : String,
+  timeout_ms? : Int32,
+) -> Session raise @mtc.InputError {
+  let code = scripts_code +
+    "\n" +
+    adapter +
+    "\ncreate_session = bind_script(create_script)\n"
+  start(code, config, interpreter?, timeout_ms?)
+}
+
+///|
+fn iteration_header(
+  runner : String,
+  runtime : Double?,
+  items : ArrayView[@mtc.Tensor],
+) -> Json {
+  {
+    "runner_name": @json.to_json(runner),
+    "runtime": optional(runtime),
+    "outputs": Json::array(
+      items.map(t => tensor_header(t.name, t.dtype, t.shape)),
+    ),
+  }
+}
+
+///|
+/// Transform a runner's tensors while retaining its original name and timing.
+pub fn Session::postprocess(
+  self : Session,
+  name : String,
+  row : @mtc.IterationResult,
+) -> @mtc.Tensors raise @mtc.InputError {
+  errdefer self.close()
+  let items = row.outputs.tensors()
+  let handle = self.handle
+  handle.request({
+    "operation": "postprocess",
+    "iterations": [iteration_header(name, row.runtime, items)],
+  })
+  handle.send_tensors(items)
+  handle.receive_tensors(output_ports(handle.response()))
+}
+
+///|
+#derive(FromJson)
+priv struct ScriptDecisions {
+  verdicts : Map[String, Bool]
+}
+
+///|
+/// Send both sides as a single transaction, retaining separate namespaces
+/// for outputs with the same name.
+pub fn Session::compare(
+  self : Session,
+  left : String,
+  reference : @mtc.IterationResult,
+  right : String,
+  actual : @mtc.IterationResult,
+) -> @mtc.Comparison raise @mtc.InputError {
+  errdefer self.close()
+  let a = reference.outputs.tensors()
+  let b = actual.outputs.tensors()
+  let handle = self.handle
+  handle.request({
+    "operation": "compare",
+    "iterations": [
+      iteration_header(left, reference.runtime, a),
+      iteration_header(right, actual.runtime, b),
+    ],
+  })
+  handle.send_tensors(a)
+  handle.send_tensors(b)
+  let response = handle.response()
+  let result : ScriptDecisions = @json.from_json(response) catch {
+    e => raise @mtc.InvalidInput("invalid script verdicts: \{e}")
+  }
+  @mtc.from_verdicts(result.verdicts)
+}

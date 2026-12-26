@@ -164,6 +164,16 @@ pub fn Session::infer(
   handle.request(
     Json::array(items.map(t => tensor_header(t.name, t.dtype, t.shape))),
   )
+  handle.send_tensors(items)
+  let result = output_ports(handle.response())
+  { outputs: handle.receive_tensors(result), runtime: Some(result.runtime), }
+}
+
+///|
+fn Handle::send_tensors(
+  handle : Handle,
+  items : ArrayView[@mtc.Tensor],
+) -> Unit raise @mtc.InputError {
   let direct = native_le() != 0
   for tensor in items {
     let ok = match tensor.dtype {
@@ -176,8 +186,6 @@ pub fn Session::infer(
       raise @mtc.InvalidInput("failed to send \{tensor.name}")
     }
   }
-  let result = output_ports(handle.response())
-  { outputs: handle.receive_tensors(result), runtime: Some(result.runtime), }
 }
 
 ///|

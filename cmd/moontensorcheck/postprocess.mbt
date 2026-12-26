@@ -92,6 +92,25 @@ fn[T] RunOptions::prepare(
   self : RunOptions,
   stream : @mtc.RunStream[T],
 ) -> @mtc.RunStream[T] {
+  if self.scripts.postprocess is Some(_) {
+    return stream.with_iteration_postprocess((name, row) => {
+      self.scripts.open().postprocess(name, row)
+    })
+  }
   guard self.postprocess is Some(config) else { return stream }
   stream.with_postprocess(outputs => config.apply(outputs))
+}
+
+///|
+fn RunOptions::transform(
+  self : RunOptions,
+  runs : @mtc.RunResults,
+) -> @mtc.RunResults raise @mtc.InputError {
+  if self.scripts.postprocess is Some(_) {
+    return @mtc.postprocess_iterations(runs, (name, row) => {
+      self.scripts.open().postprocess(name, row)
+    })
+  }
+  guard self.postprocess is Some(config) else { return runs }
+  @mtc.postprocess(runs, outputs => config.apply(outputs))
 }
