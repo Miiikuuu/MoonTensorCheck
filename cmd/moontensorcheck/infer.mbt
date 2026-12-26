@@ -107,7 +107,7 @@ async fn infer_cached(
     let cache = load_inputs(options.load_inputs)
     (cache, @base.run(runners, cache, warm_up=options.warm_up))
   }
-  let combined = append_saved_outputs(runs, options.load_outputs)
+  let combined = load_results(options.load_outputs, live=runs)
   options.capture.save_cached(cache, runs)
   ignore(evaluator.consume(combined, options.compare.json, false))
 }
@@ -120,13 +120,8 @@ async fn infer_streaming(
   let runners = options.plan.build(options.generation, options.load_inputs)
   let group = @base.activate_all(runners)
   defer group.close()
-  let generated = if options.load_inputs.is_empty() {
-    Some(options.generation.loader(runners[0].input_metadata()))
-  } else {
-    None
-  }
-  let inputs = input_replay(options.load_inputs)
-  defer inputs.close()
+  let feeds = FeedSource::open(options, runners[0], options.load_inputs)
+  defer feeds.inputs.close()
   let saved : Array[Replay[@mtc.RunResults]] = []
   defer (for reader in saved {
     reader.close()
@@ -137,19 +132,13 @@ async fn infer_streaming(
   options.capture.open_stream()
   let mut index = 0
   while true {
-    let (feed, more) = match generated {
-      Some(loader) => (loader.sample(index), index + 1 < loader.length())
-      None => {
-        let next = inputs.next()
-        (next, inputs.more())
-      }
-    }
+    let (feed, more) = feeds.next(index)
     let runs = group.step(feed)
     let (combined, _) = aligned_outputs(saved, index, live=(runs, more))
     options.capture.save_sample(index, feed, runs)
     let proceed = evaluator.consume(combined, options.compare.json, more)
     if !proceed {
-      inputs.validate_tail()
+      feeds.inputs.validate_tail()
       for reader in saved {
         reader.validate_tail()
       }
@@ -213,6 +202,8 @@ async fn run_models(args : ArrayView[String]) -> Int32 {
   let evaluator = options.evaluator()
   if options.plan.selected.is_empty() {
     compare_saved(options, evaluator)
+  } else if options.isolated {
+    infer_isolated(options, evaluator, argv)
   } else if options.streaming {
     infer_streaming(options, evaluator)
   } else {

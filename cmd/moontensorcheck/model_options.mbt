@@ -59,6 +59,8 @@ let model_usage =
   #|  --save-input-blob [DIR]         Write <iteration>/<name>.bin, default current directory
   #|  --polygraphy                    Write NumPy-backed inputs and outputs
   #|  --sequential-runners            Run each model on cached feeds in turn (default)
+  #|  --use-subprocess                Run one live runner per process, using temporary storage
+  #|  --subprocess-timeout SECONDS    Limit the lifetime of each isolated runner
   #|  --stream                        Keep all models active and save to directories
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
@@ -211,6 +213,8 @@ priv struct InferenceOptions {
   load_outputs : Array[String]
   capture : RunCapture
   streaming : Bool
+  isolated : Bool
+  subprocess_timeout : Int32?
   warm_up : Int32
   compare : Options
   mode : RunOptions
@@ -301,6 +305,8 @@ async fn parse_inference(
   let mut polygraphy = false
   let mut streaming = false
   let mut sequential = false
+  let mut isolated = false
+  let mut subprocess_timeout = None
   let mut warm = None
   let backend = BackendOptions::new()
   let trt = TrtArgs::new()
@@ -354,6 +360,17 @@ async fn parse_inference(
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
       "--sequential-runners" => sequential = true
+      "--use-subprocess" => isolated = true
+      "--subprocess-timeout" => {
+        let seconds = integer_option(args, i, subprocess_timeout)
+        guard seconds > 0 && seconds <= @int.MAX_VALUE / 1000 else {
+          raise @mtc.InvalidInput(
+            "--subprocess-timeout needs 1 to 2147483 seconds",
+          )
+        }
+        subprocess_timeout = Some(seconds)
+        continue i + 2
+      }
       "--warm-up" => {
         warm = Some(integer_option(args, i, warm))
         continue i + 2
@@ -457,6 +474,14 @@ async fn parse_inference(
     )
   }
   let warm_up = warm.unwrap_or(0)
+  guard isolated || subprocess_timeout is None else {
+    raise @mtc.InvalidInput("--subprocess-timeout requires --use-subprocess")
+  }
+  guard !isolated || (!models.is_empty() && !streaming) else {
+    raise @mtc.InvalidInput(
+      "--use-subprocess requires a live runner and cannot be combined with --stream",
+    )
+  }
   guard !(streaming && sequential) else {
     raise @mtc.InvalidInput("choose either --stream or --sequential-runners")
   }
@@ -591,6 +616,8 @@ async fn parse_inference(
     load_outputs,
     capture,
     streaming,
+    isolated,
+    subprocess_timeout,
     warm_up,
     compare,
     mode,

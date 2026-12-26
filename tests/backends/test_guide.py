@@ -23,8 +23,8 @@ class ModelWalkthrough(unittest.TestCase):
         snippets = re.findall(pattern, english, re.DOTALL)
         self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
         with tempfile.TemporaryDirectory() as work:
-            commands = (snippets[1] + "\n" + snippets[2]).splitlines()
-            self.assertEqual(len(commands), 7)
+            commands = "\n".join(snippets[1:4]).splitlines()
+            self.assertEqual(len(commands), 8)
             for i, line in enumerate(commands):
                 if i == 0:
                     self.assertTrue(line.startswith("python examples/onnxrt/generate.py "))
@@ -36,7 +36,7 @@ class ModelWalkthrough(unittest.TestCase):
                 proc = subprocess.run(
                     args, cwd=work, capture_output=True, text=True, timeout=20
                 )
-                self.assertEqual(proc.returncode, 1 if i == 4 else 0, line + proc.stderr)
+                self.assertEqual(proc.returncode, 1 if i == 5 else 0, line + proc.stderr)
                 if i == 2:
                     blobs = sorted(Path(work, "target/mtc-demo/blobs").glob("*/x.bin"))
                     self.assertEqual(len(blobs), 7)
@@ -45,11 +45,15 @@ class ModelWalkthrough(unittest.TestCase):
                         self.assertEqual(blob.stat().st_size, 24)
                 if i >= 3:
                     report = json.loads(proc.stdout)
-                    self.assertEqual(report["passed"], i != 4)
-                    if i == 4:
+                    self.assertEqual(report["passed"], i != 5)
+                    if i == 5:
                         self.assertEqual(report["first_failure"], "y")
                     if i == 3:
                         self.assertEqual(report["pairs"][0]["matched"], 7)
+                    if i == 4:
+                        self.assertEqual(len(report["validation"]["checks"]), 14)
+                        for item in report["accuracy"]["comparisons"]:
+                            self.assertEqual(item["pairs"][0]["matched"], 7)
 
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")

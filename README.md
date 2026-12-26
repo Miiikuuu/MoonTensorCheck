@@ -163,6 +163,8 @@ Add [`--validate --compare simple l2`](docs/MULTI_COMPARE.md#check-finite-values
 
 To compare the winning class for one output, use [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#postprocess-runner-outputs). All criteria then receive class indices for `scores` and the original values for other outputs.
 
+Use [`run --use-subprocess`](docs/BACKENDS.md#isolate-model-processes) to release backend resources between models. Add `--subprocess-timeout 30` to allow 30 seconds per runner.
+
 ### Read and write NumPy files
 
 Compare `.npy` or `.npz` files directly, or mix formats when tensor names agree. This example creates two new files in the current directory. Choose unused filenames. The converter never overwrites a file.
@@ -249,7 +251,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.36.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.37.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -513,6 +515,8 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 
 如果只关心某个输出的第一名，可以用 [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#运行器输出后处理)。所有指标都会收到 `scores` 的类别下标，其他输出仍用原值。
 
+用 [`run --use-subprocess`](docs/BACKENDS.md#隔离模型进程) 在模型切换时释放后端资源。加上 `--subprocess-timeout 30` 可以为每个运行器设置 30 秒的限时。
+
 ### 读写 NumPy 文件
 
 可以直接比较 `.npy` 和 `.npz`，名称一致时也可以混合格式。下例会在当前目录创建两个新文件。请使用未占用的文件名，转换命令会拒绝覆盖已有文件。
@@ -599,7 +603,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.36.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.37.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

@@ -158,6 +158,17 @@ async fn RunCapture::save_cached(
   cache : @mtc.DataLoaderCache,
   runs : @mtc.RunResults,
 ) -> Unit {
+  self.save_feeds(cache)
+  if self.outputs is Some(path) {
+    self.save_dataset(path, Runs(runs))
+  }
+}
+
+///|
+async fn RunCapture::save_feeds(
+  self : RunCapture,
+  cache : @mtc.DataLoaderCache,
+) -> Unit {
   if self.blobs is Some(path) {
     for i in 0..<cache.length() {
       save_input_blobs(path, i, cache.sample(i))
@@ -165,9 +176,6 @@ async fn RunCapture::save_cached(
   }
   if self.inputs is Some(path) {
     self.save_dataset(path, cache.inputs())
-  }
-  if self.outputs is Some(path) {
-    self.save_dataset(path, Runs(runs))
   }
 }
 

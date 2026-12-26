@@ -81,7 +81,11 @@ def counted():
     return model
 """
         )
-        for stream in (False, True):
+        for mode, count in (
+            (["--warm-up", "1"], 4),
+            (["--stream"], 3),
+            (["--use-subprocess", "--warm-up", "1"], 4),
+        ):
             calls.write_text("")
             result = report(
                 "run",
@@ -92,7 +96,7 @@ def counted():
                 "counted",
                 "--iterations",
                 "3",
-                *(["--stream"] if stream else ["--warm-up", "1"]),
+                *mode,
                 "--compare",
                 "simple",
                 "l2",
@@ -102,7 +106,7 @@ def counted():
             self.assertEqual(result["criteria"], ["simple", "l2", "psnr", "snr"])
             for comparison in result["comparisons"]:
                 self.matched(comparison, 3)
-            self.assertEqual(calls.read_text().splitlines(), ["forward"] * (3 if stream else 4))
+            self.assertEqual(calls.read_text().splitlines(), ["forward"] * count)
 
     def test_serialized_programs_use_explicit_signatures(self):
         model = self.root / "trace.pt"

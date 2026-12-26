@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["__run-one", index, workspace, .. tail] {
+    return run_one_worker(index, workspace, tail)
+  }
   if args is ["plugin", .. tail] {
     return plugin_command(tail)
   }

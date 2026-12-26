@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- Add [run --use-subprocess](docs/BACKENDS.md#isolate-model-processes) and an optional per-runner timeout. Reuse inputs across isolated workers and compare their raw results in the parent.
+- Check staged outputs against Polygraphy, preserve warm-up counts, and test failed loads and cleanup with real CPU sessions.
+
 ## 0.36.0
 
 - Use a single ordered comparison for finite values and classify only exceptions. Preserve sample coordinates and counts for every NaN and infinity policy.

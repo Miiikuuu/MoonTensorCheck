@@ -2,6 +2,7 @@
 """Check packed transport with no optional SDK or framework."""
 
 import socket
+import subprocess
 import sys
 import unittest
 from unittest.mock import Mock
@@ -19,6 +20,41 @@ from internal.worker.worker import (
     send,
     write_outputs,
 )
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux parent-death signal")
+class RunnerLifetime(unittest.TestCase):
+    def test_only_isolated_workers_bind_their_lifetime_to_the_runner(self):
+        # Run the signal check in a disposable interpreter, never in the
+        # unittest process or a concurrent test.
+        probe = """
+import ctypes, os, signal, socket
+from internal.worker.worker import bind_runner_lifetime
+libc = ctypes.CDLL(None)
+parent_signal = ctypes.c_int()
+def current():
+    assert libc.prctl(2, ctypes.byref(parent_signal), 0, 0, 0) == 0
+    return parent_signal.value
+os.environ.pop("_MTC_ISOLATED_RUNNER", None)
+left, right = socket.socketpair()
+with left, right:
+    before = current()
+    bind_runner_lifetime(left)
+    assert current() == before
+    os.environ["_MTC_ISOLATED_RUNNER"] = "1"
+    bind_runner_lifetime(left)
+    assert current() == signal.SIGKILL
+    assert "_MTC_ISOLATED_RUNNER" not in os.environ
+    right.close()
+    os.environ["_MTC_ISOLATED_RUNNER"] = "1"
+    try:
+        bind_runner_lifetime(left)
+    except EOFError:
+        pass
+    else:
+        raise AssertionError("expected a closed runner")
+"""
+        subprocess.run([sys.executable, "-c", probe], check=True, timeout=10)
 
 
 class Activation(unittest.TestCase):

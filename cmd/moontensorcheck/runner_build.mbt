@@ -27,12 +27,16 @@ priv struct GraphEdits {
 ///|
 async fn RunnerPlan::graphs(
   self : RunnerPlan,
+  only : Int32?,
 ) -> (Map[String, Bytes], Map[String, Bytes]) {
   let prepared = Map([])
   guard self.edits is Some(edits) else { return (prepared, prepared) }
   let trt_graphs = if edits.separate_outputs { Map([]) } else { prepared }
   let { marked, bounds, half, omitted, by_type, .. } = edits
-  for spec in self.selected {
+  for i, spec in self.selected {
+    if only is Some(index) && i != index {
+      continue
+    }
     let path = spec.path
     if spec.kind is (Pyt | Tf) || engine_path(path) || prepared.contains(path) {
       continue
@@ -68,11 +72,15 @@ async fn RunnerPlan::build(
   self : RunnerPlan,
   generation : Generation,
   load_inputs : Array[String],
+  only? : Int32,
 ) -> Array[@base.Runner] {
-  let (prepared, trt_graphs) = self.graphs()
+  let (prepared, trt_graphs) = self.graphs(only)
   let { backend, trt, .. } = self
   let runners = []
   for i, spec in self.selected {
+    if only is Some(index) && i != index {
+      continue
+    }
     let path = spec.path
     let kind = spec.kind
     let prefix = kind.prefix()

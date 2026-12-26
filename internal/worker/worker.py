@@ -209,11 +209,32 @@ def activate(channel, shared, np, create_session):
     return create_session(config["config"], list(blobs.values()))
 
 
+def bind_runner_lifetime(channel):
+    """Stop a busy Linux framework even when its isolated runner is killed."""
+    if os.environ.pop("_MTC_ISOLATED_RUNNER", "") != "1" or sys.platform != "linux":
+        return
+    import ctypes
+    import select
+    import signal
+
+    # PR_SET_PDEATHSIG applies to this interpreter. Check for an already
+    # closed transport too, in case the runner exited before prctl().
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+    poller = select.poll()
+    poller.register(channel, select.POLLHUP)
+    if poller.poll(0):
+        raise EOFError("runner exited during startup")
+
+
 def serve(create_session):
     os.set_inheritable(3, False)
     with socket.socket(fileno=3) as channel:
         session = None
         try:
+            bind_runner_lifetime(channel)
             shared = None
             if sys.argv.pop() == "shared":
                 try:

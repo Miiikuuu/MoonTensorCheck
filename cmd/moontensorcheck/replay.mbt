@@ -114,6 +114,42 @@ async fn input_replay(
 }
 
 ///|
+// Live streaming and the first isolated runner both generate or load
+// exactly one feed at a time. Subsequent workers use the saved snapshots.
+priv struct FeedSource {
+  generated : @mtc.DataLoader?
+  inputs : Replay[@mtc.Tensors]
+}
+
+///|
+async fn FeedSource::open(
+  options : InferenceOptions,
+  runner : @base.Runner,
+  paths : ArrayView[String],
+) -> FeedSource {
+  let generated = if paths.is_empty() {
+    Some(options.generation.loader(runner.input_metadata()))
+  } else {
+    None
+  }
+  { generated, inputs: input_replay(paths), }
+}
+
+///|
+async fn FeedSource::next(
+  self : FeedSource,
+  index : Int32,
+) -> (@mtc.Tensors, Bool) {
+  match self.generated {
+    Some(loader) => (loader.sample(index), index + 1 < loader.length())
+    None => {
+      let row = self.inputs.next()
+      (row, self.inputs.more())
+    }
+  }
+}
+
+///|
 async fn output_replay(path : String) -> Replay[@mtc.RunResults] {
   // Validate names per source before joining. Otherwise one file could lose
   // a runner while its neighbor gains the same name, hiding a layout change.
@@ -193,14 +229,17 @@ async fn load_inputs(paths : ArrayView[String]) -> @mtc.DataLoaderCache {
 }
 
 ///|
-async fn append_saved_outputs(
-  runs : @mtc.RunResults,
+async fn load_results(
   paths : ArrayView[String],
+  live? : @mtc.RunResults,
 ) -> @mtc.RunResults {
-  if paths.is_empty() {
-    return runs
+  let sources = []
+  if live is Some(runs) {
+    if paths.is_empty() {
+      return runs
+    }
+    sources.push(runs)
   }
-  let sources = [runs]
   for path in paths {
     let reader = output_replay(path)
     defer reader.close()
@@ -210,5 +249,9 @@ async fn append_saved_outputs(
     }
     sources.push(@mtc.concat_runs(batches))
   }
-  @mtc.join_runs(sources)
+  if sources.length() == 1 {
+    sources[0]
+  } else {
+    @mtc.join_runs(sources)
+  }
 }

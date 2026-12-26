@@ -62,7 +62,7 @@ class ReferenceKernels(GraphCase):
             "--rtol",
             "0.00001",
         )
-        for mode in (["--warm-up", "2"], ["--stream"]):
+        for mode in (["--warm-up", "2"], ["--stream"], ["--use-subprocess"]):
             report = self.report(*args, *mode)
             pair = report["pairs"][0]
             self.assertEqual(pair["matched"], 5)

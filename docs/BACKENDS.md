@@ -39,6 +39,18 @@ To reproduce an input in a device test harness, read `target/mtc-demo/blobs/0000
 - `--load-inputs A B` reads all samples in A, then B. Each path can be a file or an iteration directory. Put model paths first. Use distinct source and output locations.
 - `--sequential-runners` makes the default cached mode explicit. Give `--save-inputs` or `--save-outputs` a new `.json` file or an extensionless directory for one file per iteration. With `--stream` both paths always denote directories, even when they end in `.json`. A streamed early exit saves through the failing iteration.
 
+### Isolate model processes
+
+Use a fresh process for each live runner when a backend holds on to resources until it exits. This follows Polygraphy's `Comparator.run(use_subprocess=True)`. Using the files from the baseline example, run two CPU sessions with a 30-second limit per session. Both runners should agree on all seven samples.
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cpu --name first --name second --threads 1 --use-subprocess --subprocess-timeout 30 --load-inputs target/mtc-demo/feeds.json --warm-up 2 --validate --compare simple l2 --json
+```
+
+- The first process generates or loads the inputs once. Later processes replay those values. Each runner finishes its warm-ups and all measured iterations before the next starts. The parent then performs any postprocessing, validation and comparisons. `--fail-fast` can shorten comparison only. Choose `--stream` separately to stop inference early.
+- Allow space under `TMPDIR` for raw JSON results and, when needed, a copy of the inputs. The parent removes the private directory on return, including a worker error or timeout. Comparisons without captures read the saved rows incrementally. Requesting a capture or printing a complete unchecked run can materialize the batch in memory.
+- `--subprocess-timeout` takes positive whole seconds and includes model loading, warm-ups and writing the temporary files. It defaults to no limit. A failed worker returns a CLI error (exit 2) before publishing input or output captures. Engine builds can still write their own artifacts. Use trusted models and loaders. Process isolation does not sandbox code.
+
 ### Reproduce a real change
 
 The changed graph adds 0.125 to every element after Relu. The first command below **exits 1** and reports `y` as the first failure. Rechecking the saved L2 scores with a limit of 1 passes without opening a model. The final command validates every saved result for nonfinite values.
@@ -112,6 +124,18 @@ moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --
 - `--save-input-blob [DIR]` 从 `DIR/0000000000/NAME.bin` 开始逐轮递增十位编号。省略 `DIR` 时使用当前目录。编号目录必须尚未存在，输入名应为单个文件名。二进制文件没有头部，建议同时用 `--save-inputs` 保存每轮的数据类型和实际形状。
 - `--load-inputs A B` 先读完 A 再读 B，两者均可为单个文件或分轮目录。请将模型路径放在前面，分开指定读写位置。
 - `--sequential-runners` 显式选择默认的顺序运行模式。`--save-inputs` 和 `--save-outputs` 可以指定新建的 `.json` 文件，也可以指定无扩展名的目录来逐轮写文件。使用 `--stream` 时两个路径都表示目录，即使以 `.json` 结尾也是如此。流式提前退出时会保存到失败的那一轮。
+
+### 隔离模型进程
+
+有些后端在进程退出后才会释放资源。可以按 Polygraphy 的 `Comparator.run(use_subprocess=True)` 方式，为每个运行器单独启动进程。下面复用基准示例的数据，依次运行两个 CPU 会话，每个会话限时 30 秒。预期 7 轮结果全部一致。
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cpu --name first --name second --threads 1 --use-subprocess --subprocess-timeout 30 --load-inputs target/mtc-demo/feeds.json --warm-up 2 --validate --compare simple l2 --json
+```
+
+- 首个进程生成或加载一次输入，后续进程逐轮回放。每个运行器完成预热和全部推理后，才启动下一个。父进程统一做后处理、校验和比较。`--fail-fast` 只能提前结束比较。如果需要提前停止推理，请单独选用 `--stream`。
+- 在 `TMPDIR` 所在磁盘上为原始 JSON 结果和必要的输入副本预留空间。正常结束、运行器出错或超时后，父进程都会删除此次创建的临时目录。无导出时按轮读取结果并比较。请求导出或打印单个未校验运行器的完整结果时，可能要将整批数据读入内存。
+- `--subprocess-timeout` 取正整数秒，包含模型加载、预热和临时文件写入，默认不限时。运行器出错时命令返回 2，不写出用户指定的输入或结果文件。引擎构建仍可能写入自己的产物。进程隔离不提供安全沙箱，请只使用可信模型和加载脚本。
 
 ### 复现一次真实的模型变更
 
