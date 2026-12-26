@@ -3,6 +3,7 @@
 ///|
 priv enum RunnerKind {
   Ort
+  Ascend
   Trt
   Rtx
   PluginRef
@@ -14,6 +15,7 @@ priv enum RunnerKind {
 fn RunnerKind::prefix(self : RunnerKind) -> String {
   match self {
     Ort => "onnxrt"
+    Ascend => "ascend"
     Trt => "trt"
     Rtx => "rtx"
     PluginRef => "pluginref"
@@ -39,22 +41,30 @@ fn BackendOptions::plan(
   onnxrt~ : Bool,
   pluginref~ : Bool,
 ) -> Array[RunnerSpec] raise @mtc.InputError {
+  let has_om = paths.any(om_path)
+  guard has_om || !self.raw_om_names else {
+    raise @mtc.InvalidInput("--ascend-raw-names requires a .om model")
+  }
+  if has_om {
+    ignore(self.ascend_options())
+  }
   let direct = trt.flags.contains("--trt")
   let ort = onnxrt || !self.providers.is_empty()
   let multi = (direct && ort) ||
     (rtx.enabled && (ort || direct)) ||
     (pluginref && (ort || direct || rtx.enabled))
-  guard !multi || (paths.length() == 1 && !engine_path(paths[0])) else {
+  guard !multi || (paths.length() == 1 && !engine_path(paths[0]) && !has_om) else {
     raise @mtc.InvalidInput(
       "use one ONNX model when comparing different backends",
     )
   }
-  guard !pluginref || !paths.any(engine_path) else {
+  guard !pluginref || (!paths.any(engine_path) && !has_om) else {
     raise @mtc.InvalidInput("--pluginref requires an ONNX model")
   }
   guard self.providers.length() <= 1 ||
     (
       !paths.any(engine_path) &&
+      !has_om &&
       (paths.length() == 1 || self.providers.length() == paths.length())
     ) else {
     raise @mtc.InvalidInput(
@@ -68,8 +78,9 @@ fn BackendOptions::plan(
     }
   } else {
     for path in paths {
-      let kind : RunnerKind = if rtx_path(path) ||
-        (engine_path(path) && rtx.enabled) {
+      let kind : RunnerKind = if om_path(path) {
+        Ascend
+      } else if rtx_path(path) || (engine_path(path) && rtx.enabled) {
         Rtx
       } else if engine_path(path) {
         Trt
@@ -150,8 +161,10 @@ fn BackendOptions::plan(
     ) else {
     raise @mtc.InvalidInput("ONNX Runtime options need an ONNX runner")
   }
-  guard has_ort || has_trt || rtx_count > 0 || self.device is None else {
-    raise @mtc.InvalidInput("--device requires ONNX Runtime or TensorRT")
+  guard has_ort || has_trt || has_om || rtx_count > 0 || self.device is None else {
+    raise @mtc.InvalidInput(
+      "--device requires ONNX Runtime, TensorRT or AscendCL",
+    )
   }
   guard !(trt.values.contains("--save-timing-cache") ||
     trt.values.contains("--calibration-cache") ||

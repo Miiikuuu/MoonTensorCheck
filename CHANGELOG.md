@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.0
+
+- Add [Huawei Ascend](docs/ASCEND.md#english) as an optional native backend. Compile ONNX to OM with ATC, inspect logical devices and model contracts, run static or discrete batches, and compare with ONNX Runtime or saved outputs.
+- Expose a [packed session](backend/ascend/pkg.generated.mbti) and a lazy runner. Reuse device buffers, validate each actual output shape and preserve caller-owned contexts.
+- Include a [five-iteration device check](examples/ascend/smoke.sh) and a [recorded 910B4 MNIST run](examples/ascend/mnist-910b4.json) with separate score and Top-1 checks. Replay it offline and verify the results with [Polygraphy and NumPy](examples/ascend/check_polygraphy.py).
+
 ## 0.44.0
 
 - Add [`data export-onnx`](docs/TENSORPROTO.md#export-an-onnx-test-directory) for feeds and optional references, with runner selection and graph checks. Include a self-contained model only with `--copy-model`.

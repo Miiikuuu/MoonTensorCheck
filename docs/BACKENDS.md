@@ -67,6 +67,8 @@ Cached runs open one model at a time. `--stream` keeps the active sessions open,
 
 ### Use an accelerator
 
+For a compiled Huawei Ascend model, [run the OM file with AscendCL](ASCEND.md#english). Pass the original ONNX file first to compare the same inputs with ONNX Runtime, or bring saved CPU outputs to the NPU host.
+
 Use a GPU build of ONNX Runtime with its matching driver and provider libraries. Select one provider for all models, one per model, or several for a single model. `--device` sets the accelerator index. A missing or unloadable provider is an error. With `--no-cpu-fallback` a GPU session must handle the whole graph. The hardware test compares five iterations against CPU at zero tolerance in both execution modes and replays the results.
 
 ```sh
@@ -154,6 +156,8 @@ moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-i
 缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。`--load-inputs` 或 `--load-outputs` 传入的大型 JSON 输入列表和运行结果矩阵采用[索引读取](INDEXED_RUNS.md#回放单个输入文件)。内存仍需容纳当前批次和最大单个样本。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
 
 ### 使用加速器
+
+华为昇腾模型可以[直接用 AscendCL 运行 OM 文件](ASCEND.md#简体中文)。把原始 ONNX 文件放在第一位即可用相同输入对照 ONNX Runtime，也可以先在 CPU 机器上保存输出再到 NPU 机器上比较。
 
 使用带 GPU 支持的 ONNX Runtime，准备对应的驱动和执行库。可以给所有模型指定一个后端、按模型顺序逐个指定，或用多个后端运行同一个模型。`--device` 指定 GPU 编号。后端缺失或加载失败会报错。`--no-cpu-fallback` 要求 GPU 会话完整执行计算图。硬件测试在缓存和流式模式下各跑 5 轮，与 CPU 逐值对照并回放结果。
 

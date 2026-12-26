@@ -52,6 +52,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.42, tensor interchange | [Read and write ONNX TensorProto files](TENSORPROTO.md#english) using portable packed APIs or the native CLI | [Check both storage formats against ONNX](../tests/backends/test_tensorproto.py), [wire and precision cases](../backend/onnx/tensor_proto_test.mbt) |
 | v0.43, ONNX test sets | [Import and replay model test directories](TENSORPROTO.md#import-a-model-test-directory) with optional port checks and Polygraphy output | [Real ONNX fixtures](../tests/backends/test_onnx_cases.py), [MNIST round trip](TENSORPROTO.md#verify-the-mnist-run) |
 | v0.44, ONNX test export | [Restore ONNX test directories](TENSORPROTO.md#export-an-onnx-test-directory) from saved feeds and results | [Stream alignment and round trips](../tests/backends/test_onnx_export.py), [unmodified ONNX Runtime test tool](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
+| v0.45, Ascend | [ATC conversion, AscendCL sessions and discrete batches](ASCEND.md#english) | [910B4 example](../examples/ascend/smoke.sh), [MNIST replay](../examples/ascend/verify_mnist.py) and [CPU regression tests](../tests/test_ascend.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -106,6 +107,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.42，张量交换 | [通过打包接口或命令行读写 ONNX TensorProto 文件](TENSORPROTO.md#简体中文) | [与 ONNX 对照两种存储方式](../tests/backends/test_tensorproto.py)、[编码和精度边界](../backend/onnx/tensor_proto_test.mbt) |
 | v0.43，ONNX 测试集 | [导入并回放模型测试目录](TENSORPROTO.md#导入模型测试目录)，可选端口校验和 Polygraphy 输出 | [ONNX 自带用例](../tests/backends/test_onnx_cases.py)、[复核 MNIST 接入结果](TENSORPROTO.md#复核-mnist-接入结果) |
 | v0.44，测试集导出 | [用已保存的输入和结果还原 ONNX 测试目录](TENSORPROTO.md#导出-onnx-测试目录) | [跨文件对齐与往返验证](../tests/backends/test_onnx_export.py)、[原版 ONNX Runtime 测试工具](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
+| v0.45，昇腾 | [ATC 转换、AscendCL 会话与动态批量档位](ASCEND.md#简体中文) | [910B4 示例](../examples/ascend/smoke.sh)、[MNIST 回放](../examples/ascend/verify_mnist.py)和 [CPU 回归测试](../tests/test_ascend.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

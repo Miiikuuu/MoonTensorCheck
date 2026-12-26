@@ -38,7 +38,9 @@ async fn RunnerPlan::graphs(
       continue
     }
     let path = spec.path
-    if spec.kind is (Pyt | Tf) || engine_path(path) || prepared.contains(path) {
+    if spec.kind is (Pyt | Tf | Ascend) ||
+      engine_path(path) ||
+      prepared.contains(path) {
       continue
     }
     let source = load_graph(path, directory?=self.directory)
@@ -89,7 +91,11 @@ async fn RunnerPlan::build(
     } else {
       self.names[i]
     }
-    if kind is Pyt {
+    if kind is Ascend {
+      runners.push(
+        @ascend.runner(path, name~, settings=backend.ascend_options()),
+      )
+    } else if kind is Pyt {
       runners.push(@pyt.runner(self.frameworks.torch(path), name~))
     } else if kind is Tf {
       runners.push(@tf.runner(self.frameworks.tensorflow(path), name~))
@@ -128,7 +134,14 @@ async fn RunnerPlan::build(
         Some(bytes) => Memory(bytes)
       }
       runners.push(
-        @onnxrt.runner(model, name~, settings=backend.options(index=i)),
+        @onnxrt.runner(
+          model,
+          name~,
+          settings=backend.options(
+            index=i,
+            with_npu=self.selected.any(s => s.kind is Ascend),
+          ),
+        ),
       )
     }
   }

@@ -95,6 +95,12 @@ The [sharding walkthrough](SHARD.md) compares CPU simulations with complete atte
 
 The [template walkthrough](TEMPLATES.md) separates script generation from execution. No Python import or dynamic plugin load is needed to generate a script. The generated network and builder functions use the TensorRT 10 Python API.
 
+## Ascend extension
+
+[AscendCL](ASCEND.md#english) is a MoonTensorCheck extension to the shared runner interface. The [MoonBit loader](../backend/ascend/loader.mbt) and [runner](../backend/ascend/runner.mbt) follow the same activation and timing conventions as [ONNX Runtime](../backend/onnxrt). The [native bridge](../backend/ascend/acl.c) uses the installed AscendCL library. The [ATC command](../cmd/moontensorcheck/atc.mbt) runs a separate compiler process. This repository distributes neither the CANN toolkit nor its headers.
+
+[CPU tests](../tests/native/check_ascend.sh) exercise the ABI with a test double and check declarations against the installed SDK when available. A [device example](../examples/ascend/smoke.sh) covers ATC, dynamic output shapes and a saved reference. [Polygraphy parity](../examples/ascend/check_polygraphy.py) concerns saved numerical results. Model execution is handled by CANN.
+
 ## TensorRT boundary
 
 The [C interface](../backend/trt/mtc_trt.h) isolates optional CUDA and TensorRT dependencies. MoonBit holds the checked runner contract, options, I/O and replay parsing. The C++ module owns the runtime, engine, context, pinned and device memory. All buffers are released by session close. An ABI check and idempotent finalizer handle mismatched or unavailable modules. A regular native build needs no SDK headers.

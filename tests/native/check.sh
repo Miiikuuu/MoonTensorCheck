@@ -34,3 +34,4 @@ c++ -std=c++17 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined \
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$work/trt_debug"
 
 bash tests/native/check_cuda.sh
+bash tests/native/check_ascend.sh

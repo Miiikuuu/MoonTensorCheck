@@ -1,0 +1,23 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "-all+native"
+
+options(
+  "native-stub": [ "acl.c" ],
+)
+
+import {
+  "moonbitlang/core/test",
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "moonbitlang/core/env",
+} for "test"
+
+import {
+  "moonbitlang/core/test",
+} for "wbtest"

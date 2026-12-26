@@ -75,6 +75,7 @@ async fn save(
 ///|
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
+  #|       moontensorcheck convert MODEL.onnx -o OUTPUT.om --soc-version SOC [--convert-to om]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
   #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
   #|       VIEW.onnx only describes the TensorRT network for visualization.
@@ -93,6 +94,9 @@ let convert_usage =
 
 ///|
 async fn convert(args : ArrayView[String]) -> Int32 {
+  if converts_om(args) {
+    return convert_om(args)
+  }
   if args.contains("--tf") {
     if args.contains("-h") || args.contains("--help") {
       println(convert_usage)

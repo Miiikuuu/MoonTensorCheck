@@ -8,6 +8,8 @@ let model_usage =
   #|  --save-visual FILE.html         Save a standalone interactive graph
   #|  --external-data-dir DIR         Load external weights relative to DIR
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
+  #|       moontensorcheck run [MODEL.onnx] MODEL.om [--device N]
+  #|  --ascend-raw-names              Keep ATC node:slot: prefixes on OM outputs
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]
   #|  --gen-script FILE.py | -        Generate a Python replay script and exit (--gen)
@@ -38,7 +40,7 @@ let model_usage =
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
   #|  --no-cpu-fallback              Require GPU providers to handle all nodes
-  #|  --device N --threads N          GPU device and CPU intra-op thread count
+  #|  --device N --threads N          Logical GPU/NPU device and CPU intra-op thread count
   #|  --optimization LEVEL           disabled, basic, extended or all
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
   #|  --trt-outputs NAME...          Select outputs on a parsed TensorRT network
@@ -78,6 +80,7 @@ let model_usage =
 ///|
 priv struct BackendOptions {
   providers : Array[String]
+  mut raw_om_names : Bool
   mut no_cpu_fallback : Bool
   mut device : Int32?
   mut threads : Int32?
@@ -88,6 +91,7 @@ priv struct BackendOptions {
 fn BackendOptions::new() -> BackendOptions {
   {
     providers: [],
+    raw_om_names: false,
     no_cpu_fallback: false,
     device: None,
     threads: None,
@@ -103,6 +107,10 @@ fn BackendOptions::consume(
 ) -> Int32 raise @mtc.InputError {
   match args[i] {
     "--onnxrt" => return i + 1
+    "--ascend-raw-names" if !self.raw_om_names => {
+      self.raw_om_names = true
+      return i + 1
+    }
     "--provider" if i + 1 < args.length() => self.providers.push(args[i + 1])
     "--no-cpu-fallback" => {
       self.no_cpu_fallback = true
@@ -121,13 +129,14 @@ fn BackendOptions::consume(
 fn BackendOptions::options(
   self : BackendOptions,
   index~ : Int32 = 0,
+  with_npu~ : Bool = false,
 ) -> @onnxrt.Options raise @mtc.InputError {
   let provider = match self.providers {
     [] => "cpu"
     [single] => single
     values => values[index]
   }
-  let device = if self.providers.length() > 1 &&
+  let device = if (with_npu || self.providers.length() > 1) &&
     provider.to_lower() is ("cpu" | "cpuexecutionprovider") {
     0
   } else {
@@ -183,6 +192,19 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
     }
   }
   guard path is Some(file) else { raise @mtc.InvalidInput(model_usage) }
+  if om_path(file) {
+    guard backend.providers.is_empty() &&
+      !backend.no_cpu_fallback &&
+      backend.threads is None &&
+      backend.optimization is None &&
+      !args.contains("--onnxrt") else {
+      raise @mtc.InvalidInput("ONNX Runtime options cannot inspect a .om model")
+    }
+    return inspect_om(file, backend, metadata, json)
+  }
+  guard !backend.raw_om_names else {
+    raise @mtc.InvalidInput("--ascend-raw-names requires a .om model")
+  }
   guard backend.providers.length() <= 1 else {
     raise @mtc.InvalidInput("inspect accepts a single --provider")
   }
@@ -269,7 +291,12 @@ fn saved_paths(
     guard !path.is_blank() && !path.has_prefix("-") else {
       raise @mtc.InvalidInput("invalid path for \{args[i]}")
     }
-    if j > i + 1 && (path.to_lower().has_suffix(".onnx") || engine_path(path)) {
+    if j > i + 1 &&
+      (
+        path.to_lower().has_suffix(".onnx") ||
+        engine_path(path) ||
+        om_path(path)
+      ) {
       return j
     }
     destinations.push(path)
@@ -538,7 +565,9 @@ async fn parse_inference(
     // Check provider names and numeric ranges even when no runtime is loaded.
     for i, spec in selected {
       if spec.kind is Ort {
-        ignore(backend.options(index=i))
+        ignore(
+          backend.options(index=i, with_npu=selected.any(s => s.kind is Ascend)),
+        )
       }
     }
     if target != "-" {
@@ -607,7 +636,7 @@ async fn parse_inference(
         "save ONNX edits to a file before building a TensorRT-RTX engine",
       )
     }
-    guard paths.any(path => !engine_path(path)) else {
+    guard paths.any(path => !engine_path(path) && !om_path(path)) else {
       raise @mtc.InvalidInput("ONNX graph options require an ONNX model")
     }
     Some(GraphEdits::{

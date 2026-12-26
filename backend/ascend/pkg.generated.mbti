@@ -1,0 +1,58 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/backend/ascend"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/backend/base",
+  "Miiikuuu/moon_tensor_check/common",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn inspect(String, settings? : Options) -> ModelInfo raise @moon_tensor_check.InputError
+
+pub fn open_packed(String, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
+
+pub fn options(device? : Int32, library? : String, raw_names? : Bool) -> Options raise @moon_tensor_check.InputError
+
+pub fn runner(String, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
+
+pub fn runtime(library? : String) -> RuntimeInfo raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Binding {
+  name : String
+  raw_name : String
+  dtype : String
+  shape : ReadOnlyArray[Int32]
+  format : String
+  bytes : Int32
+}
+
+#derive(@json.ToJson)
+pub struct ModelInfo {
+  inputs : ReadOnlyArray[Binding]
+  outputs : ReadOnlyArray[Binding]
+  batches : ReadOnlyArray[Int32]
+}
+pub fn ModelInfo::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
+
+type Options
+
+type PackedSession
+pub fn PackedSession::close(Self) -> Unit
+pub fn PackedSession::infer(Self, ArrayView[@moon_tensor_check.PackedTensor]) -> (Array[@moon_tensor_check.PackedTensor], Double) raise @moon_tensor_check.InputError
+pub fn PackedSession::info(Self) -> ModelInfo
+
+#derive(@json.ToJson)
+pub struct RuntimeInfo {
+  soc : String
+  device_count : Int32
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,169 @@
+# Huawei Ascend · 华为昇腾
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+Use a trusted OM file on a compatible Ascend device, compile an ONNX file with ATC, or [replay a recorded run on a CPU](#replay-mnist-without-an-npu). MoonTensorCheck loads AscendCL only when you request it. A missing library, device or unsupported model returns a diagnostic and exit code 2. There is no automatic CPU fallback.
+
+### Run five batches on a device
+
+Build the native CLI at the repository root. If you already have the executable, set `MTC` to its path and skip the build. Source the CANN environment for your installation. The following example uses the SoC name and **logical** device index from our test host.
+
+```sh
+moon build --release -j 1 cmd/moontensorcheck
+MTC="$PWD/_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe"
+source /usr/local/Ascend/cann/set_env.sh
+"$MTC" inspect runtime --ascend --json
+mkdir -p target
+bash examples/ascend/smoke.sh "$MTC" Ascend910B4 target/ascend-smoke 0
+```
+
+Check `soc` and `device_count` before running the last line. With a single visible device, use `--device 0` even if the physical card has another number. Each run needs a new output directory. The [script](../examples/ascend/smoke.sh) compiles a tiny [ONNX graph](../examples/ascend/changed.onnx), runs batches **1 → 2 → 4 → 1 → 2** and checks both `Relu(x) + 0.125` and its row sums against [saved values](../examples/ascend/expected.json). The 910B4 matched all 30 values exactly. Check `report.json` for the comparison and `model.json` for the model contract.
+
+For a precompiled OM you only need the runtime. Set `MTC_ASCENDCL_LIBRARY` to the absolute path of `libascendcl.so` if the loader cannot find it. For conversion you need ATC and its Python dependencies. Use `MTC_ATC` to select the executable. Conversion stages a standalone file in a private directory next to the destination. An existing destination is refused. ATC diagnostics go to stderr.
+
+### Compare a model with the original ONNX
+
+The commands below show each step independently. Replace the model, shape and feed paths for your project. Install [ONNX Runtime](BACKENDS.md#set-up-onnx-runtime) for the last command.
+
+```sh
+"$MTC" convert examples/ascend/changed.onnx -o target/changed.om \
+  --soc-version Ascend910B4 --input-format ND --precision-mode-v2 origin \
+  --input-shapes 'x:[-1,2]' --dynamic-batch-size 1,2,4
+"$MTC" inspect model target/changed.om --device 0 --json \
+  --save-input-metadata target/changed-inputs.json
+"$MTC" run examples/ascend/changed.onnx target/changed.om \
+  --threads 1 --device 0 --load-inputs examples/ascend/inputs.json \
+  --atol 0 --rtol 0 --save-outputs target/changed-results.json --json
+```
+
+The first runner supplies the reference. To use a CPU baseline from another machine, run just the OM with `--load-inputs examples/ascend/inputs.json --load-outputs examples/ascend/expected.json --pair 1 0`. This places the saved reference before the live candidate in the comparison. Use `--stream` for long series or `--sequential-runners` to keep one model active at a time.
+
+- **Static models** can omit both batch flags when the graph already specifies its dimensions. To specialize the example at batch 2, use `--input-shapes 'x:[2,2]'` and provide only batch-2 inputs.
+- **Discrete batches** use a leading `-1` and 2 to 128 strictly increasing positive sizes. Only listed values work. A request for 3 fails even though it falls between 1 and 4. See [AscendCL dynamic batches](https://www.hiascend.com/document/detail/en/canncommercial/800/apiref/appdevgapi/aclcppdevg_03_0306.html). The internal control input is hidden. Inspection reports maximum output shapes and byte counts. Each inference reads the actual output shape, including after a batch shrinks.
+- **Names and types** come from the OM descriptor. By default `add:0:y` is compared as `y`. For collisions, inspect `raw_name` and use `--ascend-raw-names --match-output y add:0:y --match-output sum sum:0:sum`. Use `data adapt` with the saved input metadata and `--cast` if a model requires FP16 inputs. Select casts explicitly.
+
+### Replay MNIST without an NPU
+
+The [recording](../examples/ascend/mnist-910b4.json) contains only public example logits, with timings removed. The first ten cases come from the ONNX Runtime digits and the last from the ONNX model test data. Use a native CLI built from this revision and Python 3.10 or newer. No model, CANN or ONNX Runtime installation is needed for replay.
+
+```sh
+status=0
+python3 examples/ascend/verify_mnist.py --cli "$MTC" \
+  --replay examples/ascend/mnist-910b4.json --out target/ascend-mnist || status=$?
+test "$status" = 1
+cat target/ascend-mnist/summary.json
+```
+
+**Exit 1 is expected for this capture.** Exit 0 requires both the score and Top-1 checks to pass. The reference is ONNX Runtime 1.32.0 on CPU with one thread. ATC and the Ascend runtime used CANN 9.2.2 on a 910B4. Both runs returned finite outputs. The table uses `atol=1e-4` and `rtol=1e-5`. A score fails if it exceeds both limits, with relative error measured against the reference.
+
+| ATC mode | Top-1 agrees with CPU | Scores outside tolerance | Maximum absolute error |
+| --- | ---: | ---: | ---: |
+| `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
+| `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+
+Top-1 agreement measures consistency with the CPU prediction. It does not establish dataset accuracy or score equivalence. Choose a precision policy for the intended model and workload. See [ATC precision modes](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md).
+
+To independently verify all 22 comparisons, use an environment with [Polygraphy and NumPy](../tests/requirements.txt). To capture a fresh run, copy the `digits/` and `mnist-12/` directories from a completed [ONNX Runtime integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64) into `$RUN` on a device host with ATC and ONNX Runtime. The second command returns the actual verdict for that run.
+
+```sh
+python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
+python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
+  --device 0 --out target/ascend-live
+```
+
+### Embed in MoonBit
+
+Import [`backend/ascend`](../backend/ascend/pkg.generated.mbti) in a native package. Use `@ascend.runner(path, settings~)` with the standard runner lifecycle or `@ascend.open_packed(path, settings~)` for named, dense byte buffers. See the [reusable session example](../examples/ascend/main.mbt).
+
+```sh
+moon run examples/ascend -- target/ascend-smoke/demo.om
+```
+
+Use one synchronous session per caller, close it with `defer session.close()` and keep the results as needed. A session reuses device buffers. The reported duration in seconds covers `aclmdlExecute` only, excluding transfers, packing, model loading and comparison. Sessions preserve existing caller contexts and borrow an already initialized runtime. After a runtime execution error, close and reopen the session.
+
+The host must run 64-bit little-endian Linux. Supported dense layouts are ND, NCHW, NHWC, NCDHW and NDHWC. Supported port types are Boolean, signed and unsigned 8/16/32/64-bit integers, FP16, BF16, FP32 and FP64, subject to the model and device. Keep 64-bit integers in the packed API for full precision. Each buffer must fit in a positive signed 32-bit byte count. Dynamic image sizes, arbitrary shape ranges, dynamic AIPP, blocked or padded layouts and empty dimensions are unsupported. CPU CI exercises the optional loader with a test double. Run [the SDK check](../tests/native/check_ascend.sh) with `ASCEND_HOME_PATH` set to verify declarations against installed headers.
+
+## 简体中文
+
+已有可信 OM 模型时，可以直接在对应的昇腾设备上运行。手里只有 ONNX 文件时，可以先用 ATC 转成 OM。没有设备也可以在 CPU 上[回放实测结果](#在没有-npu-的机器上回放-mnist)。只有调用昇腾功能才会加载 AscendCL。库或设备不可用、模型不受支持时，命令给出错误原因并返回 2，不会自动转到 CPU。
+
+### 在设备上跑五轮动态批量测试
+
+在仓库根目录构建原生 CLI。已有可执行文件时，直接将 `MTC` 设为它的路径即可。按本机 CANN 的安装位置加载环境。以下命令使用实测机器的 SoC 名称和**逻辑设备号**。
+
+```sh
+moon build --release -j 1 cmd/moontensorcheck
+MTC="$PWD/_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe"
+source /usr/local/Ascend/cann/set_env.sh
+"$MTC" inspect runtime --ascend --json
+mkdir -p target
+bash examples/ascend/smoke.sh "$MTC" Ascend910B4 target/ascend-smoke 0
+```
+
+运行最后一行前，先检查 `soc` 和 `device_count`。如果只看到一张卡，即使物理卡号是 1，也应传 `--device 0`。每次测试都要指定新的输出目录。[示例脚本](../examples/ascend/smoke.sh)会编译一个[小型 ONNX 模型](../examples/ascend/changed.onnx)，按 **1 → 2 → 4 → 1 → 2** 切换批量大小，分别核对 `Relu(x) + 0.125` 及每行之和。910B4 上的 30 个数值与[预期结果](../examples/ascend/expected.json)完全一致。比较详情在 `report.json`，模型信息在 `model.json`。
+
+运行已有的 OM 只需要运行时。找不到 `libascendcl.so` 时，可用 `MTC_ASCENDCL_LIBRARY` 指定绝对路径。转模型还需要 ATC 及其 Python 依赖，可用 `MTC_ATC` 指定可执行文件。编译时，CLI 在输出文件旁创建私有临时目录，成功后才移出独立的 OM 文件。如果目标文件已存在，转换会终止。ATC 诊断信息写到标准错误流。
+
+### 与原始 ONNX 模型对照
+
+下面将转换、检查和推理拆开执行。接入自己的项目时，替换模型、形状和输入路径。最后一条命令需要[配置 ONNX Runtime](BACKENDS.md#准备-onnx-runtime)。
+
+```sh
+"$MTC" convert examples/ascend/changed.onnx -o target/changed.om \
+  --soc-version Ascend910B4 --input-format ND --precision-mode-v2 origin \
+  --input-shapes 'x:[-1,2]' --dynamic-batch-size 1,2,4
+"$MTC" inspect model target/changed.om --device 0 --json \
+  --save-input-metadata target/changed-inputs.json
+"$MTC" run examples/ascend/changed.onnx target/changed.om \
+  --threads 1 --device 0 --load-inputs examples/ascend/inputs.json \
+  --atol 0 --rtol 0 --save-outputs target/changed-results.json --json
+```
+
+默认以第一个运行器为基准。如果在另一台机器上生成了 CPU 基准，只运行 OM 并加上 `--load-inputs examples/ascend/inputs.json --load-outputs examples/ascend/expected.json --pair 1 0`。这里索引 1 是加载的基准，索引 0 是现场推理结果。输入轮次较多时可以用 `--stream` 逐轮比较，用 `--sequential-runners` 可让同一时间只激活一个模型。
+
+- **静态形状**已经写在图中时可以省略形状和动态批量参数。要把示例固定为两行，可仅指定 `--input-shapes 'x:[2,2]'`，并且只提供批量为 2 的输入。
+- **离散动态批量**需要把第一维设为 `-1`，再提供 2 到 128 个严格递增的正整数。只能选编译时列出的档位。比如 3 介于 1 和 4 之间，但本例没有这个档位，推理前会拒绝。参见 [AscendCL 动态批量接口](https://www.hiascend.com/document/detail/en/canncommercial/800/apiref/appdevgapi/aclcppdevg_03_0306.html)。调用者无需填写内部控制张量。检查模型时看到的是最大输出形状和字节数，推理时每轮都会查询实际形状，批量缩小时只返回有效数据。
+- **名称和类型**由 OM 描述符提供。默认将 `add:0:y` 还原成 `y`。如有重名，检查 `raw_name`，然后使用 `--ascend-raw-names --match-output y add:0:y --match-output sum sum:0:sum` 显式映射。需要 FP16 输入时，使用已保存的输入元数据和 `data adapt` 的 `--cast` 选项明确执行转换。
+
+### 在没有 NPU 的机器上回放 MNIST
+
+[实测记录](../examples/ascend/mnist-910b4.json)只保留公开样例的模型输出分数，已移除耗时。前十例来自 ONNX Runtime 的数字样例，最后一例来自 ONNX 模型自带的测试数据。使用本版本的原生 CLI 和 Python 3.10 或更新版本就能复核，无需原始模型、CANN 或 ONNX Runtime。
+
+```sh
+status=0
+python3 examples/ascend/verify_mnist.py --cli "$MTC" \
+  --replay examples/ascend/mnist-910b4.json --out target/ascend-mnist || status=$?
+test "$status" = 1
+cat target/ascend-mnist/summary.json
+```
+
+**这份记录预期返回 1。** 逐值比较和 Top-1 比较都通过才会返回 0。基准使用单线程 ONNX Runtime 1.32.0 CPU，昇腾侧使用 CANN 9.2.2 和 910B4。两种模式的输出均无 NaN 或 Inf。下表采用 `atol=1e-4`、`rtol=1e-5`。只有绝对误差和以 CPU 为基准的相对误差同时超限时，才将该分数记为超差。
+
+| ATC 模式 | Top-1 与 CPU 一致 | 超差分数 | 最大绝对误差 |
+| --- | ---: | ---: | ---: |
+| `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
+| `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+
+Top-1 只衡量首选类别与 CPU 的一致性，不能据此推断整个数据集上的分类准确率，也不能说明所有分数均满足精度要求。请按模型和业务需要确定阈值与[ATC 精度模式](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md)。
+
+第一条命令用 [Polygraphy 和 NumPy](../tests/requirements.txt) 独立核对 22 组比较。要重新采集，请先完成 [ONNX Runtime 实际项目接入](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，将生成的 `digits/` 和 `mnist-12/` 两个目录复制到昇腾机器的 `$RUN` 下，配置 ATC 和 ONNX Runtime，再运行第二条命令。退出码以这次实测结果为准。
+
+```sh
+python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
+python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
+  --device 0 --out target/ascend-live
+```
+
+### 在 MoonBit 项目中接入
+
+原生包引入 [`backend/ascend`](../backend/ascend/pkg.generated.mbti) 后，可以用 `@ascend.runner(path, settings~)` 接入统一运行器，也可以用 `@ascend.open_packed(path, settings~)` 直接传入带名称的稠密字节缓冲区。[完整示例](../examples/ascend/main.mbt)先处理四行输入，再缩到一行，并在关闭会话后校验两次结果。
+
+```sh
+moon run examples/ascend -- target/ascend-smoke/demo.om
+```
+
+每个调用方单独使用同步会话，通过 `defer session.close()` 释放资源。设备缓冲区可以复用，已返回的输出可继续保留。耗时单位为秒，只统计 `aclmdlExecute`，不含数据传输、打包、加载和比较。会话会恢复调用方原有的上下文，复用外部已初始化的运行时。设备执行出错后请关闭并重新打开会话。
+
+运行环境限 64 位小端 Linux 主机。支持 ND、NCHW、NHWC、NCDHW、NDHWC 稠密布局。端口类型包含布尔值、有符号和无符号的 8/16/32/64 位整数、FP16、BF16、FP32、FP64，以模型和设备能力为准。完整保留 64 位整数精度时请使用字节缓冲区接口。每个缓冲区的字节数必须是有符号 32 位整数范围内的正数。目前不支持动态分辨率、任意动态形状范围、动态 AIPP、分块或带填充布局，以及长度为零的维度。CPU CI 使用模拟运行时测试加载和异常处理。设置好 `ASCEND_HOME_PATH` 后，运行 [SDK 检查脚本](../tests/native/check_ascend.sh) 可以核对本机头文件中的函数声明。
