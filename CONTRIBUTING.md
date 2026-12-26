@@ -62,8 +62,8 @@ Use an isolated environment for the optional reference and style checks.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/requirements.txt
-.venv/bin/ruff check benchmarks tests examples backend internal
-.venv/bin/ruff format --check benchmarks tests examples backend internal
+.venv/bin/ruff check benchmarks tests examples backend internal data comparator/script
+.venv/bin/ruff format --check benchmarks tests examples backend internal data comparator/script
 .venv/bin/python examples/generate.py
 git diff --exit-code -- examples
 .venv/bin/python -m unittest discover -s tests -v

@@ -241,6 +241,14 @@ old="$base/_build/native/release/build/benchmarks/benchmarks.exe"
 taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000 1000000 --trials 6 --repeats 13 --baseline "$old" --output "$base/validation.csv"
 ```
 
+### Python output callbacks
+
+```sh
+python benchmarks/output_scripts.py --cycles 1 10 --repeats 4
+```
+
+Each cycle replays the same 11 [A3 MNIST samples](../examples/ascend/mnist-a3-9382.json) against the CPU reference. Both CLIs read identical Polygraphy JSON, apply the same [two Python callbacks](../examples/ascend/mnist_outputs.py) and save an accuracy report. The benchmark alternates execution order, discards the first trial per CLI and prints median milliseconds. It includes process startup and file I/O. Data generation, verification and model inference are outside the timing. Every saved row must pass the digit and confidence checks.
+
 ### Synthetic input generation
 
 `python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
@@ -553,6 +561,14 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 [联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
 
 [单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
+
+### Python 输出回调
+
+```sh
+python benchmarks/output_scripts.py --cycles 1 10 --repeats 4
+```
+
+每个周期用同一组 11 个 [A3 MNIST 样本](../examples/ascend/mnist-a3-9382.json)对比 CPU 结果。两个 CLI 读取同一份 Polygraphy JSON，执行相同的[两个 Python 回调](../examples/ascend/mnist_outputs.py)并保存报告。轮换执行顺序，每个 CLI 去掉首轮预热，输出耗时中位数，单位为毫秒。计时包括启动和文件读写，数据生成、结果核对和模型推理均不计入。每轮保存的数字和置信度检查都必须通过。
 
 ### 误差图开销
 
