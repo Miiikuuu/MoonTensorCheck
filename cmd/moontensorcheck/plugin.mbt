@@ -21,6 +21,7 @@ let plugin_usage =
   #|  --verify         Check the replaced graph with ONNX Runtime before saving
   #|  --json           Print the match counts and output path as JSON
   #|  --external-data-dir DIR  --save-external-data [BASENAME]
+  #|  --no-save-all-tensors-to-one-file  Write each external weight to its own file
 
 ///|
 priv struct PluginOptions {

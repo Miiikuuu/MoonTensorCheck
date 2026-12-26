@@ -32,6 +32,8 @@ let usage =
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--save-external-data FILE]
+  #|  --no-save-all-tensors-to-one-file  Use numbered external weight files
+  #|  --ignore-external-data        Inspect or edit ONNX structure without weight files
   #|       moontensorcheck data generate|metadata|check|adapt|import-onnx|export-onnx ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]

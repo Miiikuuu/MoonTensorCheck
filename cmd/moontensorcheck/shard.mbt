@@ -10,6 +10,7 @@ let shard_usage =
   #|  --no-suggest-io --reduce-op sum|prod|min|max|avg
   #|  --q-shuffle AXIS... --k-shuffle AXIS... --v-shuffle AXIS...
   #|  --external-data-dir DIR --save-external-data [BASENAME] --json
+  #|  --no-save-all-tensors-to-one-file  Number external weights separately per rank
   #|  TP writes OUTPUT_tpN_rankI.onnx and per-rank .data files when needed.
 
 ///|
