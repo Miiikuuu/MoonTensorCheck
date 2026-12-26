@@ -50,6 +50,12 @@ export MTC_ONNXRUNTIME_LIBRARY=$("$PY" tests/backends/find_runtime.py | cut -d= 
 "$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-static" --compare-polygraphy
 ```
 
+To keep the batch dimension dynamic, use [static ONNX inference](../../docs/GRAPH.md#infer-shapes-with-onnx). The example disables the native runtime during export, then uses it to compare predictions on batches of 1, 7 and 30 rows. Expect 38 matching labels and 114 matching probabilities across those three calls.
+
+```sh
+"$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-dynamic" --compare-polygraphy --keep-dynamic
+```
+
 The fourth case uses the [ONNX Runtime integration](onnxruntime-mnist/README.md#english). Its first run downloads pinned assets and verifies their hashes. Add `--offline` to the first command once the cache is populated. Use a fresh output directory for another capture.
 
 ```sh
@@ -139,6 +145,12 @@ done
 "$PY" -m pip install --only-binary=:all: onnx_graphsurgeon==0.6.1
 export MTC_ONNXRUNTIME_LIBRARY=$("$PY" tests/backends/find_runtime.py | cut -d= -f2-)
 "$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-static" --compare-polygraphy
+```
+
+要保留动态批量维度，请用 [ONNX 静态推断](../../docs/GRAPH.md#用-onnx-静态推断形状)。示例在导出期间禁用原生运行库，随后用它分别对照 1、7、30 行输入的预测值。三次调用合计应有 38 个标签和 114 个概率值完全一致。
+
+```sh
+"$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-dynamic" --compare-polygraphy --keep-dynamic
 ```
 
 第四组复用 [ONNX Runtime 接入](onnxruntime-mnist/README.md#简体中文)的目录。首次执行会下载固定版本的文件并校验摘要。已有缓存后，可给第一条命令补上 `--offline`。重复采集请换一个新的输出目录。

@@ -105,6 +105,7 @@ jobs:
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
           python benchmarks/fold_partitions.py --branches 2 --repeats 1
+          python benchmarks/shape_inference.py --depths 4 --repeats 1
       - name: Probe a verified ONNX Runtime CANN build without an NPU
         env:
           PYTHONPATH: tests
@@ -126,6 +127,8 @@ jobs:
           done
           python "$cases/specialize_iris.py" "$work/sklearn-onnx" --mtc "$cli" \
             --output "$work/iris-static" --compare-polygraphy
+          python "$cases/specialize_iris.py" "$work/sklearn-onnx" --mtc "$cli" \
+            --output "$work/iris-dynamic" --compare-polygraphy --keep-dynamic
       - name: Exercise the external Luna Flow consumer with verified Mooncakes archives
         if: github.event_name == 'workflow_dispatch'
         run: |

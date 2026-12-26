@@ -241,6 +241,16 @@ old="$base/_build/native/release/build/benchmarks/benchmarks.exe"
 taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000 1000000 --trials 6 --repeats 13 --baseline "$old" --output "$base/validation.csv"
 ```
 
+### Static and sampled shapes
+
+Use the [ONNX Runtime environment](../docs/BACKENDS.md#english) and a release build of the CLI. The [driver](shape_inference.py) ends a chain of Neg operators with NonZero. The static pass keeps the batch symbolic and leaves the number of matches open. Whole-graph and cut-point probes share one sample with five matches. Each export must pass ONNX checker and return the expected matrix of coordinates on CPU.
+
+```sh
+python benchmarks/shape_inference.py --depths 4 64 --repeats 4
+```
+
+Numbers are median milliseconds after warming each CLI once and alternating launch order. Timing includes process startup, Python imports when needed, inference and model I/O. Validation runs separately. These small models measure command latency, including setup costs.
+
 ### Partitioned constant folding
 
 Use the [ONNX Runtime setup](../docs/BACKENDS.md#english) with the native CLI built. Each graph has independent constant Add nodes feeding dynamic Add nodes. The timed interval includes process startup, loading, one folding pass and saving. The driver alternates the two CLIs after a warm-up and reports medians. It checks every saved graph with ONNX checker and verifies every output against NumPy on CPU outside the timed interval.
@@ -569,6 +579,16 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 [联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
 
 [单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
+
+### 静态形状与样本形状
+
+使用 [ONNX Runtime 环境](../docs/BACKENDS.md#简体中文)和发布模式构建的 CLI。[基准程序](shape_inference.py)在一串 Neg 算子后连接 NonZero。静态推断保留符号批量维度，非零元素个数仍是未知数。整图探测和切点探测共用一组有五个非零元素的样本。每次导出都必须通过 ONNX checker，并在 CPU 上返回正确的坐标矩阵。
+
+```sh
+python benchmarks/shape_inference.py --depths 4 64 --repeats 4
+```
+
+每个 CLI 先预热一次，再交替运行，报告耗时中位数，单位为毫秒。计时包括进程启动、必要的 Python 模块加载、推断和模型读写。校验单独执行。小模型的测试结果反映了包含启动开销的命令耗时。
 
 ### 分区常量折叠
 

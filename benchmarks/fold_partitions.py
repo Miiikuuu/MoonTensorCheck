@@ -2,14 +2,13 @@
 """Compare partitioned constant folding end to end and verify each exported model."""
 
 import argparse
-import statistics
 import tempfile
 from pathlib import Path
 
 import numpy as np
 import onnx
 import onnxruntime as ort
-from cli_timing import PROGRAMS, time_cli
+from cli_timing import time_exports
 from onnx import TensorProto, helper, numpy_helper
 
 
@@ -58,19 +57,8 @@ def trial(work, count, mode, repeats):
         "1",
         "--partitioning",
         mode,
-        "-o",
     ]
-    timings = {name: [] for name in PROGRAMS}
-    for i in range(repeats + 1):
-        for name in reversed(PROGRAMS) if i % 2 else PROGRAMS:
-            out = work / f"{name}.onnx"
-            out.unlink(missing_ok=True)
-            elapsed = time_cli(name, *flags, out)
-            check(out, count)
-            if i:
-                timings[name].append(elapsed)
-    mtc = statistics.median(timings["mtc"])
-    oracle = statistics.median(timings["polygraphy"])
+    mtc, oracle = time_exports(work, flags, repeats, lambda path: check(path, count))
     print(f"{mode},{count},{mtc:.3f},{oracle:.3f},{oracle / mtc:.3f}", flush=True)
 
 
