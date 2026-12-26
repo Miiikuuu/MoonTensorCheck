@@ -222,6 +222,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let mut device = None
   let mut metadata = None
   let mut dump = None
+  let mut combine = None
   for i = 0; i < args.length(); i = i + 1 {
     let next = trt.consume(args, i)
     if next != i {
@@ -241,15 +242,25 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       }
       "--save-input-metadata" if command == "model" &&
         metadata is None &&
-        i + 1 < args.length() => {
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") => {
         metadata = Some(args[i + 1])
         continue i + 2
       }
       "--save-layer-info" if command == "model" &&
         dump is None &&
-        i + 1 < args.length() => {
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") => {
         dump = Some(args[i + 1])
         layers = true
+        continue i + 2
+      }
+      "--combine-tensor-info" if command == "model" &&
+        combine is None &&
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") &&
+        !args[i + 1].is_blank() => {
+        combine = Some(args[i + 1])
         continue i + 2
       }
       path if source is None && !path.has_prefix("-") => source = Some(path)
@@ -259,6 +270,11 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let parsed_network = command == "model" &&
     source is Some(path) &&
     path.to_lower().has_suffix(".onnx")
+  guard combine is None || (layers && !parsed_network && source is Some(_)) else {
+    raise @mtc.InvalidInput(
+      "--combine-tensor-info requires a TensorRT engine or saved inspector and --show layers or --save-layer-info",
+    )
+  }
   guard !trt.values.contains("--debug-tensor-limit") else {
     raise @mtc.InvalidInput("--debug-tensor-limit requires run")
   }
@@ -270,30 +286,38 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       "TensorRT allocation and weight budgets require an engine",
     )
   }
-  let settings = trt.settings(device)
-  let report = match (command, source) {
-    ("runtime", None) => @trt.runtime(settings~)
-    ("model", Some(path)) if engine_path(path) ||
-      !path.to_lower().has_suffix(".onnx") =>
-      @trt.inspect(File(path), settings~, layers~)
-    ("model", Some(path)) if metadata is None && dump is None =>
-      trt.parsed_network(File(path), settings, attributes=layers)
-    ("capability", Some(path)) => @trt.capability(File(path), settings~)
-    _ => raise @mtc.InvalidInput(trt_usage)
+  check_inspector_paths([metadata, dump])
+  let report = if combine is Some(_) &&
+    source is Some(path) &&
+    path.to_lower().has_suffix(".json") {
+    trt.flags.remove("--trt")
+    guard trt.is_empty() && device is None && metadata is None else {
+      raise @mtc.InvalidInput(
+        "saved TensorRT layer information cannot use engine options or --save-input-metadata",
+      )
+    }
+    read_trt_inspector(path)
+  } else {
+    let settings = trt.settings(device)
+    match (command, source) {
+      ("runtime", None) => @trt.runtime(settings~)
+      ("model", Some(path)) if !parsed_network =>
+        @trt.inspect(File(path), settings~, layers~)
+      ("model", Some(path)) if metadata is None && dump is None =>
+        trt.parsed_network(File(path), settings, attributes=layers)
+      ("capability", Some(path)) => @trt.capability(File(path), settings~)
+      _ => raise @mtc.InvalidInput(trt_usage)
+    }
   }
-  if metadata is Some(path) {
-    let inputs = @mtc.parse_metadata(report.stringify())
-    @fs.write_text(
-      path,
-      @json.to_json(inputs).stringify(indent=2) + "\n",
-      create_mode=CreateNew,
-    )
+  // The native inspector has released its engine before we load tensor data.
+  if combine is Some(file) {
+    guard report is Object(fields) && fields.get("inspector") is Some(inspector) else {
+      raise @mtc.InvalidInput("missing TensorRT layer inspector")
+    }
+    let first = iteration_files([file], arrays=true)[0]
+    fields["inspector"] = @trt.combine_tensor_info(inspector, load_data(first))
   }
-  if dump is Some(path) &&
-    report is Object(fields) &&
-    fields.get("inspector") is Some(info) {
-    @fs.write_text(path, info.stringify(indent=2) + "\n", create_mode=CreateNew)
-  }
+  save_trt_inspection(report, metadata, dump)
   if json {
     println(report.stringify())
   } else {

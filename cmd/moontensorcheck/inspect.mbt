@@ -4,7 +4,8 @@
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
   #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx] [--json]
-  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
+  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--json]
+  #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
   #|       moontensorcheck inspect tactics REPLAY.json [--json]
   #|       moontensorcheck inspect diff-tactics --good PATH --bad PATH [--json]
   #|       moontensorcheck inspect capability MODEL.onnx [--json]
@@ -53,7 +54,11 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
     return inspect_trt("runtime", tail)
   }
   if args is ["model", .. tail] &&
-    (tail.contains("--trt") || (tail.length() > 0 && engine_path(tail[0]))) {
+    (
+      tail.contains("--trt") ||
+      tail.contains("--combine-tensor-info") ||
+      (tail.length() > 0 && engine_path(tail[0]))
+    ) {
     return inspect_trt("model", tail)
   }
   if args is ["runtime"] || args is ["runtime", "--json"] {

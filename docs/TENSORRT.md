@@ -4,7 +4,7 @@
 
 ## English
 
-See [INT8 calibration](CALIBRATION.md#english) and [build and precision debugging](ENGINE_DEBUG.md#english). [Capture debug tensors](TRT_DIAGNOSTICS.md#english) to trace a marked engine. Recompile the optional module for ABI 4 after upgrading from 0.6.
+See [INT8 calibration](CALIBRATION.md#english) and [build and precision debugging](ENGINE_DEBUG.md#english). [Capture debug tensors](TRT_DIAGNOSTICS.md#english) to trace a marked engine and [match recorded values to layers](TRT_TENSOR_INFO.md#english). Recompile the optional module for ABI 4 after upgrading from 0.6.
 
 Use `--trt` to build and run serialized TensorRT engines. The [MoonBit backend](../backend/trt) loads its C++ module on demand. `--provider tensorrt` still selects the [ONNX Runtime execution provider](BACKENDS.md#english). Offline comparison, ONNX graph editing and tactic file inspection work without the SDK.
 
@@ -77,7 +77,7 @@ python benchmarks/runner.py --backend trt --repeats 51
 
 ## 简体中文
 
-另见 [INT8 校准](CALIBRATION.md#简体中文)和[重复构建与精度调试](ENGINE_DEBUG.md#简体中文)。可在已标记的引擎上[采集调试张量](TRT_DIAGNOSTICS.md#简体中文)。从 0.6 升级后请重新编译 ABI 4 可选模块。
+另见 [INT8 校准](CALIBRATION.md#简体中文)和[重复构建与精度调试](ENGINE_DEBUG.md#简体中文)。可在已标记的引擎上[采集调试张量](TRT_DIAGNOSTICS.md#简体中文)并[查看各层端口的实测值](TRT_TENSOR_INFO.md#简体中文)。从 0.6 升级后请重新编译 ABI 4 可选模块。
 
 `--trt` 直接构建和运行 TensorRT 引擎。[MoonBit 后端](../backend/trt)按需加载可选的 C++ 模块。`--provider tensorrt` 仍然选择 [ONNX Runtime 的 TensorRT 执行提供程序](BACKENDS.md#简体中文)。离线比较、ONNX 图编辑和策略文件检查均无需 SDK。
 

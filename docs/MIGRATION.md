@@ -32,6 +32,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.22, TensorRT I/O | [Per-port and global datatypes and formats](TRT_IO.md#english), live network preview and final engine layouts | [Polygraphy API and plan comparison](../tests/accelerators/test_io.py), [CPU validation](../tests/test_trt_io.py) |
 | v0.23, TensorRT transport | [Convert channel layouts](TRT_IO.md#run-channel-layouts) with bounded staging across ports and batches | [CPU layout tests](../tests/native/trt_layout.cpp), [Polygraphy byte comparisons](../benchmarks/trt_layout.py), [mixed GPU layouts](../tests/accelerators/test_layouts.py) |
 | v0.24, debug tensors | [Named and unfused captures](TRT_DIAGNOSTICS.md#english), per-inference limits and decomposable attention | [Engine exchange and callback tests](../tests/accelerators/test_diagnostics.py), [SDK attention test](../tests/accelerators/attention.cpp) and [CPU limits](../tests/native/trt_debug.cpp) |
+| v0.25, layer statistics | [Combine recorded values with engine layers](TRT_TENSOR_INFO.md#english), with live and offline inspection | [Saved inspector tests](../tests/test_trt_tensor_info.py) and [Polygraphy engine checks](../tests/accelerators/test_tensor_info.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -66,6 +67,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.22 引擎输入输出 | [按端口或全局指定类型和布局](TRT_IO.md#简体中文)，检查解析后的配置及引擎实际布局 | 对照 Polygraphy API、引擎推理和插件，并在 CPU 上验证无效参数 |
 | v0.23 通道布局 | [按引擎的实际布局传输](TRT_IO.md#执行通道布局转换)，复用有上限的锁页缓冲区 | 验证通道填充、不同批大小、Polygraphy 字节顺序和 ONNX Runtime 输出 |
 | v0.24 调试张量 | [按名称或未融合张量采集](TRT_DIAGNOSTICS.md#简体中文)，限制单轮字节数并允许注意力内核回退 | 验证双向引擎交换、逐轮清理、插件、混合推理及注意力层配置 |
+| v0.25 层统计 | [将实测张量与引擎层对应](TRT_TENSOR_INFO.md#简体中文)，可在 CPU 上复查保存的结果 | [离线测试](../tests/test_trt_tensor_info.py)和[同一引擎的 Polygraphy 对照](../tests/accelerators/test_tensor_info.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

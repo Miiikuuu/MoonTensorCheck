@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- Match recorded [tensor measurements](docs/TRT_TENSOR_INFO.md#english) to detailed TensorRT layer inputs and outputs with `inspect model --combine-tensor-info`. Report unmatched names and keep actual sample shapes alongside engine dimensions.
+- Replay a saved layer dump on a CPU. Accept Polygraphy and native results, named outputs and NumPy files. Compare live annotations with Polygraphy on the same engine.
+
 ## 0.24.0
 
 - Mark named or unfused [TensorRT debug tensors](docs/TRT_DIAGNOSTICS.md#english), include them in native and Python-plugin results and cap each inference's raw capture at 8 MiB by default. Allow zero to disable capture.
