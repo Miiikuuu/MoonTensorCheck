@@ -17,6 +17,8 @@ Read JSON, NPY, NPZ, ONNX TensorProto and in-memory tensors. The [v0.1 review ba
 
 ### Quick start
 
+The [Linux release](https://github.com/Miiikuuu/MoonTensorCheck/releases/latest) includes an x86-64 or ARM64 CLI. See [library integrations](examples/integrations/README.md#english) to check a model export, a reloaded booster, image preprocessing or a MoonBit matrix calculation.
+
 Run the commands from the repository root.
 
 Install the [MoonBit toolchain](https://www.moonbitlang.com/download) and a C compiler. The CLI uses the native backend and has been tested with `moonc v1.0.0-rc3`.
@@ -77,6 +79,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | Use an existing preprocessing script | [`--data-loader-script FILE.py[:FUNC]` and the MoonBit loader](docs/INPUT_SCRIPTS.md#english) |
 | Locate a numerical error | [Explore heatmaps and error scatter plots](docs/ERROR_PLOTS.md#english) · [MNIST example](docs/ERROR_PLOTS.md#inspect-the-mnist-regression) |
 | Check a real model regression | [Apply a local patch to ONNX Runtime and check all ten MNIST scores](examples/integrations/onnxruntime-mnist/README.md#english) |
+| Check a library migration | [scikit-learn, XGBoost, SciPy, OpenCV DNN and Luna Flow](examples/integrations/README.md#english) |
 | Share a reproducible run | [`run --gen-script replay.py`](docs/TEMPLATES.md#replay-a-run-command) · [Editable Python entry point](tools/template/run.mbt) |
 | Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
@@ -378,6 +381,8 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 ### 快速开始
 
+[Linux 发布包](https://github.com/Miiikuuu/MoonTensorCheck/releases/latest)提供 x86-64 和 ARM64 版 CLI。可用[真实库接入示例](examples/integrations/README.md#简体中文)核对模型导出、树模型重载、图像预处理或 MoonBit 矩阵运算。
+
 请在仓库根目录运行以下命令。
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和本机 C 编译器。当前已验证 `moonc v1.0.0-rc3`，CLI 使用 native 后端。
@@ -438,6 +443,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 复用已有的预处理脚本 | [`--data-loader-script FILE.py[:FUNC]` 与 MoonBit 接口](docs/INPUT_SCRIPTS.md#简体中文) |
 | 定位误差 | [生成热力图和误差散点图](docs/ERROR_PLOTS.md#简体中文) · [MNIST 示例](docs/ERROR_PLOTS.md#查看-mnist-回归样本) |
 | 接入真实模型回归测试 | [在 ONNX Runtime 本地副本中核对 MNIST 的十个分类分数](examples/integrations/onnxruntime-mnist/README.md#简体中文) |
+| 验证库迁移 | [scikit-learn、XGBoost、SciPy、OpenCV DNN 与 Luna Flow](examples/integrations/README.md#简体中文) |
 | 分享可复现的运行命令 | [`run --gen-script replay.py`](docs/TEMPLATES.md#回放运行命令) · [可编辑的 Python 入口](tools/template/run.mbt) |
 | 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |

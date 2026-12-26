@@ -54,6 +54,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.44, ONNX test export | [Restore ONNX test directories](TENSORPROTO.md#export-an-onnx-test-directory) from saved feeds and results | [Stream alignment and round trips](../tests/backends/test_onnx_export.py), [unmodified ONNX Runtime test tool](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
 | v0.45, Ascend | [ATC conversion, AscendCL sessions and discrete batches](ASCEND.md#english) | [910B4 example](../examples/ascend/smoke.sh), [MNIST replay](../examples/ascend/verify_mnist.py) and [CPU regression tests](../tests/test_ascend.py) |
 | v0.46, Ascend targets | [Physical board health and offline OM inspection](ASCEND.md#check-an-a3-or-950-target) | [Target mismatch tests](../tests/test_ascend_board.py), 12 offline ATC builds for A3, 950PR and 950DT, [950PR device results](ASCEND.md#replay-mnist-without-an-npu) and [two A3 9382 chips](ASCEND.md#compare-two-a3-chips) |
+| v0.46, downstream libraries | [Python outputs and a native MoonBit consumer](../examples/integrations/README.md#english) | [Four CPU comparisons and regression controls](../examples/integrations/python/run.py) and [Luna Flow matrix tests](../examples/integrations/luna-flow/matrix_wbtest.mbt) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -110,6 +111,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.44，测试集导出 | [用已保存的输入和结果还原 ONNX 测试目录](TENSORPROTO.md#导出-onnx-测试目录) | [跨文件对齐与往返验证](../tests/backends/test_onnx_export.py)、[原版 ONNX Runtime 测试工具](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
 | v0.45，昇腾 | [ATC 转换、AscendCL 会话与动态批量档位](ASCEND.md#简体中文) | [910B4 示例](../examples/ascend/smoke.sh)、[MNIST 回放](../examples/ascend/verify_mnist.py)和 [CPU 回归测试](../tests/test_ascend.py) |
 | v0.46，昇腾目标型号 | [板卡健康检查与 OM 离线核验](ASCEND.md#核对-a3-和-950-的目标型号) | [目标错配测试](../tests/test_ascend_board.py)、三种型号的 12 份 ATC 离线编译结果、[950PR 真机结果](ASCEND.md#在没有-npu-的机器上回放-mnist)及 [A3 9382 双芯片核验](ASCEND.md#核对-a3-两颗芯片的输出) |
+| v0.46，下游库接入 | [Python 输出与独立 MoonBit 工程](../examples/integrations/README.md#简体中文) | [四组 CPU 比对与错误对照](../examples/integrations/python/run.py)及 [Luna Flow 矩阵测试](../examples/integrations/luna-flow/matrix_wbtest.mbt) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

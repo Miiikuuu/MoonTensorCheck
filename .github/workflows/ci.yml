@@ -88,6 +88,7 @@ jobs:
           cache-dependency-path: |
             tests/requirements.txt
             tests/backends/requirements.txt
+            examples/integrations/python/requirements.txt
       - name: Install model test dependencies
         run: |
           python -m pip install -r tests/backends/requirements.txt
@@ -102,6 +103,27 @@ jobs:
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
+      - name: Check model export, serving and image preprocessing on real CPU libraries
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+          cases=examples/integrations/python
+          python -m pip install --only-binary=:all: -r "$cases/requirements.txt"
+          python -m pip check
+          work=$(mktemp -d)
+          for name in sklearn-onnx xgboost scipy-opencv; do
+            python "$cases/run.py" "$name" --mtc "$cli" --output "$work/$name" --compare-polygraphy
+            python -S "$cases/replay.py" "$work" --mtc "$cli" --case "$name"
+          done
+      - name: Exercise the external Luna Flow consumer with verified Mooncakes archives
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          (cd examples/integrations/luna-flow && moon fmt --check)
+          python examples/integrations/luna-flow/run.py
+          python examples/integrations/luna-flow/run.py --offline
       - name: Run the pinned ONNX Runtime MNIST example and replay offline
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -119,6 +141,8 @@ jobs:
           run=$(sed -n '1s/^Run directory: //p' "$work/offline.log")
           python "$(dirname "$example")/verify_native.py" --mtc "$cli" --run "$run" --output "$work/native"
           python -I -B "$(dirname "$example")/verify_roundtrip.py" --mtc "$cli" --run "$run" --compare-polygraphy
+          python examples/integrations/python/run.py opencv-mnist --mtc "$cli" --mnist-run "$run" --output "$work/opencv-mnist" --compare-polygraphy
+          python -S examples/integrations/python/replay.py "$work" --mtc "$cli" --case opencv-mnist
 
   frameworks:
     runs-on: ubuntu-latest
