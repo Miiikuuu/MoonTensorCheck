@@ -3,8 +3,10 @@
 ///|
 priv struct GraphFiles {
   directory : String?
+  ignore_external : Bool
   external : String?
   threshold : Int32?
+  separate : Bool
 }
 
 ///|
@@ -13,14 +15,29 @@ priv struct GraphFiles {
 fn graph_files(
   args : ArrayView[String],
   writable~ : Bool = true,
+  allow_ignore~ : Bool = false,
 ) -> (GraphFiles, Array[String]) raise @mtc.InputError {
   let mut directory = None
+  let mut ignore_external = false
   let mut external = None
   let mut threshold = None
+  let mut separate = false
   let rest = []
   for i = 0; i < args.length(); i = i + 1 {
     let flag = args[i]
     match flag {
+      "--ignore-external-data" => {
+        guard allow_ignore && !ignore_external else {
+          raise @mtc.InvalidInput("unexpected or duplicate \{flag}")
+        }
+        ignore_external = true
+      }
+      "--no-save-all-tensors-to-one-file" => {
+        guard writable && !separate else {
+          raise @mtc.InvalidInput("unexpected or duplicate \{flag}")
+        }
+        separate = true
+      }
       "--external-data-dir"
       | "--load-external-data"
       | "--ext"
@@ -69,7 +86,12 @@ fn graph_files(
       "--external-data-size-threshold requires --save-external-data",
     )
   }
-  ({ directory, external, threshold, }, rest)
+  guard !ignore_external || (directory is None && external is None && !separate) else {
+    raise @mtc.InvalidInput(
+      "--ignore-external-data cannot load or save external weights",
+    )
+  }
+  ({ directory, ignore_external, external, threshold, separate, }, rest)
 }
 
 ///|
@@ -128,8 +150,38 @@ async fn load_graph(path : String, directory? : String) -> @onnx.Model {
 }
 
 ///|
-// Create both outputs exclusively. Remove only files this call created if
-// opening the second destination or writing either payload fails.
+// Structure-only editing must not invoke ONNX Runtime implicitly when
+// metadata is missing. Keep the original relative references on retained
+// tensors. The caller can supply explicit types at graph boundaries.
+async fn GraphFiles::edit_graph(
+  self : GraphFiles,
+  edit : GraphEdit,
+) -> @onnx.Model {
+  if !self.ignore_external {
+    return edit.apply(load_graph(edit.source, directory?=self.directory))
+  }
+  guard !edit.verify &&
+    !edit.half &&
+    edit.infer != Some(true) &&
+    edit.fold is None else {
+    raise @mtc.InvalidInput(
+      "--ignore-external-data cannot verify, infer shapes, convert precision or fold constants",
+    )
+  }
+  let static_edit = { ..edit, infer: Some(false), }
+  let output = static_edit.apply(read_model(edit.source))
+  let target = @path.Path(edit.target).basename().to_owned()
+  for item in output.external_ranges() {
+    guard item.location != target else {
+      raise @mtc.InvalidInput("output model would reference itself: \{target}")
+    }
+  }
+  output
+}
+
+///|
+// Create each file exclusively. Keep at most one weight file open at a
+// time and roll back just the new files on a write or verification error.
 async fn GraphFiles::save(
   self : GraphFiles,
   path : String,
@@ -137,51 +189,51 @@ async fn GraphFiles::save(
   verify~ : Bool = false,
   created? : Array[String],
 ) -> Unit {
-  let mut data_path = None
-  let mut parts : ReadOnlyArray[BytesView] = []
+  let target = @path.Path(path)
+  let mut files : ReadOnlyArray[@onnx.ExternalFile] = []
   let output = if self.external is Some(file) {
-    let target = @path.Path(path)
     let name = if file.is_empty() {
       target.basename().to_owned() + ".data"
     } else {
       file
     }
-    guard name != target.basename().to_owned() else {
+    guard self.separate || name != target.basename().to_owned() else {
       raise @mtc.InvalidInput(
         "model and external data require different filenames",
       )
     }
-    let split = model.externalize(name, size_threshold?=self.threshold)
-    parts = split.parts
-    if !parts.is_empty() {
-      data_path = Some((target.dirname() / @path.Path(name)).to_string())
-    }
+    let split = model.external_layout(
+      name,
+      size_threshold?=self.threshold,
+      all_tensors_to_one_file=!self.separate,
+    )
+    files = split.files
     split.model.serialize()
   } else {
     model.serialize()
   }
+  let written : Array[String] = []
+  errdefer (for file in written {
+    @fs.remove(file, allow_missing=true)
+  })
   let dest = @fs.open(path, mode=WriteOnly, create_mode=CreateNew)
-  errdefer @fs.remove(path, allow_missing=true)
+  written.push(path)
   defer dest.close()
-  if data_path is Some(file) {
-    let weights = @fs.open(file, mode=WriteOnly, create_mode=CreateNew)
-    errdefer @fs.remove(file, allow_missing=true)
+  for file in files {
+    let name = (target.dirname() / @path.Path(file.location)).to_string()
+    let weights = @fs.open(name, mode=WriteOnly, create_mode=CreateNew)
+    written.push(name)
     defer weights.close()
-    for bytes in parts {
-      weights.write(bytes)
+    for part in file.parts {
+      weights.write(part)
     }
-    dest.write(output)
-    if verify {
-      ignore(@onnxrt.inspect(File(path), settings=@onnxrt.options(threads=1)))
-    }
-  } else {
-    dest.write(output)
+  }
+  dest.write(output)
+  if verify && !files.is_empty() {
+    ignore(@onnxrt.inspect(File(path), settings=@onnxrt.options(threads=1)))
   }
   if created is Some(paths) {
-    paths.push(path)
-    if data_path is Some(file) {
-      paths.push(file)
-    }
+    paths.append(written)
   }
 }
 
@@ -207,17 +259,18 @@ async fn convert_graph(
   if rest.length() >= 2 && !rest[0].has_prefix("-") && !rest[1].has_prefix("-") {
     rest.insert(1, "-o")
   }
-  let (files, options) = graph_files(rest)
+  let (files, options) = graph_files(rest, allow_ignore=tf_source is None)
   let edit = parse_graph_edit("sanitize", options)
   guard edit.target.to_lower().has_suffix(".onnx") || format == Some("onnx") else {
     raise @mtc.InvalidInput("expected a .onnx output or --convert-to onnx")
   }
-  let graph = if tf_source is Some(source) {
-    source.export_model(edit.source, edit.target, directory?=files.directory)
+  let result = if tf_source is Some(source) {
+    edit.apply(
+      source.export_model(edit.source, edit.target, directory?=files.directory),
+    )
   } else {
-    load_graph(edit.source, directory?=files.directory)
+    files.edit_graph(edit)
   }
-  let result = edit.apply(graph)
   files.save(edit.target, result, verify=edit.verify)
   if tf_source is Some(source) && source.json {
     let report : Json = {

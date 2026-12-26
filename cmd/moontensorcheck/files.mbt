@@ -85,8 +85,11 @@ let convert_usage =
   #|  --no-tf2onnx-optimize         Skip TensorFlow and ONNX conversion optimizers
   #|  --opset N                     TensorFlow conversion opset, default 11
   #|  --external-data-dir DIR       Read existing data relative to DIR
+  #|  --ignore-external-data        Keep weight references without reading external files
+  #|  --do-shape-inference          Refresh ONNX graph metadata (--shape-inference)
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --save-external-data [FILE]   Split large weights into a sibling file
+  #|  --no-save-all-tensors-to-one-file  Use one numbered file per external weight
   #|  --external-data-size-threshold N  Default 1024 bytes, K/M/G allowed
   #|  Create a new .json, .npy, .npz or ONNX TensorProto .pb tensor file.
   #|  --name NAME  Name an NPY or anonymous TensorProto input, or select a named tensor.

@@ -57,6 +57,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.46, downstream libraries | [Python outputs and a native MoonBit consumer](../examples/integrations/README.md#english) | [Four CPU comparisons and regression controls](../examples/integrations/python/run.py) and [Luna Flow matrix tests](../examples/integrations/luna-flow/matrix_wbtest.mbt) |
 | v0.47, output scripts | [Trusted per-iteration transforms and comparison rules](OUTPUT_SCRIPTS.md#english) for live and saved runs | [Same-script Polygraphy checks and Ascend replay](../tests/test_output_scripts.py), [real ONNX Runtime sessions](../tests/backends/test_output_callbacks.py) and [MoonBit consumer](../tests/test_script_api.py) |
 | v0.48, ONNX Runtime sessions | [Provider priority, optimization levels and CANN](BACKENDS.md#provider-priority) | [Polygraphy and CPU/Azure](../tests/backends/test_ort_priority.py), [native registration](../tests/native/ort_providers.c) and [CANN wheel on CPU](../tests/backends/cann_wheel.py) |
+| v0.49, external weights | [Numbered ONNX files and graph editing with missing weights](GRAPH.md#save-one-file-per-weight) | [Polygraphy exchange and ONNX Runtime](../tests/backends/test_external_layout.py), [multi-rank rollback](../tests/backends/test_shard.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -116,6 +117,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.46，下游库接入 | [Python 输出与独立 MoonBit 工程](../examples/integrations/README.md#简体中文) | [四组 CPU 比对与错误对照](../examples/integrations/python/run.py)及 [Luna Flow 矩阵测试](../examples/integrations/luna-flow/matrix_wbtest.mbt) |
 | v0.47，输出脚本 | 为实时推理和结果回放提供[逐轮后处理与比较脚本](OUTPUT_SCRIPTS.md#简体中文) | [Polygraphy 同脚本对照和昇腾回放](../tests/test_output_scripts.py)、[真实 ONNX Runtime 会话](../tests/backends/test_output_callbacks.py)及[独立 MoonBit 工程](../tests/test_script_api.py) |
 | v0.48，ONNX Runtime 会话 | [执行提供程序优先级、图优化和 CANN](BACKENDS.md#执行提供程序优先级) | [Polygraphy 与 CPU/Azure 对照](../tests/backends/test_ort_priority.py)、[原生注册测试](../tests/native/ort_providers.c)和 [CANN 安装包的 CPU 验证](../tests/backends/cann_wheel.py) |
+| v0.49，外部权重 | [逐权重保存和缺失权重时的图编辑](GRAPH.md#每个权重单独保存) | [Polygraphy 互读和 ONNX Runtime 对照](../tests/backends/test_external_layout.py)、[跨分片回滚](../tests/backends/test_shard.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

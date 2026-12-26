@@ -128,7 +128,7 @@ async fn test_metadata(
   let data = @fs.read_binary(path)
   let graph = @onnx.parse(data)
   if copy_to is Some(destination) {
-    guard graph.external_data().is_empty() else {
+    guard graph.external_ranges().is_empty() else {
       raise @mtc.InvalidInput(
         "--copy-model requires a self-contained model with embedded weights",
       )

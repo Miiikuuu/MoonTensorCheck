@@ -232,6 +232,39 @@ class ModelShards(GraphCase):
                 )
             self.assertEqual(list(tensors["scale"].dims), [])
 
+    def test_separate_files_are_scoped_and_rolled_back_across_ranks(self):
+        self.save(mlp())
+        command = [
+            "multi-device",
+            "shard",
+            self.model,
+            "--one-shot",
+            *TP,
+            "-o",
+            self.output,
+            "--save-external-data",
+            "--no-save-all-tensors-to-one-file",
+            "--external-data-size-threshold",
+            "0",
+        ]
+        prior = self.root / "out_tp2_rank1.onnx.data.1"
+        prior.write_bytes(b"reserved")
+        self.call(*command, status=2)
+        self.assertEqual(list(self.root.glob("out*")), [prior])
+        self.assertEqual(prior.read_bytes(), b"reserved")
+        prior.unlink()
+        paths = self.report(*command)["outputs"]
+        self.assertEqual(len(paths), 2)
+        for path in paths:
+            graph = onnx.load(path, load_external_data=False).graph
+            external = [w for w in graph.initializer if w.data_location == T.EXTERNAL]
+            self.assertGreaterEqual(len(external), 2)
+            for index, weight in enumerate(external):
+                refs = {entry.key: entry.value for entry in weight.external_data}
+                self.assertEqual(refs["location"], f"{Path(path).name}.data.{index}")
+                self.assertEqual(refs["offset"], "0")
+            self.assertTrue(all(w.raw_data for w in onnx.load(path).graph.initializer))
+
     def test_invalid_metadata_and_rollback(self):
         self.save(mlp())
         args = ("multi-device", "shard", self.model, "--one-shot", "-o", self.output)

@@ -15,10 +15,36 @@ pub struct ExternalData {
 }
 
 ///|
+/// A metadata-only reference. The byte range may exceed the size of an
+/// in-memory buffer. Both file positions and lengths are checked Int64s.
+#derive(ToJson)
+pub struct ExternalRange {
+  name : String
+  location : String
+  offset : Int64
+  length : Int64
+}
+
+///|
 /// A model plus the byte views to concatenate into its external data file.
 pub struct ExternalModel {
   model : Model
   parts : ReadOnlyArray[BytesView]
+}
+
+///|
+/// An external weight file, with its byte views in write order.
+pub struct ExternalFile {
+  location : String
+  parts : ReadOnlyArray[BytesView]
+}
+
+///|
+/// A serialized graph can refer to one shared file or a file per initializer.
+/// Write each file relative to the model and keep its parts in order.
+pub struct ExternalLayout {
+  model : Model
+  files : ReadOnlyArray[ExternalFile]
 }
 
 ///|
@@ -114,7 +140,7 @@ fn decimal_field(text : String, key : String) -> Int64 raise @mtc.InputError {
 }
 
 ///|
-fn Message::reference(self : Message) -> ExternalData? raise @mtc.InputError {
+fn Message::reference(self : Message) -> ExternalRange? raise @mtc.InputError {
   let kind = self.number(14)
   let entries = self.messages(13)
   if kind == 0L && entries.is_empty() {
@@ -139,27 +165,28 @@ fn Message::reference(self : Message) -> ExternalData? raise @mtc.InputError {
     raise @mtc.InvalidInput("\{info.name}: missing external data location")
   }
   check_location(location)
-  let length = info.byte_count()
+  let length = info.storage_length()
   let offset = decimal_field(values.get("offset").unwrap_or("0"), "offset")
   if values.get("length") is Some(text) {
-    guard decimal_field(text, "length") == length.to_int64() else {
+    guard decimal_field(text, "length") == length else {
       raise @mtc.InvalidInput(
         "\{info.name}: external length disagrees with shape and dtype",
       )
     }
   }
-  guard offset <= 0x7fff_ffff_ffff_ffffL - length.to_int64() else {
+  guard offset <= 0x7fff_ffff_ffff_ffffL - length else {
     raise @mtc.InvalidInput("\{info.name}: external data range overflows")
   }
   Some({ name: info.name, location, offset, length, })
 }
 
 ///|
-/// Enumerate external slices in protobuf traversal order, including nested
-/// subgraphs, attributes and local functions. Never opens any files.
-pub fn Model::external_data(
+/// Enumerate external ranges in protobuf traversal order, including nested
+/// subgraphs, attributes and local functions. No payloads are opened or
+/// allocated, even for individual tensors above the buffer size limit.
+pub fn Model::external_ranges(
   self : Model,
-) -> Array[ExternalData] raise @mtc.InputError {
+) -> Array[ExternalRange] raise @mtc.InputError {
   let refs = []
   ignore(
     self.rewrite_tensors(tensor => {
@@ -173,6 +200,29 @@ pub fn Model::external_data(
 }
 
 ///|
+/// Return references suitable for loading into individual MoonBit buffers.
+/// Use external_ranges() when only inspecting the graph structure.
+pub fn Model::external_data(
+  self : Model,
+) -> Array[ExternalData] raise @mtc.InputError {
+  self
+  .external_ranges()
+  .map(item => {
+    guard item.length <= @int.MAX_VALUE.to_int64() else {
+      raise @mtc.InvalidInput(
+        "\{item.name}: external initializer exceeds byte limit",
+      )
+    }
+    ExternalData::{
+      name: item.name,
+      location: item.location,
+      offset: item.offset,
+      length: item.length.to_int(),
+    }
+  })
+}
+
+///|
 /// Replace all external data references with checked raw payloads in the
 /// same order as external_data(). Tensor names need not be globally unique.
 pub fn Model::embed_external(
@@ -182,7 +232,8 @@ pub fn Model::embed_external(
   let mut index = 0
   let graph = self.rewrite_tensors(tensor => {
     guard tensor.reference() is Some(slice) else { return None }
-    guard index < payloads.length() && payloads[index].length() == slice.length else {
+    guard index < payloads.length() &&
+      payloads[index].length().to_int64() == slice.length else {
       raise @mtc.InvalidInput(
         "\{slice.name}: missing or truncated external data",
       )
@@ -270,14 +321,35 @@ pub fn Model::externalize(
   location : String,
   size_threshold~ : Int32 = 1024,
 ) -> ExternalModel raise @mtc.InputError {
+  let layout = self.external_layout(location, size_threshold~)
+  let parts : ReadOnlyArray[BytesView] = if layout.files.is_empty() {
+    []
+  } else {
+    layout.files[0].parts
+  }
+  { model: layout.model, parts, }
+}
+
+///|
+/// Plan a shared external file, or set all_tensors_to_one_file=false
+/// for separate files named location.0, location.1 and so on. Filenames
+/// never depend on tensor names. Shape controls stay embedded. This
+/// operation returns views of the weight payloads and performs no I/O.
+pub fn Model::external_layout(
+  self : Model,
+  location : String,
+  size_threshold~ : Int32 = 1024,
+  all_tensors_to_one_file~ : Bool = true,
+) -> ExternalLayout raise @mtc.InputError {
   check_location(location)
-  guard size_threshold >= 0 && self.external_data().is_empty() else {
+  guard size_threshold >= 0 && self.external_ranges().is_empty() else {
     raise @mtc.InvalidInput(
       "externalization needs embedded weights and a nonnegative threshold",
     )
   }
   let mut offset = 0L
   let parts = []
+  let files : Array[ExternalFile] = []
   let raw = self.graph.all(5)
   let inline = self.shape_operands()
   for i, info in self.info.initializers {
@@ -289,8 +361,13 @@ pub fn Model::externalize(
     if data.is_empty() || data.length() < size_threshold {
       continue
     }
+    let name = if all_tensors_to_one_file {
+      location
+    } else {
+      "\{location}.\{files.length()}"
+    }
     let references = [
-      data_pair("location", location),
+      data_pair("location", name),
       data_pair("offset", offset.to_string()),
       data_pair("length", data.length().to_string()),
     ]
@@ -299,13 +376,20 @@ pub fn Model::externalize(
       .replacing(13, references)
       .replacing(14, [Number(1UL)])
       .nested()
-    parts.push(data)
-    offset += data.length().to_int64()
+    if all_tensors_to_one_file {
+      parts.push(data)
+      offset += data.length().to_int64()
+    } else {
+      files.push({ location: name, parts: [data], })
+    }
   }
-  let model = if parts.is_empty() {
+  if !parts.is_empty() {
+    files.push({ location, parts: ReadOnlyArray::from_array(parts), })
+  }
+  let model = if files.is_empty() {
     self
   } else {
     self.edit_graph(self.graph.replacing(5, raw))
   }
-  { model, parts: ReadOnlyArray::from_array(parts), }
+  { model, files: ReadOnlyArray::from_array(files), }
 }

@@ -9,6 +9,7 @@ let model_usage =
   #|  --list-unbounded-dds            List unbounded controls of data-dependent sizes
   #|  --save-visual FILE.html         Save a standalone interactive graph
   #|  --external-data-dir DIR         Load external weights relative to DIR
+  #|  --ignore-external-data          Inspect the ONNX graph without opening weight files
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run [MODEL.onnx] MODEL.om [--device N]
   #|  --ascend-raw-names              Keep ATC node:slot: prefixes on OM outputs
@@ -226,6 +227,7 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
   }
   if args.contains("--graph") ||
     args.contains("--list-unbounded-dds") ||
+    args.contains("--ignore-external-data") ||
     args.contains("--external-data-dir") ||
     args.contains("--load-external-data") ||
     args.contains("--ext") ||

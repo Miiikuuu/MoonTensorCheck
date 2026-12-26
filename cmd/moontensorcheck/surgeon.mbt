@@ -18,7 +18,7 @@ let surgeon_usage =
   #|  --attrs KEY=VALUE...          Insert string, integer, float or homogeneous list attributes
   #|  --name NAME --domain DOMAIN   Name the inserted node and select an imported domain
   #|  --shape NAME DIMS             Change an input shape, e.g. 1,3,224,224
-  #|  --shape-inference             Refresh shape metadata with ONNX Runtime
+  #|  --shape-inference             Refresh shape metadata with ONNX Runtime (--do-shape-inference)
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
   #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
   #|  --fold-constants              Evaluate pure constant regions in sanitize
@@ -30,7 +30,9 @@ let surgeon_usage =
   #|  --fold-size-threshold N       Maximum bytes per new initializer (K/M/G allowed)
   #|  --verify                      Open the new graph with ONNX Runtime before saving
   #|  --external-data-dir DIR       Resolve model weight files relative to DIR
+  #|  --ignore-external-data        Inspect or edit graph structure without reading weight files
   #|  --save-external-data [FILE]   Save large weights separately, as in convert
+  #|  --no-save-all-tensors-to-one-file  Write a numbered file for each external weight
 
 ///|
 priv struct GraphEdit {
@@ -146,7 +148,8 @@ fn parse_graph_edit(
         threshold = Some(byte_count(args[i + 1]))
         continue i + 2
       }
-      "--shape-inference" if infer is None => infer = Some(true)
+      "--shape-inference" | "--do-shape-inference" if infer is None =>
+        infer = Some(true)
       "--no-shape-inference" if infer is None => infer = Some(false)
       "--shape" if i + 2 < args.length() => {
         let key = args[i + 1]
@@ -434,13 +437,15 @@ async fn surgeon(args : ArrayView[String]) -> Int32 {
     println(surgeon_usage)
     return 0
   }
-  let (files, rest) = graph_files(args[1:])
+  let (files, rest) = graph_files(
+    args[1:],
+    allow_ignore=args[0] is ("extract" | "insert" | "sanitize"),
+  )
   if args[0] is ("prune" | "weight-strip" | "weight-reconstruct") {
     return edit_weights(args[0], rest, files)
   }
   let options = parse_graph_edit(args[0], rest)
-  let input = load_graph(options.source, directory?=files.directory)
-  let output = options.apply(input)
+  let output = files.edit_graph(options)
   files.save(options.target, output, verify=options.verify)
   println(
     "saved \{options.target} nodes=\{output.info().nodes.length()} initializers=\{output.info().initializers.length()}",

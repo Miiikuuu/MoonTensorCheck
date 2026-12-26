@@ -41,7 +41,7 @@ fn show_graph(graph : @onnx.GraphInfo, layers : Bool, attrs : Bool) -> Unit {
 
 ///|
 async fn inspect_graph(argv : ArrayView[String]) -> Int32 {
-  let (files, args) = graph_files(argv, writable=false)
+  let (files, args) = graph_files(argv, writable=false, allow_ignore=true)
   if args.contains("-h") || args.contains("--help") {
     println(model_usage)
     return 0

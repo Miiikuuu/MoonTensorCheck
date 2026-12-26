@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.49.0
+
+- Export [one numbered file per ONNX weight](docs/GRAPH.md#save-one-file-per-weight) with `--no-save-all-tensors-to-one-file`. Plan the same layout in MoonBit, reuse byte views and roll back new files across shards on failure.
+- Inspect, convert or edit graph structure with `--ignore-external-data` when weights are unavailable. Retain 64-bit external ranges without allocating payloads. Accept `--do-shape-inference` when the weights are available.
+- Add an affine model walkthrough and verify file interchange with Polygraphy, ONNX checker and ONNX Runtime.
+
 ## 0.48.0
 
 - Set [provider priority](docs/BACKENDS.md#provider-priority) within an ONNX Runtime session using `--providers` or `--execution-providers`. Preview resolved names with `inspect runtime` and select any of the four Polygraphy graph optimization levels.

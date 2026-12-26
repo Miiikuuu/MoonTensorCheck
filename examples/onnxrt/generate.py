@@ -48,6 +48,19 @@ def matrix_model():
     return model
 
 
+def affine_model():
+    """Two externalizable weights and a cut between MatMul and Add."""
+    model = matrix_model()
+    model.graph.name = "affine"
+    model.graph.node[0].output[0] = "projected"
+    model.graph.initializer.append(
+        helper.make_tensor("bias", TensorProto.FLOAT, [4], [0.125, -0.25, 0.5, 1.0])
+    )
+    model.graph.node.append(helper.make_node("Add", ["projected", "bias"], ["y"], name="add"))
+    checker.check_model(model, full_check=True)
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new directory for the example graphs")
@@ -63,6 +76,7 @@ def main():
     checker.check_model(foldable, full_check=True)
     save_model(foldable, args.out / "foldable.onnx")
     save_model(matrix_model(), args.out / "matrix.onnx")
+    save_model(affine_model(), args.out / "affine.onnx")
 
 
 if __name__ == "__main__":

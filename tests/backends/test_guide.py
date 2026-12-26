@@ -65,6 +65,18 @@ class ModelWalkthrough(unittest.TestCase):
 
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")
+        graphs = [
+            json.loads(row)
+            for row in results
+            if "affine.onnx.data." in row and row.startswith("{")
+        ]
+        self.assertEqual(
+            [[w["external_data"] for w in graph["initializers"]] for graph in graphs],
+            [
+                ["split-affine.onnx.data.0", "split-affine.onnx.data.1"],
+                ["split-affine.onnx.data.1"],
+            ],
+        )
         (index,) = [i for i, out in enumerate(results) if '"unbounded_dds"' in out]
         self.assertEqual(json.loads(results[index])["unbounded_dds"], ["limit"])
         self.assertTrue(json.loads(results[index + 2])["passed"])
