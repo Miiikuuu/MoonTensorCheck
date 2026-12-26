@@ -152,9 +152,11 @@ canvas.style.height = (2 * margin + rows * (height + gapY) - gapY) + 'px';
 function setScale(v) {
   scale = Math.min(2, Math.max(.25, v));
   const w = canvas.offsetWidth * scale, h = canvas.offsetHeight * scale;
+  // Use the new scroll area before centering. A scrollbar left by the
+  // previous zoom level must not affect the next position or fit.
+  $('bounds').style.width = w + 'px';
+  $('bounds').style.height = h + 'px';
   const tx = Math.max(0, (pane.clientWidth - w) / 2), ty = Math.max(0, (pane.clientHeight - h) / 2);
-  $('bounds').style.width = (2 * tx + w) + 'px';
-  $('bounds').style.height = (2 * ty + h) + 'px';
   canvas.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
   $('zoom').textContent = Math.round(scale * 100) + '%';
   $('out').disabled = scale <= .25;

@@ -45,9 +45,12 @@ input { width: clamp(200px, 24vw, 360px); min-width: 0 }
 #in, #out { width: 34px; padding-inline: 0; font-size: 19px }
 small, .muted, #count, code { color: var(--muted); font-size: 12px }
 main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 28vw, 395px); overflow: hidden }
-#pane { overflow: auto; background: radial-gradient(#d1dfdf .9px, transparent 1px) 0 0/18px 18px, #f5f9f9 }
+#pane {
+  overflow: auto; scrollbar-gutter: stable;
+  background: radial-gradient(#d1dfdf .9px, transparent 1px) 0 0/18px 18px, #f5f9f9;
+}
 #canvas { position: relative; transform-origin: top left }
-#bounds { position: relative; overflow: hidden }
+#bounds { position: relative; min-width: 100%; min-height: 100%; overflow: hidden }
 #links { position: absolute; inset: 0; overflow: visible; pointer-events: none }
 #links path { stroke: #89a7ac; stroke-width: 1.7; fill: none }
 #links path.hot { stroke: var(--accent); stroke-width: 3 }

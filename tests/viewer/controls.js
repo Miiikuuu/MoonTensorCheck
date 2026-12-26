@@ -41,6 +41,12 @@
     check(get('zoom').textContent !== original, 'zoom');
     get('reset').click();
     check(get('zoom').textContent === original && !search.value, 'reset');
+    for (const direction of ['out', 'in', 'out']) {
+      for (let i = 0; i < 8; i++) get(direction).click();
+      window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      check(get('zoom').textContent === original, 'fit changed after ' + direction);
+      check(get('pane').scrollLeft === 0 && get('pane').scrollTop === 0, 'scroll reset');
+    }
     check(document.body.scrollWidth <= window.innerWidth, 'viewport overflow');
     document.body.dataset.check = 'passed';
   } catch (error) {
