@@ -51,6 +51,8 @@ let model_usage =
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
   #|  --load-inputs PATH...          Replay feed files and directories in order
+  #|  --iters N --val-range [NAME:][LOW,HIGH]...   Generate inputs
+  #|  --data-loader-backend-module numpy|torch    CPU sampling (torch floats in [0,1))
   #|  --load-outputs PATH...         Compare saved results side by side, optionally after live runners
   #|  --load-results PATH...         Alias for --load-outputs. Place model paths first.
   #|  --load-input-data, --save-input-data, --save-results are accepted aliases.

@@ -145,6 +145,43 @@ class InputGeneration(unittest.TestCase):
         self.assertIn("input=3", failure.stdout)
         self.assertIn("tokens", failure.stdout)
 
+    def test_named_and_default_val_ranges_follow_numpy_with_port_names(self):
+        specs = [
+            ("x:0", "float32", [37]),
+            ("ids:1", "int32", [7, 5]),
+            ("weights", "float64", []),
+            ("fixed", "uint8", [17]),
+        ]
+        self.spec(*(dict(name=name, dtype=dtype, shape=shape) for name, dtype, shape in specs))
+        metadata = TensorMetadata()
+        for name, dtype, shape in specs:
+            metadata.add(name, np.dtype(dtype), tuple(shape))
+        ranges = {"": (-0.125, 2.0), "ids:1": (-12, 3), "x:0": (1.25, 4.5), "fixed": (42, 42)}
+        loader = DataLoader(seed=5, iterations=3, val_range=ranges)
+        loader.input_metadata = metadata
+        self.ok(
+            "generate",
+            self.path,
+            "--iters",
+            "3",
+            "--seed",
+            "5",
+            "--val-range",
+            "ids:1:[-12,3]",
+            "[-0.125, 2e0]",
+            "x:0:[1.25,4.5]",
+            "--range-for",
+            "fixed",
+            "42",
+            "42",
+            "--data-loader-backend-module",
+            "numpy",
+            "--polygraphy",
+            "-o",
+            self.inputs,
+        )
+        self.assert_inputs(load_json(str(self.inputs)), loader)
+
     def test_fixed_shape_data_and_dynamic_fallback(self):
         self.spec(
             {"name": "x", "dtype": "float32", "shape": [None, -1], "max_shape": [2, 3]},
@@ -237,6 +274,20 @@ class InputGeneration(unittest.TestCase):
     def test_input_errors_never_create_the_output(self):
         for flags in (
             ("--iterations", "0"),
+            ("--iterations", "2", "--iters", "1"),
+            ("--data-loader-backend-module", "gpu"),
+            ("--data-loader-backend-module", "torch", "--data-loader-backend-module", "numpy"),
+            ("--val-range",),
+            ("--val-range", "[-1]"),
+            ("--val-range", "[0,1,2]"),
+            ("--val-range", "tokens:[5,3]"),
+            ("--val-range", "tokens:[0,inf]"),
+            ("--val-range", ":[0,1]"),
+            ("--val-range", "[0,1]", "[0,1]"),
+            ("--range", "0", "1", "--val-range", "[1,2]"),
+            ("--val-range", "tokens:[0,1]", "--range-for", "tokens", "1", "2"),
+            ("--val-range", "tokens:[0,1]", "tokens:[1,2]"),
+            ("--val-range", "missing:[0,1]"),
             ("--seed", "-1"),
             ("--seed", "4294967296"),
             ("--seed", "4294967295", "--iterations", "2"),

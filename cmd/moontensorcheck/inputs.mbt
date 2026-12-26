@@ -3,10 +3,13 @@
 ///|
 let generate_usage =
   #|Usage: moontensorcheck data generate METADATA.json -o OUTPUT [options]
-  #|  --iterations N        Number of input sets (default 1)
-  #|  --seed N              Initial NumPy RandomState seed (default 1)
+  #|  --iterations N, --iters N   Number of input sets (default 1)
+  #|  --seed N              Initial sampling seed (default 1)
+  #|  --data-loader-backend-module numpy|torch   CPU draw order (default numpy)
+  #|                         torch always draws floating values in [0,1)
   #|  --range LOW HIGH      Default numeric range (default 0 1)
   #|  --range-for NAME LOW HIGH  Set the range of one input
+  #|  --val-range [NAME:][LOW,HIGH]...   Set default and named ranges together
   #|  --dim SYMBOL N        Set a shared dynamic dimension
   #|  --shape NAME N,M,...  Set a complete input shape
   #|  --values NAME X,Y,... Use constant data, e.g. a shape tensor
@@ -61,6 +64,7 @@ fn parse_values(value : String) -> ReadOnlyArray[Double] raise @mtc.InputError {
 
 ///|
 priv struct Generation {
+  mut backend : @mtc.SamplingBackend?
   mut iterations : Int32?
   mut seed : UInt32?
   mut val_range : (Double, Double)?
@@ -73,6 +77,7 @@ priv struct Generation {
 ///|
 fn Generation::new() -> Generation {
   {
+    backend: None,
     iterations: None,
     seed: None,
     val_range: None,
@@ -85,6 +90,7 @@ fn Generation::new() -> Generation {
 
 ///|
 fn Generation::is_empty(self : Generation) -> Bool {
+  self.backend is None &&
   self.iterations is None &&
   self.seed is None &&
   self.val_range is None &&
@@ -95,13 +101,63 @@ fn Generation::is_empty(self : Generation) -> Bool {
 }
 
 ///|
+fn Generation::set_range(
+  self : Generation,
+  name : String?,
+  lo : StringView,
+  hi : StringView,
+) -> Unit raise @mtc.InputError {
+  let low = finite_value(lo.trim())
+  let high = finite_value(hi.trim())
+  guard low <= high && (high - low).is_finite() else {
+    raise @mtc.InvalidInput("invalid input range [\{low},\{high}]")
+  }
+  match name {
+    Some(key) => {
+      guard !key.is_blank() && !self.ranges.contains(key) else {
+        raise @mtc.InvalidInput("empty or duplicate range name: \{key}")
+      }
+      self.ranges[key] = (low, high)
+    }
+    None => {
+      guard self.val_range is None else {
+        raise @mtc.InvalidInput("duplicate default input range")
+      }
+      self.val_range = Some((low, high))
+    }
+  }
+}
+
+///|
+fn Generation::parse_ranges(
+  self : Generation,
+  values : ArrayView[String],
+) -> Unit raise @mtc.InputError {
+  guard !values.is_empty() else {
+    raise @mtc.InvalidInput("--val-range needs [NAME:][LOW,HIGH]")
+  }
+  for value in values {
+    let (name, text) = match value.rev_split_once(":") {
+      None => (None, value.trim())
+      Some((key, pair)) => (Some(key.to_owned()), pair.trim())
+    }
+    guard text.has_prefix("[") &&
+      text.has_suffix("]") &&
+      text[1:text.length() - 1].split_once(",") is Some((lo, hi)) else {
+      raise @mtc.InvalidInput("expected [NAME:][LOW,HIGH], got \{value}")
+    }
+    self.set_range(name, lo, hi)
+  }
+}
+
+///|
 fn Generation::consume(
   self : Generation,
   args : ArrayView[String],
   i : Int32,
 ) -> Int32 raise @mtc.InputError {
   match args[i] {
-    "--iterations" => {
+    "--iterations" | "--iters" => {
       let count = integer_option(args, i, self.iterations)
       guard count > 0 else {
         raise @mtc.InvalidInput("--iterations must be positive")
@@ -117,18 +173,33 @@ fn Generation::consume(
       self.seed = Some(n)
       return i + 2
     }
-    "--range" if self.val_range is None && i + 2 < args.length() => {
-      self.val_range = Some(
-        (finite_value(args[i + 1]), finite_value(args[i + 2])),
+    "--data-loader-backend-module" => {
+      guard self.backend is None && i + 1 < args.length() else {
+        raise @mtc.InvalidInput("specify one input sampling backend")
+      }
+      self.backend = Some(
+        match args[i + 1] {
+          "numpy" => Numpy
+          "torch" => Torch
+          _ =>
+            raise @mtc.InvalidInput(
+              "--data-loader-backend-module expects numpy or torch",
+            )
+        },
       )
+      i + 2
+    }
+    "--val-range" => {
+      let end = list_end(args, i + 1)
+      self.parse_ranges(args[i + 1:end])
+      end
+    }
+    "--range" if i + 2 < args.length() => {
+      self.set_range(None, args[i + 1], args[i + 2])
       return i + 3
     }
     "--range-for" if i + 3 < args.length() => {
-      let name = args[i + 1]
-      guard !self.ranges.contains(name) else {
-        raise @mtc.InvalidInput("duplicate range for \{name}")
-      }
-      self.ranges[name] = (finite_value(args[i + 2]), finite_value(args[i + 3]))
+      self.set_range(Some(args[i + 1]), args[i + 2], args[i + 3])
       return i + 4
     }
     "--input-shapes" => {
@@ -166,6 +237,7 @@ fn Generation::loader(
 ) -> @mtc.DataLoader raise @mtc.InputError {
   @mtc.data_loader(
     metadata,
+    backend?=self.backend,
     seed?=self.seed,
     iterations?=self.iterations,
     val_range?=self.val_range,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0
+
+- Generate [NumPy or PyTorch CPU sequences](docs/WORKFLOWS.md#generate-and-reuse-inputs) directly in MoonBit. Add the optional `backend` argument to `data_loader`, with `Numpy` as the default.
+- Accept `--iters`, `--val-range` and `--data-loader-backend-module`. Match Polygraphy 0.53.6's unit interval for Torch floating samples. Verify draw order across precision changes and integer ranges.
+- Add a [local ONNX Runtime integration](examples/integrations/onnxruntime-mnist/README.md#english) using the v0.23.0 CLI. Verify all ten scores per image and detect one controlled change even when the predicted digit stays the same.
+
 ## 0.37.0
 
 - Add [run --use-subprocess](docs/BACKENDS.md#isolate-model-processes) and an optional per-runner timeout. Reuse inputs across isolated workers and compare their raw results in the parent.

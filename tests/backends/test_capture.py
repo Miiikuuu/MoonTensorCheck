@@ -18,7 +18,7 @@ from polygraphy.logger import G_LOGGER
 from test_onnxrt import compare_rows, identities, session
 
 import cli_support
-from cli_support import invoke
+from cli_support import invoke, invoke_polygraphy
 
 
 def blob_files(path):
@@ -70,6 +70,39 @@ class Capture(unittest.TestCase):
         repeated = module["run"](cli_support.CLI, cwd=self.work, capture_output=True)
         self.assertEqual(repeated.returncode, 2)
         self.assertIn("already exists", repeated.stderr)
+
+    def test_named_value_ranges_replay_the_same_inputs_as_the_upstream_cli(self):
+        identities(
+            self.model, [("x:0", TensorProto.FLOAT, [89]), ("ids", TensorProto.INT32, [9])]
+        )
+        options = [
+            "--iters",
+            "3",
+            "--seed",
+            "700",
+            "--val-range",
+            "[0,7]",
+            "x:0:[-3.5,2.25]",
+            "--data-loader-backend-module",
+            "numpy",
+        ]
+        oracle = self.work / "polygraphy.json"
+        invoke_polygraphy(
+            "run",
+            self.model,
+            "--onnxrt",
+            *options,
+            "--save-inputs",
+            oracle,
+            "--sequential-runners",
+            check=True,
+        )
+        expected = load_json(str(oracle))
+        for i, flags in enumerate(([], ["--stream"], ["--use-subprocess"])):
+            target = self.work / f"inputs-{i}"
+            self.call(self.model, *options, *flags, "--save-inputs", target, "--polygraphy")
+            actual = [load_json(str(path)) for path in sorted(target.iterdir())]
+            compare_rows(self, actual, expected)
 
     def test_raw_data_matches_numpy_and_polygraphy_for_both_runner_modes(self):
         data = {

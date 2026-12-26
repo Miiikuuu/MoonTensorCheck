@@ -50,7 +50,7 @@ pub fn data_inspector(all? : Bool, histogram? : Bool, num_items? : Int32) -> Dat
 
 pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise InputError
 
-pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
+pub fn data_loader(@common.TensorMetadata, backend? : @data.SamplingBackend, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
 
 pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
@@ -239,6 +239,8 @@ pub using @comparator {type RunValidation}
 pub using @comparator {type RunnerResults}
 
 pub using @comparator {type Sample}
+
+pub using @data {type SamplingBackend}
 
 pub using @comparator {type SavedAccuracy}
 
