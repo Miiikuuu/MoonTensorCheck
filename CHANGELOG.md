@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.43.0
+
+- Add [`data import-onnx`](docs/TENSORPROTO.md#import-a-model-test-directory) for a single case or a numbered suite. Write aligned input and expected-output directories for MoonTensorCheck or Polygraphy. Check anonymous ports, shapes and dtypes against an optional model.
+- Expose `Model::output_metadata()`. Verify dense numeric fixtures with ONNX, ONNX Runtime and the Polygraphy streaming reader. Add an [offline MNIST comparison](docs/TENSORPROTO.md#verify-the-mnist-run) against the original integration reports and a controlled error.
+
 ## 0.42.0
 
 - Read and write [standalone ONNX TensorProto files](docs/TENSORPROTO.md#english) with `backend/onnx`. Keep full 64-bit integer payloads in the packed API.

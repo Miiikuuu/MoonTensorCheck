@@ -49,6 +49,18 @@ class Guides(unittest.TestCase):
                     if link.fragment and dest.suffix == ".md":
                         self.assertIn(unquote(link.fragment), anchors(dest))
 
+    def test_migration_tables_keep_all_verification_links_visible(self):
+        en, zh = prose(ROOT / "docs/MIGRATION.md").split("## 简体中文\n")
+        stages = []
+        for text in (en, zh):
+            rows = [line for line in text.splitlines() if line.startswith("| ")]
+            self.assertGreater(len(rows), 2)
+            for row in rows:
+                self.assertEqual(row.count("|"), 4, row)
+            stages.append(re.findall(r"^\| (v[\d.]+)", text, re.MULTILINE))
+        self.assertTrue(stages[0])
+        self.assertEqual(stages[0], stages[1])
+
     def test_bilingual_model_guides(self):
         doc = prose(ROOT / "README.md")
         en = doc.split("### Model tools\n", 1)[1].split("\n### ", 1)[0]

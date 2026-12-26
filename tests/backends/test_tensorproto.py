@@ -52,31 +52,32 @@ test "anonymous scalar is given a name" {
 }
 """,
         )
-        case_dir = self.work / "test_data_set_0"
-        case_dir.mkdir()
-        identities(self.work / "model.onnx", [("x", TensorProto.FLOAT, [2])])
+        case_dir = self.work / "target/case/test_data_set_0"
+        case_dir.mkdir(parents=True)
+        identities(case_dir.parent / "model.onnx", [("x", TensorProto.FLOAT, [2])])
         for kind, name in [("input", "x"), ("output", "x_out")]:
             tensor = numpy_helper.from_array(np.array([1.0, 2.0], dtype=np.float32), name)
             (case_dir / f"{kind}_0.pb").write_bytes(tensor.SerializeToString())
-        converted, replay, *_rest = blocks(english, "sh")
+        converted, replay, dataset, _verification = blocks(english, "sh")
         results = []
-        for line in (converted + "\n" + replay).splitlines():
+        for line in "\n".join([converted, replay, dataset]).splitlines():
             args = shlex.split(line)
             self.assertEqual(args[:4], ["moon", "run", "cmd/moontensorcheck", "--"])
             resolved = []
             for arg in args[4:]:
                 if arg.startswith("examples/"):
                     resolved.append(ROOT / arg)
-                elif arg.endswith((".pb", ".npz", ".onnx")):
+                elif arg.startswith("target/") or arg.endswith((".pb", ".npz")):
                     resolved.append(self.work / arg)
                 else:
                     resolved.append(arg)
             results.append(self.call(*resolved))
-        self.assertEqual(len(results), 5)
+        self.assertEqual(len(results), 7)
         output = json.loads(results[1])["samples"][0]["tensors"][0]
         self.assertEqual(output["name"], "conv")
         self.assertEqual(output["shape"], [2, 2])
-        for report in results[-2:]:
+        self.assertIn("Imported 1 ONNX test case", results[5])
+        for report in (results[3], results[4], results[6]):
             self.assertTrue(json.loads(report)["passed"])
 
     def test_typed_and_raw_encodings_all_supported_types(self):

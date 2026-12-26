@@ -106,6 +106,7 @@ pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : Array
 pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
 pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::output_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
 pub fn Model::partition_weights(Self, Map[String, Int32], ranks~ : Int32, rank~ : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::prune(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::reconstruct_weights(Self, seed? : UInt32, max_bytes? : Int32) -> Self raise @moon_tensor_check.InputError

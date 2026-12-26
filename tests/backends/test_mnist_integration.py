@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import onnx
+from onnx import TensorProto, helper, numpy_helper
 
 from cli_support import CLI, EXAMPLES
 
@@ -45,6 +47,65 @@ class MnistIntegration(unittest.TestCase):
                     compare(CLI, self.root, changed, perturbed=True)
         with self.assertRaisesRegex(SystemExit, "Unexpected CLI exit 0"):
             compare(CLI, self.root, reference, perturbed=True)
+
+    def test_native_replay_checks_original_references_without_downloading_mnist(self):
+        native = runpy.run_path(str(EXAMPLE / "verify_native.py"))
+        output = self.root / "replay"
+        name = self.example["OUTPUT"]
+        port = helper.make_tensor_value_info
+        node = helper.make_node("Identity", ["Input3"], [name])
+        graph = helper.make_graph(
+            [node],
+            "scores",
+            [port("Input3", TensorProto.FLOAT, [1, 10])],
+            [port(name, TensorProto.FLOAT, [1, 10])],
+        )
+        model = helper.make_model(
+            graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9
+        )
+        cases = {}
+        for i in range(11):
+            label = f"digit-{i}" if i < 10 else "zoo"
+            group = "digits" if i < 10 else "mnist-12"
+            dataset = self.root / group / f"test_data_set_{i % 10}"
+            dataset.mkdir(parents=True)
+            onnx.save_model(model, dataset.parent / "mnist-12.onnx")
+            scores = np.zeros((1, 10), np.float32)
+            scores[0, i % 10] = i + 1
+            for kind, key in (("input", "Input3"), ("output", name)):
+                tensor = numpy_helper.from_array(scores, key)
+                (dataset / f"{kind}_0.pb").write_bytes(tensor.SerializeToString())
+            report = self.root / "reports" / label
+            report.mkdir(parents=True)
+            np.savez(report / "reference.npz", **{name: scores})
+            compare = self.example["compare"]
+            cases[label] = {"max_abs_diff": compare(CLI, report, scores)}
+            if i == 7:
+                changed = scores.copy()
+                changed[0, 3] += 0.0005
+                cases[label]["control_max_abs_diff"] = compare(
+                    CLI, report, changed, perturbed=True
+                )
+        original = {"cases": cases, "mtc_sha256": hashlib.sha256(CLI.read_bytes()).hexdigest()}
+        native["write"](self.root / "reports/summary.json", original)
+        summary = native["verify"](CLI, self.root, output)
+        self.assertEqual(summary["original_cli_sha256"], summary["native_cli_sha256"])
+        self.assertEqual(summary["native_max_abs_diff"], 0)
+        self.assertEqual(len(summary["cases"]), 11)
+        self.assertEqual(summary["control"]["index"], [0, 3])
+        self.assertEqual(len(list((output / "control").glob("*.svg"))), 2)
+        with self.assertRaises(FileExistsError):
+            native["verify"](CLI, self.root, output)
+
+        # A live run still passes if someone replaces only the cached NPZ.
+        # Check the native wrapper refuses to claim such reports agree.
+        stale = self.root / "reports/zoo/reference.npz"
+        np.savez(stale, **{name: scores + 1.0})
+        failed = self.root / "inconsistent"
+        with self.assertRaisesRegex(RuntimeError, "Expected exit 0, got 1"):
+            native["verify"](CLI, self.root, failed)
+        self.assertFalse(failed.exists())
+        self.assertFalse(list(self.root.glob(".mnist-*")))
 
     def test_offline_cache_never_fetches_missing_or_damaged_sources(self):
         stage = self.stage["stage"]

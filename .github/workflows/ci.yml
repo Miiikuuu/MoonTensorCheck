@@ -112,8 +112,11 @@ jobs:
           example=examples/integrations/onnxruntime-mnist/run.py
           work=$(mktemp -d)
           python "$example" --mtc "$cli" --work "$work"
-          python "$example" --mtc "$cli" --work "$work" --offline
+          python "$example" --mtc "$cli" --work "$work" --offline > "$work/offline.log"
+          cat "$work/offline.log"
           cmp "$work"/run-*/reports/summary.json
+          run=$(sed -n '1s/^Run directory: //p' "$work/offline.log")
+          python "$(dirname "$example")/verify_native.py" --mtc "$cli" --run "$run" --output "$work/native"
 
   frameworks:
     runs-on: ubuntu-latest

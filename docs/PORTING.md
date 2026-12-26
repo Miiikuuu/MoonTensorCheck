@@ -175,6 +175,8 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 
 The [standalone tensor reader and writer](TENSORPROTO.md#english) extend the data commands for interoperability with ONNX test cases. The format follows [ONNX TensorProto](https://github.com/onnx/onnx/blob/v1.24.0/onnx/onnx.proto#L608-L806). The same MoonBit wire decoder reads initializer payloads and individual files. [Cross-checks](../tests/backends/test_tensorproto.py) use ONNX's tensor helpers and an ONNX Runtime session. A `.pb` file carries one tensor, while a Polygraphy JSON file can preserve runners and iterations.
 
+[`data import-onnx`](TENSORPROTO.md#import-a-model-test-directory) groups files like [ONNX Runtime's test directory helper](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/tools/python/ort_test_dir_utils.py#L112-L192). Numeric sorting keeps each input and reference together. With `--polygraphy`, the resulting input and reference files follow [IterationWriter][serde] and [RunResults.load_streaming][struct]. The [round-trip tests](../tests/backends/test_onnx_cases.py) also exercise `StreamingDataLoader` with a real ONNX Runtime session.
+
 ## NumPy arrays
 
 The [NumPy adapter](../numpy) is implemented in MoonBit. `load_npy` and `load_npz` accept byte views and return validated `Tensors`. `save_npy` writes one tensor and `save_npz` writes a set. All four raise the library input error for unsupported data. The [differential tests](../tests/test_numpy.py) use actual NumPy files in both directions.
