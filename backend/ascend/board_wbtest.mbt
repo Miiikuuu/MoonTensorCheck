@@ -7,6 +7,7 @@ test "physical boards identify A2, A3 and both 950 targets" {
       ("910B4", "unrelated", "Ascend910B4"),
       ("Ascend910B4", "", "Ascend910B4"),
       ("Ascend910", "9381", "Ascend910_9381"),
+      ("Ascend910", "9382", "Ascend910_9382"),
       ("Ascend950PR", "9579", "Ascend950PR_9579"),
       ("Ascend950DT", "9581", "Ascend950DT_9581"),
     ] {

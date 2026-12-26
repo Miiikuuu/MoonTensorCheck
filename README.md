@@ -81,7 +81,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
-| Run on Huawei Ascend | [Compile ONNX to OM and compare NPU with CPU](docs/ASCEND.md#english) · [Check A3 and 950 targets offline](docs/ASCEND.md#check-an-a3-or-950-target) · [Run five dynamic batches](examples/ascend/smoke.sh) · [Replay 910B4 and 950PR results offline](docs/ASCEND.md#replay-mnist-without-an-npu) |
+| Run on Huawei Ascend | [Compile ONNX to OM and compare NPU with CPU](docs/ASCEND.md#english) · [Check A3 and 950 targets offline](docs/ASCEND.md#check-an-a3-or-950-target) · [Run five dynamic batches](examples/ascend/smoke.sh) · [Replay 910B4, A3 and 950PR results offline](docs/ASCEND.md#replay-mnist-without-an-npu) |
 | Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) · [Packed GPU example](examples/trt) |
 | Inspect TensorRT networks | [Trace an engine offline](docs/TRT_VIEWER.md#english) · [View a parsed network](docs/NETWORK.md#english) · [Compare intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) · [I/O types and formats](docs/TRT_IO.md#english) · [Channel layouts](docs/TRT_IO.md#run-channel-layouts) |
 | Manage memory and transfers | [Streamed engine loading](docs/TENSORRT.md#streaming-engine-files) · [Activation and weight budgets](docs/TRT_MEMORY.md#english) · [CUDA arrays and streams](docs/CUDA.md#english) |
@@ -442,7 +442,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
-| 在华为昇腾上运行 | [将 ONNX 转成 OM 并对比 NPU 与 CPU](docs/ASCEND.md#简体中文) · [离线核对 A3 和 950 型号](docs/ASCEND.md#核对-a3-和-950-的目标型号) · [运行五轮动态批量测试](examples/ascend/smoke.sh) · [离线复核 910B4 和 950PR 结果](docs/ASCEND.md#在没有-npu-的机器上回放-mnist) |
+| 在华为昇腾上运行 | [将 ONNX 转成 OM 并对比 NPU 与 CPU](docs/ASCEND.md#简体中文) · [离线核对 A3 和 950 型号](docs/ASCEND.md#核对-a3-和-950-的目标型号) · [运行五轮动态批量测试](examples/ascend/smoke.sh) · [离线复核 910B4、A3 和 950PR 结果](docs/ASCEND.md#在没有-npu-的机器上回放-mnist) |
 | 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) · [GPU 原始字节示例](examples/trt) |
 | 查看 TensorRT 网络 | [离线追踪引擎](docs/TRT_VIEWER.md#简体中文) · [查看解析后的网络](docs/NETWORK.md#简体中文) · [对照中间输出](docs/NETWORK.md#选择-tensorrt-中间输出) · [输入输出类型和布局](docs/TRT_IO.md#简体中文) · [通道转换](docs/TRT_IO.md#执行通道布局转换) |
 | 管理内存和传输 | [流式加载引擎](docs/TENSORRT.md#流式加载引擎文件) · [激活值与权重预算](docs/TRT_MEMORY.md#简体中文) · [CUDA 数组与流](docs/CUDA.md#简体中文) |
