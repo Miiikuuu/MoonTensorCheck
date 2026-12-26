@@ -69,6 +69,13 @@ class ModelWalkthrough(unittest.TestCase):
         (positive,) = json.loads(results[cut])["inputs"]
         self.assertEqual(positive["name"], "positive")
         self.assertEqual(positive["shape"], ["batch", 2])
+        (cast,) = [i + 1 for i, out in enumerate(results) if "integer.onnx nodes=" in out]
+        integer = json.loads(results[cast])
+        self.assertEqual(integer["inputs"][0]["dtype"], "float32")
+        self.assertEqual(
+            [(p["name"], p["dtype"], p["shape"]) for p in integer["outputs"]],
+            [("y", "int64", ["batch", 2]), ("sum", "int64", ["batch"])],
+        )
         (sample,) = [i + 1 for i, out in enumerate(results) if "range5.onnx nodes=" in out]
         graph = json.loads(results[sample])
         self.assertEqual(graph["inputs"][0]["shape"], [])

@@ -164,6 +164,58 @@ class StaticShapes(GraphCase):
         x = np.array([[-1, 0.5], [1, 2]], dtype="f")
         np.testing.assert_array_equal(execute(output, {"x": x})[0], -np.maximum(0, x))
 
+    def test_insert_cast_reinfers_output_and_consumers_but_keeps_input_alias(self):
+        model = graph(
+            [
+                node("Relu", ["x"], ["y"]),
+                node("Identity", ["y"], ["middle"]),
+                node("Identity", ["middle"], ["z"]),
+            ],
+            [port("x", FP, ["batch", 2])],
+            [port(key, FP, ["batch", 2]) for key in ("y", "z", "x")],
+        )
+        model.graph.value_info.append(port("middle", FP, ["batch", 2]))
+        model.graph.value_info[0].doc_string = "retained"
+        model.graph.output[0].doc_string = "converted"
+        self.save(model)
+        got = self.edit(
+            "insert",
+            "--op",
+            "Cast",
+            "--attrs",
+            "to=7",
+            "--inputs",
+            "y",
+            "--outputs",
+            "y",
+            model=self.model,
+        )
+        types = contract(got)
+        for key in ("y", "middle", "z"):
+            self.assertEqual(types[key], port(key, onnx.TensorProto.INT64, ["batch", 2]).type)
+        self.assertEqual(types["x"], port("x", FP, ["batch", 2]).type)
+        self.assertEqual(len(types), len(got.graph.value_info) + 3)
+        self.assertEqual(got.graph.output[0].doc_string, "converted")
+        self.assertIn("retained", [v.doc_string for v in got.graph.value_info])
+        x = np.array([[-1, 0.5], [1.5, 2]], dtype="f")
+        y, z, original = execute(self.output, {"x": x})
+        np.testing.assert_array_equal(y, np.maximum(0, x).astype(np.int64), strict=True)
+        np.testing.assert_array_equal(z, y, strict=True)
+        np.testing.assert_array_equal(original, x, strict=True)
+
+    def test_extract_with_a_new_input_type_reinfers_downstream_types(self):
+        self.save(
+            graph(
+                [node("Relu", ["x"], ["cut"]), node("Identity", ["cut"], ["y"])],
+                [port("x", FP, [1, 2])],
+                [port("y", FP, [1, 2])],
+            )
+        )
+        got = self.edit("extract", "--inputs", "cut:auto:int64", model=self.model)
+        self.assertEqual(contract(got)["y"], port("y", onnx.TensorProto.INT64, [1, 2]).type)
+        x = np.array([[2, -3]], dtype=np.int64)
+        np.testing.assert_array_equal(execute(self.output, {"cut": x})[0], x, strict=True)
+
     def test_invalid_options_and_python_errors_leave_no_graph(self):
         python = self.root / "broken python"
         marker = self.root / "started"

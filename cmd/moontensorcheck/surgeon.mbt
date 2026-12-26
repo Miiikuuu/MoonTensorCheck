@@ -404,11 +404,11 @@ async fn GraphEdit::select(
     !(declared.get(option.name) is Some({ shape: Some(_), .. })) &&
     !(option.shape is Some(_) && option.dtype is Some(_))
   })
-  // A user-supplied cut shape replaces the producer's original contract.
+  // A user-supplied cut shape or type replaces the producer's contract.
   // Defer inference to the smaller graph if the ports are already typed.
   let infer_after_cut = self.inference is StaticOnnx &&
     ins is Some(items) &&
-    items.any(port => port.shape is Some(_))
+    items.any(port => port.shape is Some(_) || port.dtype is Some(_))
   let mut model = if self.inference is Sampled(sample) {
     let targets = if self.command == "extract" {
       let wanted = Map([])
@@ -428,8 +428,8 @@ async fn GraphEdit::select(
     graph
   }
   let overrides = ports.filter(p => p.shape is Some(_) || p.dtype is Some(_))
+  let current = if overrides.is_empty() { declared } else { graph_ports(model) }
   if !overrides.is_empty() {
-    let current = graph_ports(model)
     model = model.annotate(overrides.map(p => p.spec(current)))
   }
   let outputs = outs.map(p => p.name)
@@ -440,7 +440,14 @@ async fn GraphEdit::select(
       trim_inputs=self.trim_inputs,
     )
     if infer_after_cut {
-      infer_static_graph(cut.clear_inferred_shapes())
+      let changed_types = []
+      for input in cut.info().inputs {
+        if !constants.contains(input.name) &&
+          !(current.get(input.name) is Some(old) && old.dtype == input.dtype) {
+          changed_types.push(input.name)
+        }
+      }
+      infer_static_graph(cut.clear_inferred_shapes(changed_types~))
     } else {
       cut
     }
@@ -480,12 +487,13 @@ async fn GraphEdit::apply(
       name=self.name,
       domain=self.domain,
       attributes=self.attrs,
+      prepare_inference=self.inference is StaticOnnx,
     )
   } else {
     self.select(model)
   }
   if self.command == "insert" && self.inference is StaticOnnx {
-    model = infer_static_graph(model.clear_inferred_shapes())
+    model = infer_static_graph(model)
   } else if self.inference is Refresh ||
     (!self.shapes.is_empty() && self.inference is Automatic) {
     model = infer_graph(model)

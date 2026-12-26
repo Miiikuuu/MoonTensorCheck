@@ -107,7 +107,9 @@ fn make_node(
 /// Insert an operator into existing tensor edges and prune disconnected
 /// producers. An input also listed as an output inserts a new node between
 /// the original tensor and its users. A different output replaces its
-/// producer. Reusing an operand multiple times is allowed.
+/// producer. Reusing an operand multiple times is allowed. Set
+/// prepare_inference to invalidate derived shapes and affected element
+/// types before running shape inference on the result.
 pub fn Model::insert(
   self : Model,
   op : String,
@@ -116,6 +118,7 @@ pub fn Model::insert(
   name~ : String = "",
   domain~ : String = "",
   attributes~ : Map[String, AttributeValue] = Map([]),
+  prepare_inference~ : Bool = false,
 ) -> Model raise @mtc.InputError {
   let symbols = self.names()
   ensure_known(outputs, symbols)
@@ -179,5 +182,15 @@ pub fn Model::insert(
     }
   }
   raw.push(make_node(op, new_inputs, new_outputs, name, domain, attributes))
-  self.edit_graph(self.graph.replacing(1, raw)).extract().toposort()
+  let edited = self
+    .edit_graph(self.graph.replacing(1, raw))
+    .extract()
+    .toposort()
+  if prepare_inference {
+    // A split edge may have a fresh name. Its original producer still
+    // has the original type, so invalidate only the new side of the split.
+    edited.clear_inferred_shapes(changed_types=new_outputs)
+  } else {
+    edited
+  }
 }

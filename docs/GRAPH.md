@@ -53,7 +53,14 @@ moon run cmd/moontensorcheck -- inspect model target/graph-demo/symbolic.onnx --
 
 Select a Python environment with `onnx` installed using `MTC_PYTHON`. The default is `python`. The CLI runs the interpreter in isolated mode and removes its temporary models after use. Reserve disk space for the original and inferred graph with embedded weights. Static inference requires no model execution. It can leave data-dependent extents unresolved. The [Iris walkthrough](../examples/integrations/README.md#english) compares three batch sizes with Polygraphy and the original export.
 
-This option works with `surgeon sanitize`, `extract`, `insert`, ONNX output in `convert` and [`debug reduce`](DEBUG.md#english). Use `--no-shape-inference` when existing annotations are sufficient. Verification and constant evaluation still use ONNX Runtime. See the [static inference tests](../tests/backends/test_static_shapes.py) for coverage with the native runtime unavailable.
+This option works with `surgeon sanitize`, `extract`, `insert`, ONNX output in `convert` and [`debug reduce`](DEBUG.md#english). When an inserted operator or a new input type changes a tensor, static inference updates downstream types while retaining the graph inputs and port documentation. For example, the command below converts `y` to int64. Its consumer `ReduceSum` now produces an int64 `sum` as well.
+
+```sh
+moon run cmd/moontensorcheck -- surgeon insert target/graph-demo/baseline.onnx --op Cast --attrs to=7 --inputs y --outputs y --no-onnxruntime-shape-inference -o target/graph-demo/integer.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/integer.onnx --graph --json
+```
+
+Use `--no-shape-inference` when existing annotations are sufficient. Verification and constant evaluation still use ONNX Runtime. See the [static inference tests](../tests/backends/test_static_shapes.py) for coverage with the native runtime unavailable.
 
 ### Infer shapes from one sample
 
@@ -233,7 +240,14 @@ moon run cmd/moontensorcheck -- inspect model target/graph-demo/symbolic.onnx --
 
 用 `MTC_PYTHON` 指向装有 `onnx` 的 Python 解释器，默认命令为 `python`。CLI 以隔离模式启动解释器，结束后清理临时模型。请为推断前后两份嵌入权重的模型预留磁盘空间。静态分析无需执行模型，部分依赖输入值的维度可能仍然未知。[Iris 示例](../examples/integrations/README.md#简体中文)用三种批量大小对照 Polygraphy 和原模型。
 
-此选项支持 `surgeon sanitize`、`extract`、`insert`、`convert` 输出 ONNX 模型和 [`debug reduce`](DEBUG.md#简体中文)。如果现有标注足够，可用 `--no-shape-inference` 跳过推断。模型验证和常量求值仍使用 ONNX Runtime。[静态推断测试](../tests/backends/test_static_shapes.py)覆盖了原生运行库不可用的环境。
+此选项支持 `surgeon sanitize`、`extract`、`insert`、`convert` 输出 ONNX 模型和 [`debug reduce`](DEBUG.md#简体中文)。插入算子或更改子图输入类型后，静态推断会更新受影响的下游类型，并保留图输入和端口注释。下面的命令把 `y` 转换成 int64，使用它的 `ReduceSum` 也会输出 int64 的 `sum`。
+
+```sh
+moon run cmd/moontensorcheck -- surgeon insert target/graph-demo/baseline.onnx --op Cast --attrs to=7 --inputs y --outputs y --no-onnxruntime-shape-inference -o target/graph-demo/integer.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/integer.onnx --graph --json
+```
+
+如果现有标注足够，可用 `--no-shape-inference` 跳过推断。模型验证和常量求值仍使用 ONNX Runtime。[静态推断测试](../tests/backends/test_static_shapes.py)覆盖了原生运行库不可用的环境。
 
 ### 用一组样本推断形状
 

@@ -117,10 +117,9 @@ priv struct Dependencies {
 }
 
 ///|
-fn Model::dependencies(
+fn Model::constant_names(
   self : Model,
-  reserved? : Map[String, Bool],
-) -> Dependencies raise @mtc.InputError {
+) -> Map[String, Bool] raise @mtc.InputError {
   let constants = Map([])
   for item in self.info.initializers {
     constants[item.name] = true
@@ -130,6 +129,15 @@ fn Model::dependencies(
       constants[tensor.text(8)] = true
     }
   }
+  constants
+}
+
+///|
+fn Model::dependencies(
+  self : Model,
+  reserved? : Map[String, Bool],
+) -> Dependencies raise @mtc.InputError {
+  let constants = self.constant_names()
   let producer = Map([])
   let reads = []
   let captures = self.collect_captures(reserved)
