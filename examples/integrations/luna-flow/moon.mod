@@ -4,7 +4,7 @@ version = "0.1.0"
 
 import {
   "Luna-Flow/linear-algebra@0.5.3",
-  "Miiikuuu/moon_tensor_check@0.48.0",
+  "Miiikuuu/moon_tensor_check@0.49.0",
 }
 
 preferred_target = "native"

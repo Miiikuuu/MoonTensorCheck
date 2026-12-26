@@ -104,6 +104,26 @@ Conversion and surgery resolve external data relative to the source graph. Use `
 
 The export threshold defaults to 1024 bytes. Some shape-control inputs such as reduction axes must stay inline for runtime shape inference. Export only moves dense top-level initializers. Import also resolves external tensors in attributes and nested graphs. File offsets can exceed 2 GiB. The embedded result must fit a MoonBit buffer. [File tests](../tests/backends/test_external.py) exercise malformed references and relocation.
 
+#### Save one file per weight
+
+The affine example multiplies by an 8 × 4 matrix and adds a four-element bias. Save both weights separately, inspect the references and cut at the intermediate tensor `projected`. The two inspections show files `.0` and `.1` first, then only `.1` for the bias. The last command checks the complete graph against the original.
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/affine.onnx -o target/graph-demo/split-affine.onnx --save-external-data --no-save-all-tensors-to-one-file --external-data-size-threshold 0 --verify
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/split-affine.onnx --ignore-external-data --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/split-affine.onnx --inputs 'projected:[batch,4]:float32' --ignore-external-data -o target/graph-demo/add.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/add.onnx --ignore-external-data --json
+moon run cmd/moontensorcheck -- run target/graph-demo/affine.onnx target/graph-demo/split-affine.onnx --threads 1 --dim batch 2 --iterations 3 --atol 0 --rtol 0
+```
+
+`--no-save-all-tensors-to-one-file` changes how external weights are written. The default prefix is the output basename plus `.data`. Use `--save-external-data weights` for `weights.0`, `weights.1` and so on. Each file starts at offset zero. Names follow initializer order and never use tensor names as paths. If a file already exists or verification fails, the exporter removes only the files it just created. Without external export the flag has no effect.
+
+`--ignore-external-data` works with `inspect model`, ONNX `convert` and `surgeon extract`, `insert` or `sanitize`. It preserves relative references without opening the weight files. If you move the result, supply the remaining files relative to its new directory before inference. Declare cut-point metadata explicitly when needed. Verification, shape inference, folding, FP16 conversion and external weight I/O require a separate step. With weights available, `--do-shape-inference` is an alias for `--shape-inference`.
+
+Library users can call [`model.external_layout("weights", all_tensors_to_one_file=false)`](../backend/onnx/pkg.generated.mbti). Serialize `layout.model` and write the byte views in each file's `parts` to its `location` in order. [Cross-tool tests](../tests/backends/test_external_layout.py) reopen both formats with Polygraphy and ONNX Runtime.
+
+Use `model.external_ranges()` for 64-bit offsets and lengths without allocating any weight data. A test preserves a 16 GiB reference at a 4 GiB offset with the file absent. `model.external_data()` still requires each slice to fit a single MoonBit buffer. Repacking also requires the combined graph to fit in memory.
+
 ### Convert FP32 operators to FP16
 
 Keep the public FP32 contract and convert eligible computations and weights. The model exposes `y` and uses it internally for a reduction. One cast restores the public output. The reduction reads the internal half-precision value. Four comparisons should pass at this example's absolute tolerance.
@@ -216,6 +236,26 @@ moon run cmd/moontensorcheck -- run target/graph-demo/matrix.onnx target/graph-d
 转换和编辑默认从原图所在目录加载外部权重。数据文件已移动时可用 `--external-data-dir DIR` 指定目录。静态 `inspect model --graph` 只显示引用，显式传入 `--show weights --external-data-dir DIR` 才会读取内容。原生编辑器只接受相对路径上的普通文件，拒绝引用中的上级目录和符号链接，并校验偏移、长度、形状和数据类型。导入时不验证可选的校验和，请使用可信模型与目录。
 
 默认拆分阈值为 1024 字节。归约轴等参与形状推断的参数保留在模型中。导出只移动顶层稠密权重，导入也能处理属性和嵌套图中的外部张量。文件偏移可超过 2 GiB，重新嵌入后的结果必须能放入一个 MoonBit 字节缓冲区。详见[文件测试](../tests/backends/test_external.py)。
+
+#### 每个权重单独保存
+
+仿射变换示例先乘一个 8 × 4 的矩阵，再加一个有 4 个元素的偏置。下面分别保存两个权重，查看引用，再从中间张量 `projected` 切出后半段。第一次检查能看到 `.0` 和 `.1` 两个文件，第二次只剩偏置文件 `.1`。最后一条命令将拆分后的完整模型与原模型做零容差比较。
+
+```sh
+moon run cmd/moontensorcheck -- convert target/graph-demo/affine.onnx -o target/graph-demo/split-affine.onnx --save-external-data --no-save-all-tensors-to-one-file --external-data-size-threshold 0 --verify
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/split-affine.onnx --ignore-external-data --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/split-affine.onnx --inputs 'projected:[batch,4]:float32' --ignore-external-data -o target/graph-demo/add.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/add.onnx --ignore-external-data --json
+moon run cmd/moontensorcheck -- run target/graph-demo/affine.onnx target/graph-demo/split-affine.onnx --threads 1 --dim batch 2 --iterations 3 --atol 0 --rtol 0
+```
+
+`--no-save-all-tensors-to-one-file` 改变外部权重的保存方式。默认前缀为输出文件名加 `.data`。指定 `--save-external-data weights` 则生成 `weights.0`、`weights.1` 等文件。每个文件的偏移都为零。文件按初始化张量顺序编号，不把张量名当作路径。遇到重名或验证失败，只清理本次新建的文件。没有导出外部权重时，这个开关不产生影响。
+
+`--ignore-external-data` 适用于 `inspect model`、ONNX `convert` 以及 `surgeon` 的 `extract`、`insert` 和 `sanitize`。它保留相对引用，不打开权重文件。移动模型后，推理前须按新目录补齐保留的权重。切点缺少元数据时请显式给出形状和类型。模型验证、形状推断、常量折叠、FP16 转换和外部权重读写需要另行执行。有权重时，`--do-shape-inference` 与 `--shape-inference` 等价。
+
+库调用方可以使用 [`model.external_layout("weights", all_tensors_to_one_file=false)`](../backend/onnx/pkg.generated.mbti)，序列化 `layout.model`，将每个文件的 `parts` 按顺序写入对应的 `location`。[跨工具测试](../tests/backends/test_external_layout.py)用 Polygraphy 和 ONNX Runtime 重新打开文件并对照输出。
+
+只查位置和长度时使用 `model.external_ranges()`，两个字段都按 64 位整数校验，不分配权重内存。测试覆盖了文件缺失、偏移 4 GiB、长度 16 GiB 的引用。`model.external_data()` 仍要求单个切片能放进一个 MoonBit 缓冲区，重新打包还需容纳嵌入权重后的整张图。
 
 ### 将 FP32 算子转换为 FP16
 

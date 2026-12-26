@@ -134,6 +134,8 @@ The [C bridge](../backend/onnxrt/ort.c) uses the same loaded library for discove
 
 The external data reader and writer share the graph codec. The reader uses bounded file slices. The writer recognizes both raw bytes and repeated scalar fields. The size threshold counts payload bytes. Shape-control values such as axes stay in the graph so readers can infer shapes before opening an external data file.
 
+The [ONNX save and load flags][onnx-file-args] select one external file, numbered files or structure-only input. [The layout planner](../backend/onnx/external.mbt) uses an explicit prefix and a stable index for separate files, avoiding filesystem paths derived from model-supplied tensor names. [The writer](../cmd/moontensorcheck/graph_files.mbt) opens files exclusively and removes new outputs on failure. Existing destinations are preserved. Structure-only edits keep relative locations and disable implicit runtime shape inference. [Interoperability tests](../tests/backends/test_external_layout.py) cover both directions of exchange.
+
 ### Data-dependent sizes
 
 [SetUpperBound][onnx-loader] adds a Min on a tensor that controls output size. [Discovery][onnx-dds] looks for the first appearance of a symbolic dimension or an unknown rank in topological order. A graph input, initializer, standard Constant or existing Min does not become an automatic target. An explicit name can also select another top-level node output.
@@ -347,6 +349,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [ort-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnxrt/loader.py#L37-L55
 [ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
 [ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py
+[onnx-file-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnx/loader.py#L295-L479
 [onnx-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py
 [inspect-model]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/model.py
 [lint]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/lint.py
