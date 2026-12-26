@@ -2,7 +2,9 @@
 
 ///|
 let atc_usage =
-  #|Usage: moontensorcheck convert MODEL.onnx -o OUTPUT.om --soc-version SOC
+  #|Usage: moontensorcheck convert MODEL.onnx -o OUTPUT.om (--soc-version SOC | --npu-id N [--chip-id N])
+  #|  --soc-version SOC            Explicit target for offline conversion
+  #|  --npu-id N [--chip-id N]     Read the target from npu-smi without opening AscendCL
   #|  --convert-to om              Compile a trusted ONNX model using ATC
   #|  --input-shapes NAME:[D,...]...   Positive dimensions or a leading -1 with dynamic batches
   #|  --dynamic-batch-size 1,2,4    Compile discrete batch sizes for inputs with a leading -1
@@ -84,6 +86,57 @@ fn atc_shapes(
 }
 
 ///|
+priv struct AtcTarget {
+  mut soc : String?
+  mut npu : Int32?
+  mut chip : Int32?
+}
+
+///|
+fn AtcTarget::new() -> AtcTarget {
+  { soc: None, npu: None, chip: None, }
+}
+
+///|
+fn AtcTarget::consume(
+  self : AtcTarget,
+  args : ArrayView[String],
+  i : Int32,
+) -> Bool raise @mtc.InputError {
+  match args[i] {
+    "--soc-version" => {
+      guard self.soc is None &&
+        i + 1 < args.length() &&
+        !args[i + 1].is_empty() &&
+        !args[i + 1].has_prefix("-") &&
+        args[i + 1]
+        .iter()
+        .all(c => c is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '_' | '-')) else {
+        raise @mtc.InvalidInput("expected a single ATC --soc-version")
+      }
+      self.soc = Some(args[i + 1])
+    }
+    "--npu-id" => self.npu = Some(integer_option(args, i, self.npu))
+    "--chip-id" => self.chip = Some(integer_option(args, i, self.chip))
+    _ => return false
+  }
+  true
+}
+
+///|
+async fn AtcTarget::resolve(self : AtcTarget) -> String? {
+  match (self.soc, self.npu, self.chip) {
+    (None, None, None) => None
+    (Some(name), None, None) => Some(name)
+    (None, Some(id), chip) => Some(@ascend.board(id, chip_id?=chip).soc)
+    _ =>
+      raise @mtc.InvalidInput(
+        "use --soc-version or --npu-id with an optional --chip-id",
+      )
+  }
+}
+
+///|
 // Resolve paths for the caller before moving ATC into its own directory.
 // Pass an argument vector so file and tensor names are never shell commands.
 async fn convert_om(args : ArrayView[String]) -> Int32 {
@@ -94,8 +147,12 @@ async fn convert_om(args : ArrayView[String]) -> Int32 {
   let shapes = Map([])
   let values = Map([])
   let mut source = None
+  let target = AtcTarget::new()
   let mut json = false
   for i = 0; i < args.length(); i = i + 1 {
+    if target.consume(args, i) {
+      continue i + 2
+    }
     let flag = if args[i] == "-o" { "--output" } else { args[i] }
     match flag {
       "--json" if !json => json = true
@@ -106,7 +163,6 @@ async fn convert_om(args : ArrayView[String]) -> Int32 {
       }
       "--convert-to"
       | "--output"
-      | "--soc-version"
       | "--dynamic-batch-size"
       | "--input-format"
       | "--precision-mode-v2" => {
@@ -127,13 +183,20 @@ async fn convert_om(args : ArrayView[String]) -> Int32 {
     filename.to_lower().has_suffix(".onnx") &&
     values.get("--output") is Some(destination) &&
     om_path(destination) &&
-    values.get("--convert-to").unwrap_or("om") == "om" &&
-    values.get("--soc-version") is Some(soc) &&
-    soc.iter().all(c => c is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '_' | '-')) else {
+    values.get("--convert-to").unwrap_or("om") == "om" else {
     raise @mtc.InvalidInput(atc_usage)
   }
   let model = @path.Path(filename).resolve().to_string()
   let output = @path.Path(destination).resolve().to_string()
+  guard !@fs.exists(output) else {
+    raise @mtc.InvalidInput("OM destination already exists: \{destination}")
+  }
+  guard @fs.exists(model) && @fs.kind(model) is Regular else {
+    raise @mtc.InvalidInput("missing ONNX model: \{filename}")
+  }
+  guard target.resolve() is Some(soc) else {
+    raise @mtc.InvalidInput(atc_usage)
+  }
   let flags = [
     "--framework=5",
     "--model=\{model}",
@@ -163,12 +226,6 @@ async fn convert_om(args : ArrayView[String]) -> Int32 {
       raise @mtc.InvalidInput("unsupported ATC precision mode: \{mode}")
     }
     flags.push("--precision_mode_v2=\{mode}")
-  }
-  guard !@fs.exists(output) else {
-    raise @mtc.InvalidInput("OM destination already exists: \{destination}")
-  }
-  guard @fs.exists(model) && @fs.kind(model) is Regular else {
-    raise @mtc.InvalidInput("missing ONNX model: \{filename}")
   }
   let program = @env.get_env_var("MTC_ATC").unwrap_or("atc")
   guard !program.is_blank() else { raise @mtc.InvalidInput("empty MTC_ATC") }

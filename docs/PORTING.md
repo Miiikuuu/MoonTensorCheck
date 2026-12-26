@@ -99,6 +99,8 @@ The [template walkthrough](TEMPLATES.md) separates script generation from execut
 
 [AscendCL](ASCEND.md#english) is a MoonTensorCheck extension to the shared runner interface. The [MoonBit loader](../backend/ascend/loader.mbt) and [runner](../backend/ascend/runner.mbt) follow the same activation and timing conventions as [ONNX Runtime](../backend/onnxrt). The [native bridge](../backend/ascend/acl.c) uses the installed AscendCL library. The [ATC command](../cmd/moontensorcheck/atc.mbt) runs a separate compiler process. This repository distributes neither the CANN toolkit nor its headers.
 
+[Host queries](../backend/ascend/host_tools.mbt) read the physical board via `npu-smi` and the OM build target via ATC. Both are Ascend-specific extensions. The [target checks](ASCEND.md#check-an-a3-or-950-target) run without creating a device context. Their reports cover compatibility checks separately from numerical comparisons.
+
 [CPU tests](../tests/native/check_ascend.sh) exercise the ABI with a test double and check declarations against the installed SDK when available. A [device example](../examples/ascend/smoke.sh) covers ATC, dynamic output shapes and a saved reference. [Polygraphy parity](../examples/ascend/check_polygraphy.py) concerns saved numerical results. Model execution is handled by CANN.
 
 ## TensorRT boundary

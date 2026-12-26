@@ -9,7 +9,11 @@ import {
 }
 
 // Values
+pub async fn board(Int32, chip_id? : Int32, program? : String) -> BoardInfo
+
 pub fn inspect(String, settings? : Options) -> ModelInfo raise @moon_tensor_check.InputError
+
+pub async fn inspect_compilation(String, program? : String) -> CompilationInfo
 
 pub fn open_packed(String, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
 
@@ -30,6 +34,23 @@ pub struct Binding {
   shape : ReadOnlyArray[Int32]
   format : String
   bytes : Int32
+}
+
+#derive(@json.ToJson)
+pub struct BoardInfo {
+  npu_id : Int32
+  chip_id : Int32?
+  soc : String
+  health : String
+  error_code : String?
+  healthy : Bool
+}
+
+#derive(@json.ToJson)
+pub struct CompilationInfo {
+  atc_version : String
+  soc_version : String
+  framework_type : String
 }
 
 #derive(@json.ToJson)

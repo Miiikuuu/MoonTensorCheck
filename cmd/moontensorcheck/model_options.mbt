@@ -3,6 +3,8 @@
 ///|
 let model_usage =
   #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
+  #|  --atc                          Read the OM build target without loading AscendCL
   #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime
   #|  --list-unbounded-dds            List unbounded controls of data-dependent sizes
   #|  --save-visual FILE.html         Save a standalone interactive graph
@@ -153,6 +155,13 @@ fn BackendOptions::options(
 
 ///|
 async fn inspect_model(args : ArrayView[String]) -> Int32 {
+  if args.contains("--atc") {
+    if args.contains("--help") || args.contains("-h") {
+      println(model_usage)
+      return 0
+    }
+    return inspect_om_compilation(args)
+  }
   if (args.contains("--pyt") || args.contains("--tf")) &&
     !args.contains("--help") &&
     !args.contains("-h") {

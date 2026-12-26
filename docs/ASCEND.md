@@ -23,6 +23,60 @@ Check `soc` and `device_count` before running the last line. With a single visib
 
 For a precompiled OM you only need the runtime. Set `MTC_ASCENDCL_LIBRARY` to the absolute path of `libascendcl.so` if the loader cannot find it. For conversion you need ATC and its Python dependencies. Use `MTC_ATC` to select the executable. Conversion stages a standalone file in a private directory next to the destination. An existing destination is refused. ATC diagnostics go to stderr.
 
+### Check an A3 or 950 target
+
+Use the native CLI and CANN setup above. The **physical** NPU and chip IDs come from `npu-smi info -l` and `npu-smi info -m`. [For A3, supply both IDs. For 950, omit the chip ID](https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/910/devaids/atctool/atlasatcparam_16_0036.html). Run the line for your board, replacing the example IDs.
+
+```sh
+# A3
+"$MTC" inspect board --ascend --npu-id 0 --chip-id 0 --require-healthy --json
+# 950PR or 950DT
+"$MTC" inspect board --ascend --npu-id 0 --require-healthy --json
+```
+
+The check calls `npu-smi` twice and never opens an AscendCL context. Set `MTC_NPU_SMI` to select the executable. It reports the SoC, selected IDs, health and any error code. With `--require-healthy`, a status other than `OK` or a nonzero fault keeps the JSON on stdout and returns **2**. Stop before device execution if this check fails. A board lookup does not establish the mapping to a **logical** `--device`. Verify the mapping on the host, especially in a container.
+
+On a healthy host, choose the matching command below for all five batches. The final number selects the logical device. The script checks health before opening the runtime and again after compilation. It saves `board.json`, the embedded target in `compilation.json`, and the comparison in `report.json`.
+
+```sh
+# A3
+bash examples/ascend/smoke.sh "$MTC" --npu-id 0 --chip-id 0 target/a3-smoke 0
+# 950PR or 950DT
+bash examples/ascend/smoke.sh "$MTC" --npu-id 0 target/950-smoke 0
+```
+
+For an offline build, install ATC and the [operator package for the target](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/920beta2/softwareinst/instg/instg_0008.html). Use an explicit SoC even on a host with no card. Alternatively replace `--soc-version "$SOC"` with the physical selector from above to read the target locally. Compilation and metadata inspection work independently of device health.
+
+```sh
+SOC=Ascend950PR_9579
+mkdir -p target
+"$MTC" convert examples/ascend/changed.onnx -o "target/$SOC.om" \
+  --soc-version "$SOC" --input-format ND --precision-mode-v2 origin \
+  --input-shapes 'x:[-1,2]' --dynamic-batch-size 1,2,4
+"$MTC" inspect model "target/$SOC.om" --atc --soc-version "$SOC" --json
+```
+
+`--atc` reads the OM system record with ATC mode 6. It reports the embedded SoC, compiler version and framework. A target mismatch returns **2** and preserves the actual metadata. Omit the selector to inspect any trusted OM. Use `inspect model` without `--atc` on the device for live shapes and types.
+
+| ATC target | CANN | Verified on this project |
+| --- | --- | --- |
+| `Ascend910B4` | 9.2.2 | Live device. Five dynamic batches and 11 MNIST cases in two modes |
+| `Ascend910_9381` (A3) | 9.2.1 | Four offline builds, target read back from each OM |
+| `Ascend950PR_9579` | 9.2.1 | Four offline builds and target checks. A physical board reported Critical, so the live run stopped before inference |
+| `Ascend950DT_9581` | 9.2.1 | Four offline builds, target read back from each OM |
+
+The four builds cover the dynamic graph above and MNIST-12 with `origin`, `fp16` and `mixed_bfloat16`. We checked each embedded target, precision option and input shape using [ATC JSON export](https://www.hiascend.com/developer/techArticles/20230321-2). Inference accuracy and throughput on A3 and 950 remain unmeasured.
+
+With `$RUN` pointing to the [MNIST integration directory](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64), compile and verify all three MNIST modes for one SoC.
+
+```sh
+python3 examples/ascend/verify_mnist.py --cli "$MTC" \
+  --compile-only "$RUN/mnist-12/mnist-12.onnx" --soc-version "$SOC" \
+  --with-bf16 --out "target/mnist-$SOC"
+```
+
+`compilation.json` records byte sizes, SHA-256 digests and OM metadata. It carries no accuracy verdict. To run the same modes, add `--with-bf16` to the live command below and select a healthy board. The optional fourth runner uses mixed BF16. Each candidate is compared directly with the CPU reference.
+
 ### Compare a model with the original ONNX
 
 The commands below show each step independently. Replace the model, shape and feed paths for your project. Install [ONNX Runtime](BACKENDS.md#set-up-onnx-runtime) for the last command.
@@ -65,17 +119,17 @@ cat target/ascend-mnist/summary.json
 
 Top-1 agreement measures consistency with the CPU prediction. It does not establish dataset accuracy or score equivalence. Choose a precision policy for the intended model and workload. See [ATC precision modes](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md).
 
-To independently verify all 22 comparisons, use an environment with [Polygraphy and NumPy](../tests/requirements.txt). To capture a fresh run, copy the `digits/` and `mnist-12/` directories from a completed [ONNX Runtime integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64) into `$RUN` on a device host with ATC and ONNX Runtime. The second command returns the actual verdict for that run.
+To independently verify all 22 comparisons, use an environment with [Polygraphy and NumPy](../tests/requirements.txt). To capture a fresh run, copy the `digits/` and `mnist-12/` directories from a completed [ONNX Runtime integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64) into `$RUN` on a device host with ATC and ONNX Runtime. The second command uses a physical health check before opening the runtime. Adapt the physical selector and logical device to your host. Omit the physical selector only if you have checked the device separately. In that case the script takes the target from [logical device 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html).
 
 ```sh
 python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
 python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
-  --device 0 --out target/ascend-live
+  --npu-id 0 --device 0 --out target/ascend-live
 ```
 
 ### Embed in MoonBit
 
-Import [`backend/ascend`](../backend/ascend/pkg.generated.mbti) in a native package. Use `@ascend.runner(path, settings~)` with the standard runner lifecycle or `@ascend.open_packed(path, settings~)` for named, dense byte buffers. See the [reusable session example](../examples/ascend/main.mbt).
+Import [`backend/ascend`](../backend/ascend/pkg.generated.mbti) in a native package. In an async function, compare `@ascend.board(0).soc` with `@ascend.inspect_compilation(path).soc_version` and check the board’s `healthy` field before opening the session. Use `@ascend.runner(path, settings~)` with the standard runner lifecycle or `@ascend.open_packed(path, settings~)` for named, dense byte buffers. See the [reusable session example](../examples/ascend/main.mbt).
 
 ```sh
 moon run examples/ascend -- target/ascend-smoke/demo.om
@@ -105,6 +159,60 @@ bash examples/ascend/smoke.sh "$MTC" Ascend910B4 target/ascend-smoke 0
 运行最后一行前，先检查 `soc` 和 `device_count`。如果只看到一张卡，即使物理卡号是 1，也应传 `--device 0`。每次测试都要指定新的输出目录。[示例脚本](../examples/ascend/smoke.sh)会编译一个[小型 ONNX 模型](../examples/ascend/changed.onnx)，按 **1 → 2 → 4 → 1 → 2** 切换批量大小，分别核对 `Relu(x) + 0.125` 及每行之和。910B4 上的 30 个数值与[预期结果](../examples/ascend/expected.json)完全一致。比较详情在 `report.json`，模型信息在 `model.json`。
 
 运行已有的 OM 只需要运行时。找不到 `libascendcl.so` 时，可用 `MTC_ASCENDCL_LIBRARY` 指定绝对路径。转模型还需要 ATC 及其 Python 依赖，可用 `MTC_ATC` 指定可执行文件。编译时，CLI 在输出文件旁创建私有临时目录，成功后才移出独立的 OM 文件。如果目标文件已存在，转换会终止。ATC 诊断信息写到标准错误流。
+
+### 核对 A3 和 950 的目标型号
+
+按上文准备原生 CLI 和 CANN。用 `npu-smi info -l` 查**物理** NPU 编号，用 `npu-smi info -m` 查芯片编号。按[官方目标型号规则](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910/devaids/atctool/atlasatcparam_16_0036.html)，A3 需要两个编号，950 只指定 NPU 编号。按板卡选一条命令，把示例编号替换成实机值。
+
+```sh
+# A3
+"$MTC" inspect board --ascend --npu-id 0 --chip-id 0 --require-healthy --json
+# 950PR or 950DT
+"$MTC" inspect board --ascend --npu-id 0 --require-healthy --json
+```
+
+命令调用两次 `npu-smi`，不创建 AscendCL 上下文。可用 `MTC_NPU_SMI` 指定程序路径。输出只保留型号、所选编号、健康状态和故障码。加上 `--require-healthy` 后，状态非 `OK` 或存在非零故障码时仍输出 JSON，并返回 **2**。检查失败时请停止上卡。**逻辑**设备号 `--device` 需要另行核实与物理卡的对应关系，尤其在容器内。
+
+在健康主机上按型号选一条命令即可执行五轮测试。最后一个数字是逻辑设备号。脚本会在打开运行时前和编译完成后各检查一次健康状态，保存板卡信息 `board.json`、OM 内部型号 `compilation.json` 和比较结果 `report.json`。
+
+```sh
+# A3
+bash examples/ascend/smoke.sh "$MTC" --npu-id 0 --chip-id 0 target/a3-smoke 0
+# 950PR or 950DT
+bash examples/ascend/smoke.sh "$MTC" --npu-id 0 target/950-smoke 0
+```
+
+离线编译需要 ATC 和[对应型号的算子包](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/920beta2/softwareinst/instg/instg_0008.html)。无卡主机可直接指定目标型号。要从本机板卡读取型号，将 `--soc-version "$SOC"` 换成上面的物理编号参数即可。编译和读取 OM 元数据都不依赖设备健康状态。
+
+```sh
+SOC=Ascend950PR_9579
+mkdir -p target
+"$MTC" convert examples/ascend/changed.onnx -o "target/$SOC.om" \
+  --soc-version "$SOC" --input-format ND --precision-mode-v2 origin \
+  --input-shapes 'x:[-1,2]' --dynamic-batch-size 1,2,4
+"$MTC" inspect model "target/$SOC.om" --atc --soc-version "$SOC" --json
+```
+
+`--atc` 通过 ATC 模式 6 读取 OM 内部记录的目标型号、编译器版本和框架。目标不匹配时保留实际元数据并返回 **2**。省略型号参数可直接查看可信 OM。要读取设备上的输入输出形状和类型，请去掉 `--atc` 和目标参数。
+
+| ATC 目标 | CANN | 本项目的验证范围 |
+| --- | --- | --- |
+| `Ascend910B4` | 9.2.2 | 真机推理，五轮动态批量、两种精度模式下的 11 例 MNIST |
+| `Ascend910_9381`（A3） | 9.2.1 | 离线编译四份 OM，逐份核对目标 |
+| `Ascend950PR_9579` | 9.2.1 | 离线编译四份 OM 并核对目标。测试实例报告 Critical，实测流程在推理前停止 |
+| `Ascend950DT_9581` | 9.2.1 | 离线编译四份 OM，逐份核对目标 |
+
+每组四份 OM 包括上面的动态批量模型，以及 MNIST-12 的 `origin`、`fp16` 和 `mixed_bfloat16` 三种模式。我们通过 [ATC 导出 JSON](https://www.hiascend.com/developer/techArticles/20230321-2) 逐份核对了目标、精度选项和输入形状。A3、950 的上卡精度和吞吐量仍待实测。
+
+将 `$RUN` 指向 [MNIST 接入目录](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，就可以为同一型号编译并核验三种模式。
+
+```sh
+python3 examples/ascend/verify_mnist.py --cli "$MTC" \
+  --compile-only "$RUN/mnist-12/mnist-12.onnx" --soc-version "$SOC" \
+  --with-bf16 --out "target/mnist-$SOC"
+```
+
+`compilation.json` 记录字节数、SHA-256 摘要和 OM 元数据，不含精度结论。真机测试时请选健康的板卡，在下方采集命令中加入 `--with-bf16` 即可增加混合 BF16。每种精度的输出都直接与 CPU 基准比较。
 
 ### 与原始 ONNX 模型对照
 
@@ -148,17 +256,17 @@ cat target/ascend-mnist/summary.json
 
 Top-1 只衡量首选类别与 CPU 的一致性，不能据此推断整个数据集上的分类准确率，也不能说明所有分数均满足精度要求。请按模型和业务需要确定阈值与[ATC 精度模式](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md)。
 
-第一条命令用 [Polygraphy 和 NumPy](../tests/requirements.txt) 独立核对 22 组比较。要重新采集，请先完成 [ONNX Runtime 实际项目接入](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，将生成的 `digits/` 和 `mnist-12/` 两个目录复制到昇腾机器的 `$RUN` 下，配置 ATC 和 ONNX Runtime，再运行第二条命令。退出码以这次实测结果为准。
+第一条命令用 [Polygraphy 和 NumPy](../tests/requirements.txt) 独立核对 22 组比较。要重新采集，请先完成 [ONNX Runtime 实际项目接入](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，将生成的 `digits/` 和 `mnist-12/` 两个目录复制到昇腾机器的 `$RUN` 下，配置 ATC 和 ONNX Runtime，再运行第二条命令。第二条命令在加载运行时前检查物理卡健康状态。请按实机调整物理编号和逻辑设备号。仅在已独立检查设备的情况下省略物理编号，此时脚本从[逻辑设备 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html) 读取目标型号。
 
 ```sh
 python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
 python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
-  --device 0 --out target/ascend-live
+  --npu-id 0 --device 0 --out target/ascend-live
 ```
 
 ### 在 MoonBit 项目中接入
 
-原生包引入 [`backend/ascend`](../backend/ascend/pkg.generated.mbti) 后，可以用 `@ascend.runner(path, settings~)` 接入统一运行器，也可以用 `@ascend.open_packed(path, settings~)` 直接传入带名称的稠密字节缓冲区。[完整示例](../examples/ascend/main.mbt)先处理四行输入，再缩到一行，并在关闭会话后校验两次结果。
+在原生包中引入 [`backend/ascend`](../backend/ascend/pkg.generated.mbti)。在异步函数中，打开会话前可先检查板卡的 `healthy` 字段，再核对 `@ascend.board(0).soc` 和 `@ascend.inspect_compilation(path).soc_version`。可以用 `@ascend.runner(path, settings~)` 接入统一运行器，也可以用 `@ascend.open_packed(path, settings~)` 直接传入带名称的稠密字节缓冲区。[完整示例](../examples/ascend/main.mbt)先处理四行输入，再缩到一行，并在关闭会话后校验两次结果。
 
 ```sh
 moon run examples/ascend -- target/ascend-smoke/demo.om

@@ -6,7 +6,9 @@ let usage =
   #|       moontensorcheck run MODEL.onnx... [--load-inputs PATH...] [--save-outputs PATH]
   #|       moontensorcheck run [MODEL.onnx] MODEL.om [--device N] [--ascend-raw-names]
   #|       moontensorcheck inspect runtime --ascend [--json]
-  #|       moontensorcheck convert MODEL.onnx -o MODEL.om --soc-version SOC
+  #|       moontensorcheck inspect board --ascend --npu-id N [--chip-id N] [--require-healthy] [--json]
+  #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
+  #|       moontensorcheck convert MODEL.onnx -o MODEL.om (--soc-version SOC | --npu-id N [--chip-id N])
   #|  --save-input-blob [DIR]  Save one raw .bin per input per iteration
   #|  --gen-script FILE.py | -  Generate a replayable run command without inference
   #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]

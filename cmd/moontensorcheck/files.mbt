@@ -75,7 +75,7 @@ async fn save(
 ///|
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
-  #|       moontensorcheck convert MODEL.onnx -o OUTPUT.om --soc-version SOC [--convert-to om]
+  #|       moontensorcheck convert MODEL.onnx -o OUTPUT.om (--soc-version SOC | --npu-id N [--chip-id N]) [--convert-to om]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
   #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
   #|       VIEW.onnx only describes the TensorRT network for visualization.

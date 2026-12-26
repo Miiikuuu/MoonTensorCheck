@@ -9,11 +9,11 @@ from pathlib import Path
 import numpy as np
 from polygraphy.comparator import Comparator, RunResults, SimpleCompareFunc
 from polygraphy.logger import G_LOGGER
-from verify_mnist import NAMES, OUTPUT, verify_capture
+from verify_mnist import OUTPUT, verify_capture
 
 
 def check(outputs, reports):
-    verify_capture(outputs)
+    names = verify_capture(outputs)
     summary = json.loads((reports / "summary.json").read_bytes())
     scores = json.loads((reports / "scores.json").read_bytes())
     top1 = json.loads((reports / "top1.json").read_bytes())
@@ -32,18 +32,18 @@ def check(outputs, reports):
     with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
         (oracle,) = Comparator.compare_accuracy(
             runs,
-            comparisons=[(1, 0), (2, 0)],
+            comparisons=[(i, 0) for i in range(1, len(names))],
             compare_func=SimpleCompareFunc(rtol=rtol, atol=atol),
         )
-    baseline = values[NAMES[0]]
+    baseline = values[names[0]]
     denom = np.where(baseline == 0, np.finfo(float).eps, np.abs(baseline))
     result = {}
-    for name, pair, ranking in zip(NAMES[1:], scores["pairs"], top1["pairs"], strict=True):
+    for name, pair, ranking in zip(names[1:], scores["pairs"], top1["pairs"], strict=True):
         observed = values[name]
         absolute = np.abs(observed - baseline)
         bad = (absolute > atol) & (absolute / denom > rtol)
         ranked = observed.argmax(axis=1) == baseline.argmax(axis=1)
-        expected = oracle[(name, NAMES[0])]
+        expected = oracle[(name, names[0])]
         for i, (row, ref) in enumerate(zip(pair["iterations"], expected, strict=True)):
             (item,) = row["checks"]
             if (

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0
+
+- Check [physical Ascend boards](docs/ASCEND.md#check-an-a3-or-950-target) with `inspect board --ascend`. Allow ATC conversion to take a target from `--npu-id` and optional `--chip-id`. Keep the logical runtime device separate.
+- Read an OM file's embedded target with `inspect model MODEL.om --atc`. Reject mismatched SoCs before loading AscendCL. Expose both checks in [MoonBit](backend/ascend/pkg.generated.mbti).
+- Add [MNIST compilation reports and optional mixed BF16](examples/ascend/verify_mnist.py), including target readback and SHA-256 digests. Verify 12 offline builds for A3, 950PR and 950DT. Device inference on those targets is pending.
+
 ## 0.45.0
 
 - Add [Huawei Ascend](docs/ASCEND.md#english) as an optional native backend. Compile ONNX to OM with ATC, inspect logical devices and model contracts, run static or discrete batches, and compare with ONNX Runtime or saved outputs.
