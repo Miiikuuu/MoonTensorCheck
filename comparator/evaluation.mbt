@@ -21,6 +21,7 @@ pub struct RunEvaluation {
 /// a failed pair or the end of the first sample with invalid values.
 pub fn evaluation_stream(
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast~ : Bool = false,
   check_average~ : Bool = false,
@@ -47,6 +48,7 @@ pub fn evaluation_stream(
         stopped_early: accuracy.stopped_early,
       }
     },
+    iteration_functions~,
     validate=(batch, row, iteration) => {
       let failed = validate_sample(
         batch,
@@ -70,6 +72,7 @@ pub fn evaluation_stream(
 pub fn evaluate_runs(
   results : RunResults,
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
@@ -78,6 +81,7 @@ pub fn evaluate_runs(
 ) -> RunEvaluation raise InputError {
   let stream = evaluation_stream(
     functions,
+    iteration_functions~,
     comparisons?,
     fail_fast?,
     check_average?,

@@ -120,9 +120,22 @@ pub fn postprocess(
   results : RunResults,
   transform : (Tensors) -> Tensors raise InputError,
 ) -> RunResults raise InputError {
+  postprocess_iterations(results, (_, row) => transform(row.outputs))
+}
+
+///|
+/// Transform the named iterations in runner order. The callback can read
+/// the original timing. Only the output tensors are replaced.
+pub fn postprocess_iterations(
+  results : RunResults,
+  transform : (String, IterationResult) -> Tensors raise InputError,
+) -> RunResults raise InputError {
   let runners = results.runners.map(r => {
     let iterations = r.iterations.map(it => {
-      let outputs = transform(it.outputs)
+      let outputs = transform(r.name, it)
+      guard !outputs.is_empty() else {
+        raise InvalidInput("\{r.name}: postprocessing returned empty outputs")
+      }
       { ..it, outputs, }
     })
     { ..r, iterations, }

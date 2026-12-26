@@ -16,6 +16,39 @@ pub(all) struct CompareFunc {
 }
 
 ///|
+/// An iteration-aware comparison. Receives the reference runner and
+/// iteration first, followed by the candidate runner and iteration.
+pub(all) struct IterationCompareFunc {
+  name : String
+  evaluate : (String, IterationResult, String, IterationResult) -> Comparison raise InputError
+}
+
+///|
+/// Turn ordered, named boolean checks into a comparison. Verdicts have
+/// no numeric scores, so they cannot be averaged or re-thresholded.
+pub fn from_verdicts(
+  verdicts : Map[String, Bool],
+) -> Comparison raise InputError {
+  @comparator.from_verdicts(verdicts) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+fn iteration_callbacks(
+  functions : ArrayView[IterationCompareFunc],
+) -> Array[@comparator.IterationCompareFunc] {
+  functions.map(item => @comparator.IterationCompareFunc::{
+    name: item.name,
+    evaluate: (left, a, right, b) => {
+      (item.evaluate)(left, a, right, b) catch {
+        InvalidInput(msg) => raise @comparator.InvalidInput(msg)
+      }
+    },
+  })
+}
+
+///|
 /// Group existing reports under unique names and recompute the group verdict.
 pub fn combine_accuracy(
   criteria : ArrayView[String],
@@ -45,12 +78,14 @@ fn comparison_callbacks(
 /// With fail_fast, complete all functions on the first failed pair, then stop.
 pub fn multi_accuracy_stream(
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
 ) -> RunStream[AccuracyResults] raise InputError {
   let inner = @comparator.multi_accuracy_stream(
     comparison_callbacks(functions),
+    iteration_functions=iteration_callbacks(iteration_functions),
     comparisons?,
     fail_fast?,
     check_average?,
@@ -66,6 +101,7 @@ pub fn multi_accuracy_stream(
 /// after a failed pair or the end of the first invalid sample.
 pub fn evaluation_stream(
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
@@ -74,6 +110,7 @@ pub fn evaluation_stream(
 ) -> RunStream[RunEvaluation] raise InputError {
   let inner = @comparator.evaluation_stream(
     comparison_callbacks(functions),
+    iteration_functions=iteration_callbacks(iteration_functions),
     comparisons?,
     fail_fast?,
     check_average?,
@@ -91,6 +128,7 @@ pub fn evaluation_stream(
 pub fn evaluate_runs(
   results : RunResults,
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
@@ -100,6 +138,7 @@ pub fn evaluate_runs(
   @comparator.evaluate_runs(
     results,
     comparison_callbacks(functions),
+    iteration_functions=iteration_callbacks(iteration_functions),
     comparisons?,
     fail_fast?,
     check_average?,
@@ -116,12 +155,14 @@ pub fn evaluate_runs(
 pub fn compare_many(
   results : RunResults,
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
 ) -> AccuracyResults raise InputError {
   let stream = multi_accuracy_stream(
     functions,
+    iteration_functions~,
     comparisons?,
     fail_fast?,
     check_average?,

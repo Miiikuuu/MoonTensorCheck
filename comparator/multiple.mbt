@@ -12,6 +12,14 @@ pub(all) struct CompareFunc {
 }
 
 ///|
+/// An iteration-aware comparison. Receives the reference runner and
+/// iteration first, followed by the candidate runner and iteration.
+pub(all) struct IterationCompareFunc {
+  name : String
+  evaluate : (String, IterationResult, String, IterationResult) -> Comparison raise InputError
+}
+
+///|
 /// One report per criterion. The group passes only when every criterion
 /// passes. All reports produced by compare_many cover the same samples.
 #derive(ToJson, FromJson)
@@ -69,12 +77,14 @@ pub fn combine_accuracy(
 pub fn compare_many(
   results : RunResults,
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast? : Bool,
   check_average? : Bool,
 ) -> AccuracyResults raise InputError {
   let stream = multi_accuracy_stream(
     functions,
+    iteration_functions~,
     comparisons?,
     fail_fast?,
     check_average?,

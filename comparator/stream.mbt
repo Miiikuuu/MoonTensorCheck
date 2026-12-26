@@ -103,11 +103,19 @@ pub fn accuracy_stream(
 /// functions before stopping. Each criterion has its own average verdict.
 pub fn multi_accuracy_stream(
   functions : ArrayView[CompareFunc],
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   comparisons? : Array[(Int32, Int32)],
   fail_fast~ : Bool = false,
   check_average~ : Bool = false,
 ) -> RunStream[AccuracyResults] raise InputError {
-  comparison_stream(functions, comparisons, fail_fast, check_average, x => x)
+  comparison_stream(
+    functions,
+    comparisons,
+    fail_fast,
+    check_average,
+    x => x,
+    iteration_functions~,
+  )
 }
 
 ///|
@@ -119,12 +127,19 @@ fn[T] comparison_stream(
   fail_fast : Bool,
   check_average : Bool,
   complete : (AccuracyResults) -> T,
+  iteration_functions~ : ArrayView[IterationCompareFunc] = [],
   validate? : (RunResults, Int32, Int32) -> Bool,
 ) -> RunStream[T] raise InputError {
   guard !check_average || !fail_fast else {
     raise InvalidInput("check_average cannot be combined with fail_fast")
   }
-  let funcs = functions.to_owned()
+  let funcs = functions.map(f => IterationCompareFunc::{
+    name: f.name,
+    evaluate: (_, a, _, b) => (f.evaluate)(a.outputs, b.outputs),
+  })
+  for f in iteration_functions {
+    funcs.push(f)
+  }
   let criteria = funcs.map(f => f.name)
   check_criteria(criteria)
   let requested = comparisons.map(xs => xs.copy())
@@ -155,11 +170,11 @@ fn[T] comparison_stream(
         None => true
       }
       for p, (a, b) in pairs {
-        let left = runners[a].iterations[j].outputs
-        let right = runners[b].iterations[j].outputs
+        let left = runners[a].iterations[j]
+        let right = runners[b].iterations[j]
         let mut matched = true
         for c, f in funcs {
-          let row = (f.evaluate)(left, right) catch {
+          let row = (f.evaluate)(runners[a].name, left, runners[b].name, right) catch {
             InvalidInput(msg) => {
               let prefix = if funcs.length() > 1 { "\{f.name}: " } else { "" }
               raise InvalidInput(
@@ -210,17 +225,31 @@ pub fn[T] RunStream::with_postprocess(
   self : RunStream[T],
   transform : (Tensors) -> Tensors raise InputError,
 ) -> RunStream[T] {
+  self.with_iteration_postprocess((_, row) => transform(row.outputs))
+}
+
+///|
+/// Transform each visited sample with access to its runner name and runtime.
+pub fn[T] RunStream::with_iteration_postprocess(
+  self : RunStream[T],
+  transform : (String, IterationResult) -> Tensors raise InputError,
+) -> RunStream[T] {
   new_stream(
     (batch, start, more) => {
       let count = batch.iteration_count()
       for i in 0..<count {
         let runners = batch.runners.mapi((r, runner) => {
           let row = runner.iterations[i]
-          let outputs = transform(row.outputs) catch {
+          let outputs = transform(runner.name, row) catch {
             InvalidInput(msg) =>
               raise InvalidInput(
                 "runner \{r} (\{runner.name}), iteration \{start+i}: \{msg}",
               )
+          }
+          guard !outputs.is_empty() else {
+            raise InvalidInput(
+              "runner \{r} (\{runner.name}), iteration \{start+i}: postprocessing returned empty outputs",
+            )
           }
           RunnerResults::{
             name: runner.name,
