@@ -32,22 +32,34 @@ CRITERIA = [
 ]
 
 
-def save(path, size, count):
+def save(work, size, count, split):
     x = np.arange(1, size + 1, dtype=np.float64)
     candidates = []
     for offset in (0.0625, 0.125, 0.25, 0.5):
         y = x.copy()
         y[0] += offset
         candidates.append({"x": y})
-    runs = RunResults()
-    runs.add([{"x": x}] * count, runner_name="ref")
-    runs.add([candidates[i % 4] for i in range(count)], runner_name="actual")
-    runs.save(str(path))
+    sources = [
+        ("ref", [{"x": x}] * count),
+        ("actual", [candidates[i % 4] for i in range(count)]),
+    ]
+    groups = [[source] for source in sources] if split else [sources]
+    paths = []
+    for i, group in enumerate(groups):
+        runs = RunResults()
+        for name, rows in group:
+            runs.add(rows, runner_name=name)
+        paths.append(Path(work, f"runs-{i}.json"))
+        runs.save(str(paths[-1]))
+    return paths
 
 
-def upstream(path):
+def upstream(paths):
     funcs = [make(bound) for _, _, _, make, bound in CRITERIA]
-    results = Comparator.compare_accuracy(RunResults.load(str(path)), compare_func=funcs)
+    runs = [RunResults.load(str(path)) for path in paths]
+    results = Comparator.compare_accuracy(
+        runs[0] if len(runs) == 1 else runs, compare_func=funcs
+    )
     output = {}
     for (name, _, field, _, _), result in zip(CRITERIA, results, strict=True):
         rows = result[("ref", "actual")]
@@ -55,11 +67,12 @@ def upstream(path):
     print(json.dumps(output, allow_nan=False))
 
 
-def measure(tool, path):
-    rss = path.with_suffix(".rss")
+def measure(tool, paths):
+    rss = paths[0].with_suffix(".rss")
     if tool == "Polygraphy":
-        return measure_json([sys.executable, __file__, "--reference", path], rss)
-    args = [CLI, "--runs", path, "--json"]
+        return measure_json([sys.executable, __file__, "--reference", *paths], rss)
+    mode = ["--runs"] if len(paths) == 1 else ["run", "--load-outputs"]
+    args = [CLI, *mode, *paths, "--json"]
     if tool == "grouped":
         args.extend(["--compare", "distance_metrics", "quality_metrics"])
         for name, _, _, _, bound in CRITERIA:
@@ -102,7 +115,10 @@ def main():
     parser.add_argument("--count", type=int, default=16)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--csv", type=Path, help="Save trials to a new CSV file")
-    parser.add_argument("--reference", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--split-runners", action="store_true", help="Store each runner in a separate file"
+    )
+    parser.add_argument("--reference", type=Path, nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reference:
         return upstream(args.reference)
@@ -113,14 +129,13 @@ def main():
     tools = ["separate", "grouped", "Polygraphy"]
     rows = []
     with tempfile.TemporaryDirectory() as work:
-        path = Path(work, "runs.json")
-        save(path, args.size, args.count)
+        paths = save(work, args.size, args.count, args.split_runners)
         previous = None
         for trial in range(args.repeats):
             results = {}
             shift = trial % len(tools)
             for tool in tools[shift:] + tools[:shift]:
-                doc, elapsed, peak = measure(tool, path)
+                doc, elapsed, peak = measure(tool, paths)
                 results[tool] = doc
                 rows.append((args.size, args.count, trial + 1, tool, round(elapsed, 3), peak))
             if results["separate"] != results["grouped"]:

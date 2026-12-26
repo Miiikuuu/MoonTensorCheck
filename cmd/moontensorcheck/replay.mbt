@@ -115,10 +115,70 @@ async fn input_replay(
 
 ///|
 async fn output_replay(path : String) -> Replay[@mtc.RunResults] {
+  // Validate names per source before joining. Otherwise one file could lose
+  // a runner while its neighbor gains the same name, hiding a layout change.
+  let order = []
   replay([path], d => {
     let runs = @mtc.as_runs(d, path)
+    if order.is_empty() {
+      for r in runs.runners {
+        order.push(r.name)
+      }
+    } else {
+      guard runs.runners.length() == order.length() else {
+        raise @mtc.InvalidInput("\{path}: saved runner count changed")
+      }
+      for i, runner in runs.runners {
+        guard runner.name == order[i] else {
+          raise @mtc.InvalidInput(
+            "\{path}: expected runner \{order[i]} at position \{i}",
+          )
+        }
+      }
+    }
     (runs.iteration_count(), runs.split())
   })
+}
+
+///|
+// Join one sample from every saved result, optionally after the live group.
+// Check the end of each stream before exposing a partially aligned sample.
+async fn aligned_outputs(
+  readers : ArrayView[Replay[@mtc.RunResults]],
+  index : Int32,
+  live? : (@mtc.RunResults, Bool),
+) -> (@mtc.RunResults, Bool) {
+  if readers.is_empty() && live is Some(row) {
+    return row
+  }
+  let parts = []
+  let mut more = false
+  if live is Some((runs, pending)) {
+    parts.push(runs)
+    more = pending
+  }
+  for i, reader in readers {
+    let batch = reader.next()
+    if parts.is_empty() {
+      more = reader.more()
+    } else if reader.more() != more {
+      let kind = if live is Some(_) {
+        "saved outputs and inputs"
+      } else {
+        "saved outputs"
+      }
+      raise @mtc.InvalidInput(
+        "\{kind} have different iteration counts at sample \{index} (saved source \{i})",
+      )
+    }
+    parts.push(batch)
+  }
+  let joined = if parts.length() == 1 {
+    parts[0]
+  } else {
+    @mtc.join_runs(parts)
+  }
+  (joined, more)
 }
 
 ///|

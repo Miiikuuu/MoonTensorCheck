@@ -184,6 +184,17 @@ Using the [same host and CPU](#iteration-directories), each cell shows **median 
 
 These measurements include process startup, imports, reading, comparison and writing JSON to stdout. The native commands emit full diagnostics and the Python reference emits the scores and verdicts. All measurements exclude generating the file, validating the reports and running a model. Reusing the same decoded outputs avoids reading the file four times. Each comparison still computes its own scores.
 
+#### Independent runner files
+
+Append `--split-runners` to the command above and choose a new CSV path. The v0.32 CLI uses [`run --load-outputs`](../docs/WORKFLOWS.md#compare-separate-result-files) to align two separate files. The Polygraphy process passes a list of two `RunResults.load` objects to `Comparator.compare_accuracy`. The fixture, score validation and trial rotation stay the same. Values are median peak RSS (MiB) / median wall time (ms).
+
+| Iterations | Four separate commands | One grouped command | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| [16](columns-16.csv) | 10.4 / 174.501 | 10.1 / 46.730 | 80.7 / 289.017 |
+| [64](columns-64.csv) | 10.1 / 654.638 | 10.2 / 177.305 | 214.8 / 847.050 |
+
+These results describe this two-file workload. Each additional source can hold a batch in memory, and retained diagnostics grow with the number of comparisons and samples.
+
 ### Synthetic input generation
 
 `python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
@@ -469,6 +480,8 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 ### 多指标比较
 
 [多指标基准](#multiple-criteria)用同一个文件计算 L2、余弦相似度、PSNR 和 SNR，逐项核对四次单指标命令的完整报告和 Polygraphy 的分数与判定。每轮每个运行器输出 10 万个 float64 数据。64 轮时，四次命令合计耗时中位数为 695.453 ms，单次多指标比较为 182.719 ms，Polygraphy 为 874.006 ms。峰值 RSS 中位数分别为 10.7、10.8 和 293.6 MiB。每组轮换执行 6 次，包含启动、导入、读文件、比较和输出 JSON 的时间。测量范围不含生成样本、验证报告和模型推理。详见 [16 轮](multiple-16.csv)和 [64 轮](multiple-64.csv)原始记录。
+
+加上 `--split-runners` 并使用新的 CSV 文件名，可以测量[按轮对齐两个文件](#independent-runner-files)的开销。v0.32 用 `run --load-outputs` 读取基准和候选文件。Polygraphy 分别加载两个 `RunResults`，再用相同的四个指标比较。64 轮时，单次多指标比较的峰值 RSS 和耗时中位数分别为 10.2 MiB、177.305 ms，Polygraphy 为 214.8 MiB、847.050 ms。每增加一个来源，可能多保留一个批次。诊断信息也会随样本和指标数量增长。详见 [16 轮](columns-16.csv)和 [64 轮](columns-64.csv)原始记录。
 
 ### 输出布局与分位数内存开销
 

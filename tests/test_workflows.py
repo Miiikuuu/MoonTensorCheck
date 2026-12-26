@@ -66,6 +66,16 @@ class Workflows(unittest.TestCase):
                         self.assertEqual((pair["matched"], pair["total"]), (2, 3))
                         self.assertEqual(len(pair["iterations"]), 1)
                         self.assertAlmostEqual(pair["averages"][0]["metric"]["value"], 0.25 / 3)
+                    elif i == 4:
+                        grouped, revised = reports
+                        self.assertEqual(grouped["criteria"], ["l2", "cosine_similarity"])
+                        self.assertTrue(grouped["passed"])
+                        pair = grouped["comparisons"][0]["pairs"][0]
+                        self.assertEqual(
+                            (pair["reference"], pair["actual"]), ("baseline.json", "fp16-steps")
+                        )
+                        self.assertEqual((pair["matched"], pair["total"]), (2, 3))
+                        self.assertEqual(revised["pairs"][0]["matched"], 3)
 
 
 if __name__ == "__main__":

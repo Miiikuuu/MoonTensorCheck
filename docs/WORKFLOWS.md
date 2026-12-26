@@ -76,6 +76,31 @@ The first inspection shows three inputs with up to two values per tensor. In the
 
 In MoonBit, call `@mtc.data_inspector`, push each dataset and call `finish()` once. Use `@mtc.parse_accuracy` and `@mtc.inspect_accuracy` to examine saved comparisons. See the [input](../data_test.mbt) and [score](../accuracy_test.mbt) examples.
 
+### Compare separate result files
+
+An engineer has a reference export and a candidate captured one step at a time. The first three commands recreate these two sources from [the sample run](../examples/runs/three.json). The fourth compares them directly. The fifth checks a new threshold using just the saved scores.
+
+```sh
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --runner 0 --polygraphy -o baseline.json
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --runner 1 -o fp16.json
+moon run cmd/moontensorcheck -- data split fp16.json -o fp16-steps
+moon run cmd/moontensorcheck -- run --load-outputs baseline.json fp16-steps --compare distance_metrics --l2-threshold 0.1 --check-average --save-accuracy-results distances.json --json
+moon run cmd/moontensorcheck -- check accuracy distances.json --metric l2 --threshold 0.3 --per-sample --json
+```
+
+The L2 distance for `scores` is 0, 0.25 and 0. Its average passes 0.1 with two individually matching samples. Increasing the per-sample limit to 0.3 makes all three pass. The cosine check also passes. No model or Python installation is required for this replay.
+
+| Goal | Command form |
+| --- | --- |
+| Read more samples for the same ordered runners | `--runs part1.json part2.json` |
+| Compare different runners at the same sample index | `run --load-outputs reference.json candidate.json` |
+| Add saved runners after a live one | `run MODEL.onnx --load-inputs feeds.json --load-outputs a.json b.json` |
+
+- Put live models before variable-length options. Repeat `--load-outputs` for separate paths or use its alias `--load-results`. The live input and export aliases are `--load-input-data`, `--save-input-data` and `--save-results`.
+- Each path contributes all its runners in order. A single tensor set, input list, NPY or NPZ file contributes one runner named after its path. A directory is one source. Visible JSON, NPY and NPZ files are processed in filename order. Use `--pair I J` to choose runner positions, starting with any live runners.
+- All sources must have equal iteration counts. File boundaries can differ. Every source must keep its own runner names and order. Use `--validate` to check a single runner. Input generation, warm-up and raw input or output saving require a live model.
+- Replay without a model reads aligned samples on demand. Peak memory includes one active batch per source, the file indexes and accumulated diagnostics. On early failure the CLI checks the tail of each active file and skips unopened files. A full pass is required to verify the entire collection.
+
 ## 简体中文
 
 在仓库根目录用[原生命令行](../README.md#简体中文)运行以下示例。每次运行请选择新的输出路径。
@@ -149,3 +174,28 @@ moon run cmd/moontensorcheck -- inspect data saved-l2.json --json
 - 一份[精度报告](PORTING.md#saved-accuracy)可以包含多个比较方法。查看时逐个使用保存的阈值，只记录了布尔判定的项目会原样展示。只要文件有效，查看命令就返回 0，即使其中有比较失败。若需用精度判定控制 CI 结果，请用 `check accuracy`。
 
 MoonBit 调用方可以用 `@mtc.data_inspector` 逐批传入数据，最后调用一次 `finish()`。用 `@mtc.parse_accuracy` 和 `@mtc.inspect_accuracy` 查看已保存的比较结果。参见[输入示例](../data_test.mbt)和[精度示例](../accuracy_test.mbt)。
+
+### 对齐独立结果文件
+
+工程师手上有一份基准文件和一组逐轮保存的候选输出。前三条命令从[样例结果](../examples/runs/three.json)生成这两份数据，第四条直接按轮对齐比较，第五条只读分数文件复查新阈值。
+
+```sh
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --runner 0 --polygraphy -o baseline.json
+moon run cmd/moontensorcheck -- data convert examples/runs/three.json --runner 1 -o fp16.json
+moon run cmd/moontensorcheck -- data split fp16.json -o fp16-steps
+moon run cmd/moontensorcheck -- run --load-outputs baseline.json fp16-steps --compare distance_metrics --l2-threshold 0.1 --check-average --save-accuracy-results distances.json --json
+moon run cmd/moontensorcheck -- check accuracy distances.json --metric l2 --threshold 0.3 --per-sample --json
+```
+
+三轮 `scores` 的 L2 距离依次是 0、0.25、0。两轮单独通过，均值也满足 0.1 的上限。把逐轮上限改为 0.3 后，三轮全部通过。余弦相似度同样通过。离线回放无需模型或 Python 环境。
+
+| 目的 | 命令形式 |
+| --- | --- |
+| 给同一组有序运行器追加样本 | `--runs part1.json part2.json` |
+| 按轮对齐不同运行器 | `run --load-outputs reference.json candidate.json` |
+| 在实时运行器后追加保存的运行器 | `run MODEL.onnx --load-inputs feeds.json --load-outputs a.json b.json` |
+
+- 模型路径放在变长选项之前。可以重复使用 `--load-outputs`，也可以用别名 `--load-results`。推理输入和导出选项还支持 `--load-input-data`、`--save-input-data`、`--save-results`。
+- 每个路径按原顺序提供全部运行器。单份张量、输入列表、NPY 或 NPZ 文件各提供一个以路径命名的运行器。一个目录算一个来源，其中可见的 JSON、NPY、NPZ 文件按文件名排序。用 `--pair I J` 指定运行器位置，实时运行器排在前面。
+- 来源之间允许分批位置不同，总轮数必须一致。每个来源内部的运行器名称和顺序也必须固定。单个运行器可以用 `--validate` 校验。生成输入、预热、保存原始输入或输出需要实时模型。
+- 没有模型时会按需读取对齐的样本。内存占用包括各来源的一个活动批次、文件索引和累计诊断信息。提前停止时会校验每个当前文件的剩余内容，跳过尚未打开的文件。若要验证整个目录，需完整跑完所有轮次。

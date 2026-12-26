@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+- [Compare saved runners side by side](docs/WORKFLOWS.md#compare-separate-result-files) with `run --load-outputs A B` or `--load-results`. Replay aligned iterations from files or directories without a model. Keep `--runs A B` for appending iterations.
+- Share alignment with streamed live inference. Reject unequal iteration counts and changes to each source's own runner order. Accept the input and output file aliases used by Polygraphy.
+- Test the upstream CLI and recorded scores directly. Extend the [multi-criterion benchmark](benchmarks/README.md#multiple-criteria) to independent runner files.
+
 ## 0.31.0
 
 - Apply [Top-K rules by output](docs/MULTI_COMPARE.md#postprocess-runner-outputs) before live or saved validation and comparison. Support `--postprocess` and `--postprocess-func` with a default K, named overrides and separate axes. Keep the model outputs saved by `--save-outputs` unchanged.

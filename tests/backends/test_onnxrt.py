@@ -219,6 +219,84 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual(json.loads(offline.stdout), online)
         self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
 
+    def test_live_runner_precedes_each_saved_file_in_both_modes(self):
+        changed = self.work / "changed.json"
+        self.call(
+            "run",
+            self.model,
+            "--name",
+            "reference",
+            "--shape",
+            "x",
+            "4,2",
+            "--iterations",
+            "3",
+            "--save-input-data",
+            self.inputs,
+            "--save-results",
+            self.outputs,
+            "--polygraphy",
+        )
+        self.call(
+            "run",
+            self.changed,
+            "--name",
+            "changed",
+            "--load-input-data",
+            self.inputs,
+            "--save-outputs",
+            changed,
+        )
+        flags = [
+            "--name",
+            "live",
+            "--load-inputs",
+            self.inputs,
+            "--compare",
+            "distance_metrics",
+            "--cosine-similarity-threshold",
+            "-1",
+            "--json",
+        ]
+        cached = json.loads(
+            self.call(
+                "run",
+                self.model,
+                "--load-results",
+                self.outputs,
+                changed,
+                *flags,
+                status=1,
+            )
+        )
+        # Retain the legacy spelling with the live model after a saved result.
+        streamed = json.loads(
+            self.call(
+                "run",
+                "--load-outputs",
+                self.outputs,
+                self.model,
+                "--load-outputs",
+                changed,
+                "--stream",
+                *flags,
+                status=1,
+            )
+        )
+        self.assertEqual(streamed, cached)
+        l2, cosine = cached["comparisons"]
+        self.assertTrue(cosine["passed"])
+        self.assertEqual(
+            [(p["reference"], p["actual"], p["matched"]) for p in l2["pairs"]],
+            [("live", "reference", 3), ("reference", "changed", 0)],
+        )
+        restored = invoke(
+            "run", "--load-outputs", self.outputs, changed, "--metric", "l2", "--json"
+        )
+        self.assertEqual(restored.returncode, 1, restored.stderr)
+        pair = json.loads(restored.stdout)["pairs"][0]
+        self.assertEqual(pair["iterations"], l2["pairs"][1]["iterations"])
+
     def test_postprocess_prints_indices_and_saves_original_model_outputs(self):
         raw = self.work / "unranked.json"
         flags = ["--postprocess", "y:top-1"]

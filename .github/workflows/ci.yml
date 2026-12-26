@@ -69,6 +69,7 @@ jobs:
           python benchmarks/streaming.py --size 4096 --count 3 --repeats 1
           python benchmarks/streaming.py --inputs --size 8192 --count 4 --repeats 1
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1
+          python benchmarks/multiple.py --size 8192 --count 4 --repeats 1 --split-runners
 
   onnxruntime:
     runs-on: ubuntu-latest

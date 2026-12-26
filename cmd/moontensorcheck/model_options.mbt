@@ -9,6 +9,7 @@ let model_usage =
   #|  --external-data-dir DIR         Load external weights relative to DIR
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
+  #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
   #|  --mark-debug NAME...           Add intermediate outputs in TensorRT builds
   #|  --debug-tensor-limit SIZE      Per-iteration TensorRT debug bytes, 8M by default
@@ -48,7 +49,9 @@ let model_usage =
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
   #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
-  #|  --load-outputs FILE_OR_DIR     Add saved results after the active runners
+  #|  --load-outputs PATH...         Compare saved results side by side, optionally after live runners
+  #|  --load-results PATH...         Alias for --load-outputs. Place model paths first.
+  #|  --load-input-data, --save-input-data, --save-results are accepted aliases.
   #|  --warm-up N                    Unrecorded calls using the first input
   #|  --save-inputs FILE --save-outputs FILE   Create new JSON documents
   #|  --polygraphy                    Write NumPy-backed inputs and outputs
@@ -246,6 +249,31 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
 }
 
 ///|
+// Saved sources are separate runner columns. Keep the previous option-first
+// spelling for live models with recognized ONNX and engine extensions.
+fn saved_paths(
+  args : ArrayView[String],
+  i : Int32,
+  destinations : Array[String],
+) -> Int32 raise @mtc.InputError {
+  let end = list_end(args, i + 1)
+  guard end > i + 1 else {
+    raise @mtc.InvalidInput("\{args[i]} expects saved results")
+  }
+  for j in (i + 1)..<end {
+    let path = args[j]
+    guard !path.is_blank() && !path.has_prefix("-") else {
+      raise @mtc.InvalidInput("invalid saved output path for \{args[i]}")
+    }
+    if j > i + 1 && (path.to_lower().has_suffix(".onnx") || engine_path(path)) {
+      return j
+    }
+    destinations.push(path)
+  }
+  end
+}
+
+///|
 async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let (files, raw) = graph_files(argv, writable=false)
   let args = raw[:]
@@ -320,10 +348,14 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         warm = Some(integer_option(args, i, warm))
         continue i + 2
       }
+      "--load-outputs" | "--load-results" =>
+        continue saved_paths(args, i, load_outputs)
       "--name"
       | "--load-inputs"
-      | "--load-outputs"
+      | "--load-input-data"
       | "--save-inputs"
+      | "--save-input-data"
+      | "--save-results"
       | "--save-outputs" if i + 1 < args.length() => {
         let value = args[i + 1]
         guard !value.has_prefix("-") && !value.is_blank() else {
@@ -331,10 +363,11 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         match args[i] {
           "--name" => names.push(value)
-          "--load-inputs" => load_inputs.push(value)
-          "--load-outputs" => load_outputs.push(value)
-          "--save-inputs" if save_inputs is None => save_inputs = Some(value)
-          "--save-outputs" if save_outputs is None => save_outputs = Some(value)
+          "--load-inputs" | "--load-input-data" => load_inputs.push(value)
+          "--save-inputs" | "--save-input-data" if save_inputs is None =>
+            save_inputs = Some(value)
+          "--save-outputs" | "--save-results" if save_outputs is None =>
+            save_outputs = Some(value)
           _ => raise @mtc.InvalidInput("duplicate \{args[i]}")
         }
         continue i + 2
@@ -377,11 +410,23 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   }
   frameworks.append(selected)
   let models = selected.map(s => s.path)
-  guard !models.is_empty() &&
+  guard (!models.is_empty() || !load_outputs.is_empty()) &&
     (names.is_empty() || names.length() == models.length()) else {
     raise @mtc.InvalidInput(
       "provide one model path per runner and optionally one --name per path",
     )
+  }
+  if models.is_empty() {
+    guard load_inputs.is_empty() &&
+      generation.is_empty() &&
+      warm is None &&
+      save_inputs is None &&
+      save_outputs is None &&
+      !polygraphy else {
+      raise @mtc.InvalidInput(
+        "input, warm-up and raw save options require a live runner",
+      )
+    }
   }
   guard load_inputs.is_empty() || generation.is_empty() else {
     raise @mtc.InvalidInput(
@@ -400,7 +445,14 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     )
   }
   // Keep the placeholder path outside trailing variable-length compare options.
-  comparison.insert(1, models[0])
+  comparison.insert(
+    1,
+    if models.is_empty() {
+      load_outputs[0]
+    } else {
+      models[0]
+    },
+  )
   guard parse_args(comparison) is Some(compare) && compare.runs is Some(mode) else {
     raise @mtc.InvalidInput(model_usage)
   }
