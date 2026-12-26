@@ -31,26 +31,34 @@ fn byte_count(s : String) -> Int32 raise @mtc.InputError {
 async fn FoldOptions::apply(
   self : FoldOptions,
   source : @onnx.Model,
+  static_onnx~ : Bool,
 ) -> @onnx.Model {
   let mut graph = source
   let mut failures = 0
   let mut first = None
   let mut refresh = self.per_pass && self.fold_shapes
   let limit = self.passes.unwrap_or(@int.MAX_VALUE)
-  for _ in 0..<limit {
-    if refresh && graph.info().nodes.any(n => n.op == "Shape") {
-      graph = infer_graph(graph) catch {
-        @mtc.InvalidInput(message) => {
-          guard self.partitioning is Some(_) else {
-            raise @mtc.InvalidInput(message)
+  for pass in 0..<limit {
+    // Static inference already ran on the source during graph editing.
+    if refresh &&
+      (!static_onnx || pass > 0) &&
+      graph.info().nodes.any(n => n.op == "Shape") {
+      graph = if static_onnx {
+        infer_static_graph(graph)
+      } else {
+        infer_graph(graph) catch {
+          @mtc.InvalidInput(message) => {
+            guard self.partitioning is Some(_) else {
+              raise @mtc.InvalidInput(message)
+            }
+            // A rejected whole-graph shape probe must not prevent isolated
+            // evaluation of unrelated constant regions. Keep declared types.
+            @stdio.stderr.text.write(
+              "warning: using declared shapes during partitioned folding: \{message}\n",
+            )
+            refresh = false
+            graph
           }
-          // A rejected whole-graph shape probe must not prevent isolated
-          // evaluation of unrelated constant regions. Keep declared types.
-          @stdio.stderr.text.write(
-            "warning: using declared shapes during partitioned folding: \{message}\n",
-          )
-          refresh = false
-          graph
         }
       }
     }

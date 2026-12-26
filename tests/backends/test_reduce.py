@@ -3,7 +3,9 @@
 """Reduce a real numeric regression. The check never reads operator names."""
 
 import json
+import os
 import sys
+from unittest.mock import patch
 
 import numpy as np
 import onnx
@@ -48,6 +50,15 @@ class Reduce(GraphCase):
             status=status,
         )
         return json.loads(result) if status == 0 else result
+
+    def test_static_onnx_inference_reduces_without_native_runtime(self):
+        with patch.dict(
+            os.environ,
+            MTC_PYTHON=sys.executable,
+            MTC_ONNXRUNTIME_LIBRARY=str(self.root / "missing.so"),
+        ):
+            self.reduce("--mode", "linear", "--no-onnxruntime-shape-inference")
+            self.assertEqual(ops(self.output), ["Add"])
 
     def test_numeric_failure_matches_upstream_and_replays_search(self):
         oracle = self.root / "oracle.onnx"

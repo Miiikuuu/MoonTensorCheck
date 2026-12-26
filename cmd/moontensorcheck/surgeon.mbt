@@ -21,6 +21,7 @@ let surgeon_usage =
   #|  --override-input-shapes X:[3,2] ...    Set graph input shapes in sanitize
   #|  --model-input-shapes X:[3,2] ...       Set generated sample shapes in extract
   #|  --shape-inference             Refresh shape metadata with ONNX Runtime (--do-shape-inference)
+  #|  --no-onnxruntime-shape-inference  Use Python onnx for static shape inference
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
   #|  --force-fallback-shape-inference   Specialize extract or sanitize to one sample
   #|  Choose generated inputs (--dim, --values, --seed), --load-inputs PATH
@@ -57,8 +58,7 @@ priv struct GraphEdit {
   topological : Bool
   cleanup : Bool
   trim_inputs : Bool
-  infer : Bool?
-  fallback : ShapeSample?
+  inference : GraphInference
   fold : FoldOptions?
   bounds : Map[String, Int64]
   half : Bool
@@ -122,6 +122,7 @@ fn parse_graph_edit(
   let mut cleanup = false
   let mut trim_inputs = false
   let mut infer = None
+  let mut onnx_inference = false
   let mut fallback = false
   let mut saved = None
   let mut script = None
@@ -178,6 +179,8 @@ fn parse_graph_edit(
       "--shape-inference" | "--do-shape-inference" if infer is None =>
         infer = Some(true)
       "--no-shape-inference" if infer is None => infer = Some(false)
+      "--no-onnxruntime-shape-inference" if !onnx_inference =>
+        onnx_inference = true
       "--force-fallback-shape-inference" if infer is None => {
         infer = Some(false)
         fallback = true
@@ -269,6 +272,7 @@ fn parse_graph_edit(
     raise @mtc.InvalidInput(surgeon_usage)
   }
   let sample = shape_sample(command, fallback, generation, saved, script)
+  let inference = graph_inference(infer, onnx_inference, sample)
   guard !fold || command == "sanitize" else {
     raise @mtc.InvalidInput("--fold-constants requires surgeon sanitize")
   }
@@ -322,14 +326,13 @@ fn parse_graph_edit(
     topological,
     cleanup,
     trim_inputs,
-    infer,
-    fallback: sample,
+    inference,
     half,
     fold: if fold {
       Some({
         fold_shapes,
         partitioning,
-        per_pass: per_pass && infer != Some(false),
+        per_pass: per_pass && !(inference is (Declared | Sampled(_))),
         passes,
         threshold,
       })
@@ -338,11 +341,6 @@ fn parse_graph_edit(
     },
     verify,
   }
-}
-
-///|
-fn infer_graph(model : @onnx.Model) -> @onnx.Model raise @mtc.InputError {
-  @onnxrt.infer_shapes(model, settings=@onnxrt.options(threads=1))
 }
 
 ///|
@@ -406,7 +404,12 @@ async fn GraphEdit::select(
     !(declared.get(option.name) is Some({ shape: Some(_), .. })) &&
     !(option.shape is Some(_) && option.dtype is Some(_))
   })
-  let mut model = if self.fallback is Some(sample) {
+  // A user-supplied cut shape replaces the producer's original contract.
+  // Defer inference to the smaller graph if the ports are already typed.
+  let infer_after_cut = self.inference is StaticOnnx &&
+    ins is Some(items) &&
+    items.any(port => port.shape is Some(_))
+  let mut model = if self.inference is Sampled(sample) {
     let targets = if self.command == "extract" {
       let wanted = Map([])
       for port in ports {
@@ -417,7 +420,9 @@ async fn GraphEdit::select(
       None
     }
     sample.specialize(graph, targets)
-  } else if needs_types && self.infer != Some(false) {
+  } else if self.inference is StaticOnnx && (needs_types || !infer_after_cut) {
+    infer_static_graph(graph)
+  } else if needs_types && self.inference is (Automatic | Refresh) {
     infer_graph(graph)
   } else {
     graph
@@ -429,11 +434,16 @@ async fn GraphEdit::select(
   }
   let outputs = outs.map(p => p.name)
   if self.command == "extract" || self.cleanup {
-    model.extract(
+    let cut = model.extract(
       inputs?=ins.map(items => items.map(p => p.name)),
       outputs~,
       trim_inputs=self.trim_inputs,
     )
+    if infer_after_cut {
+      infer_static_graph(cut.clear_inferred_shapes())
+    } else {
+      cut
+    }
   } else if self.outputs is Some(_) ||
     !self.exclude.is_empty() ||
     !self.types.is_empty() {
@@ -458,6 +468,9 @@ async fn GraphEdit::apply(
       specs.push(@mtc.spec(name, model.info().inputs[input].dtype, shape[:]))
     }
     model = model.annotate(specs)
+    if self.inference is StaticOnnx && self.command != "insert" {
+      model = model.clear_inferred_shapes()
+    }
   }
   model = if self.command == "insert" {
     model.insert(
@@ -471,17 +484,20 @@ async fn GraphEdit::apply(
   } else {
     self.select(model)
   }
-  if self.infer == Some(true) || (!self.shapes.is_empty() && self.infer is None) {
+  if self.command == "insert" && self.inference is StaticOnnx {
+    model = infer_static_graph(model.clear_inferred_shapes())
+  } else if self.inference is Refresh ||
+    (!self.shapes.is_empty() && self.inference is Automatic) {
     model = infer_graph(model)
   }
   if self.fold is Some(options) {
-    model = options.apply(model)
+    model = options.apply(model, static_onnx=self.inference is StaticOnnx)
   }
   if !self.bounds.is_empty() {
     model = model.set_upper_bound(self.bounds)
   }
   if self.half {
-    model = half_graph(model, infer=self.infer != Some(false))
+    model = half_graph(model, infer=self.inference is (Automatic | Refresh))
   }
   validate_edit(model, verify=self.verify)
   model

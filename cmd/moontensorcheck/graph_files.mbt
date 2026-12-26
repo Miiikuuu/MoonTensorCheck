@@ -162,14 +162,13 @@ async fn GraphFiles::edit_graph(
   }
   guard !edit.verify &&
     !edit.half &&
-    edit.infer != Some(true) &&
-    edit.fallback is None &&
+    edit.inference is (Automatic | Declared) &&
     edit.fold is None else {
     raise @mtc.InvalidInput(
       "--ignore-external-data cannot verify, infer shapes, convert precision or fold constants",
     )
   }
-  let static_edit = { ..edit, infer: Some(false), }
+  let static_edit = { ..edit, inference: Declared, }
   let output = static_edit.apply(read_model(edit.source))
   let target = @path.Path(edit.target).basename().to_owned()
   for item in output.external_ranges() {

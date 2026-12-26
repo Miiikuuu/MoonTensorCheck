@@ -26,6 +26,7 @@ let debug_usage =
   #|  -o FILE                       Save the last build or the rechecked passing engine
   #|  --no-reduce-inputs | --no-reduce-outputs   Fix one graph boundary
   #|  --no-shape-inference          Use only the model's tensor annotations
+  #|  --no-onnxruntime-shape-inference  Infer shapes in reduce with Python onnx
   #|  --external-data-dir DIR       Read relative external weights from DIR
   #|  --iter-artifact PATH          Temporary polygraphy_debug.onnx or .engine
   #|  --no-remove-intermediate      Keep a final copy of the candidate
@@ -88,6 +89,7 @@ fn parse_debug(
       "--no-reduce-inputs"
       | "--no-reduce-outputs"
       | "--no-shape-inference"
+      | "--no-onnxruntime-shape-inference"
       | "--min-good" => mode == "reduce"
       "--direction" | "--precision" => mode == "precision"
       "--iter-artifact"
@@ -101,9 +103,15 @@ fn parse_debug(
       raise @mtc.InvalidInput("unexpected option: \{arg}")
     }
     match arg {
+      "--no-shape-inference" | "--no-onnxruntime-shape-inference" => {
+        guard !flags.contains("--no-shape-inference") &&
+          !flags.contains("--no-onnxruntime-shape-inference") else {
+          raise @mtc.InvalidInput("choose one shape inference mode")
+        }
+        flags[arg] = true
+      }
       "--no-reduce-inputs"
       | "--no-reduce-outputs"
-      | "--no-shape-inference"
       | "--no-remove-intermediate"
       | "--json"
       | "--interactive"
@@ -240,7 +248,9 @@ async fn DebugArgs::reduce(self : DebugArgs) -> @debugger.Summary {
     directory?=self.values.get("--external-data-dir"),
   )
   let ports = graph_ports(graph)
-  let model = if !self.flags.contains("--no-shape-inference") &&
+  let model = if self.flags.contains("--no-onnxruntime-shape-inference") {
+    infer_static_graph(graph)
+  } else if !self.flags.contains("--no-shape-inference") &&
     graph.layer_outputs().any(k => !ports.contains(k) || ports[k].shape is None) {
     infer_graph(graph)
   } else {
