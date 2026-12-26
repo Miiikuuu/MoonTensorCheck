@@ -136,6 +136,12 @@ The external data reader and writer share the graph codec. The reader uses bound
 
 The [ONNX save and load flags][onnx-file-args] select one external file, numbered files or structure-only input. [The layout planner](../backend/onnx/external.mbt) uses an explicit prefix and a stable index for separate files, avoiding filesystem paths derived from model-supplied tensor names. [The writer](../cmd/moontensorcheck/graph_files.mbt) opens files exclusively and removes new outputs on failure. Existing destinations are preserved. Structure-only edits keep relative locations and disable implicit runtime shape inference. [Interoperability tests](../tests/backends/test_external_layout.py) cover both directions of exchange.
 
+### Runtime shape specialization
+
+Polygraphy's [fallback inference][shape-fallback] executes feed zero. [Sanitize][sanitize] collects layer metadata and [extract][extract] requests boundary tensors, giving explicit user metadata priority. MoonTensorCheck keeps execution opt-in with `--force-fallback-shape-inference`. The [sample reader](../cmd/moontensorcheck/shape_sample.mbt) accepts generated inputs, saved samples or a trusted loader. It skips script lookahead and requests one row from indexed files.
+
+The [native implementation](../backend/onnxrt/shape.mbt) uses a temporary graph with stale output and intermediate declarations removed. It reads the runtime shapes directly from the resulting OrtValues and annotates the original graph, preserving output order and docstrings. The runtime still allocates the requested activations. [Tests](../tests/backends/test_fallback_shapes.py) cover varying lengths for the same input shape. The [Iris example](../examples/integrations/python/specialize_iris.py) checks a real scikit-learn export, where a repeated import of the same opset version now produces a lint warning. Conflicting versions remain errors.
+
 ### Partitioned constant folding
 
 The [sanitize options][fold-args] select independent or recursive constant evaluation. The [portable planner](../backend/onnx/fold.mbt) groups sibling outputs and uses a queue to visit each failed producer's constant inputs at most once per pass. It retains the existing strict single-probe behavior when no partitioning option is set. The [native adapter](../backend/onnxrt/shape.mbt) checks provider registration before evaluating partitions. [Tests](../tests/backends/test_fold_partitions.py) compare valid outputs against Polygraphy and exercise an out-of-range Gather on CPU.
@@ -353,6 +359,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [ort-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnxrt/loader.py#L37-L55
 [ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
 [ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py
+[shape-fallback]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnx/loader.py#L166-L221
 [onnx-file-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnx/loader.py#L295-L479
 [fold-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/sanitize.py#L37-L156
 [onnx-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py

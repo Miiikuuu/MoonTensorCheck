@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.0
+
+- Add [sample-based shape inference](docs/GRAPH.md#infer-shapes-from-one-sample) to `surgeon sanitize` and `surgeon extract`. Accept a generated, saved or scripted sample. Explicit cut metadata takes priority.
+- Expose `fallback_inference` in the native ONNX Runtime package. Request selected layer outputs and read dimensions without copying the activation values into MoonBit.
+- Treat repeated identical opset imports as lint warnings and reject conflicting versions. Check all tensor contracts and predictions of a [real scikit-learn pipeline](examples/integrations/python/specialize_iris.py) against Polygraphy and the original export.
+
 ## 0.50.0
 
 - Add [basic and recursive partitioning](docs/GRAPH.md#isolate-constant-evaluation-failures) for ONNX constant folding. Keep successful branches when a local evaluation fails. Report skipped groups and support a MoonBit callback for each failure.

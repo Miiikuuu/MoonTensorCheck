@@ -42,6 +42,26 @@ moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx
 - Use `--no-shape-inference` with explicit input metadata such as `--inputs 'positive:[batch,2]:float32'` for offline cuts. When metadata is missing, the default probes a temporary model with ONNX Runtime. Use `--shape-inference` after changing an operator's output type or shape. `--verify` opens the edited model before writing. Check numerical equivalence separately.
 - `--cleanup` removes unreachable producers. Add `--trim-inputs` to remove unused inputs. Dependencies from nested graphs are preserved. Insertion rejects rewiring a capture that would require rewriting the nested graph. `--attrs alpha=0.25` supplies a float attribute. Integers, text and homogeneous lists are supported.
 
+### Infer shapes from one sample
+
+When an output length depends on input values, use `--force-fallback-shape-inference` with `surgeon sanitize` or `surgeon extract`. The [Range example](../examples/onnxrt/limits.py) below takes the scalar `requested` and emits that many indices. The saved model declares an output of shape `[5]`. The comparison checks all five values against the original graph.
+
+```sh
+python examples/onnxrt/limits.py target/graph-demo/range.onnx
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/range.onnx --force-fallback-shape-inference --values requested 5 --verify -o target/graph-demo/range5.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/range5.onnx --graph --json
+moon run cmd/moontensorcheck -- run target/graph-demo/range.onnx target/graph-demo/range5.onnx --threads 1 --values requested 5 --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --force-fallback-shape-inference --model-input-shapes 'x:[3,2]' --inputs positive:auto:auto --verify -o target/graph-demo/tail3.onnx
+```
+
+**Keep the original model for other inputs.** This command specializes dynamic axes to the first feed. Even inputs with the same shape can produce different output sizes. For example, `NonZero` counts nonzero entries. The recorded sizes apply only to the sampled case. Specialization leaves the operators intact and never clips values.
+
+- Supply generated inputs with `--values`, `--dim` or `--seed`, replay `--load-inputs PATH`, or run a trusted `--data-loader-script FILE.py[:FUNC]`. Pick one source. The script runs with your permissions. The probe requests only the first feed.
+- In `extract`, `--model-input-shapes` (`--model-inputs`) describes the **original** inputs for the generator. The new graph above starts at `positive` with shape `[3,2]`. Explicit cut metadata takes precedence. In `sanitize`, `--override-input-shapes` (`--override-inputs`) updates the graph inputs before inference. Both accept `--input-shapes` as a shorthand.
+- The [native API](../backend/onnxrt/shape.mbt) reads output types and dimensions from one ONNX Runtime execution. A full probe can retain all top-level activations in the runtime. For a large graph, extract only the cut points you need. Loading the weights is required. Use the ordinary shape-inference flags separately.
+
+See the [Polygraphy comparisons](../tests/backends/test_fallback_shapes.py) for saved inputs, zero-length outputs, scalar values and stale metadata.
+
 ### Fold a constant expression
 
 The example computes the scalar bias as `0.0625 + 0.0625`. Folding turns the extra Add into one initializer, leaving three nodes. All three iterations should pass at zero tolerance.
@@ -188,6 +208,26 @@ moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx
 - 用 `--onnx-outputs-by-type Relu` 只查看激活值，或用带引号的通配符 `--onnx-outputs '*' --onnx-exclude-outputs 's*'` 筛选。全选跳过 Constant 和省略的可选输出，仅暴露顶层图中的张量。
 - 离线提取时用 `--no-shape-inference` 和 `--inputs 'positive:[batch,2]:float32'` 显式指定输入。默认在元数据缺失时用 ONNX Runtime 探测临时图。算子输出类型或形状改变后可加 `--shape-inference`。`--verify` 会在写文件前尝试打开模型，数值一致性仍需另行比较。
 - `--cleanup` 移除不影响输出的节点，配合 `--trim-inputs` 可以去掉未使用的输入。工具保留嵌套子图对外层张量的依赖。插入算子时，若需同时改写子图里的捕获变量，会明确报错。`--attrs alpha=0.25` 传递浮点属性，也可使用整数、字符串和同类元素列表。
+
+### 用一组样本推断形状
+
+如果输出长度依赖输入值，可在 `surgeon sanitize` 或 `surgeon extract` 中加入 `--force-fallback-shape-inference`。下面的 [Range 示例](../examples/onnxrt/limits.py)根据标量 `requested` 生成相应数量的下标。保存的模型将输出形状声明为 `[5]`，对照命令逐项核对这五个值。
+
+```sh
+python examples/onnxrt/limits.py target/graph-demo/range.onnx
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/range.onnx --force-fallback-shape-inference --values requested 5 --verify -o target/graph-demo/range5.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/range5.onnx --graph --json
+moon run cmd/moontensorcheck -- run target/graph-demo/range.onnx target/graph-demo/range5.onnx --threads 1 --values requested 5 --atol 0 --rtol 0 --json
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --force-fallback-shape-inference --model-input-shapes 'x:[3,2]' --inputs positive:auto:auto --verify -o target/graph-demo/tail3.onnx
+```
+
+**处理其他输入时请保留原模型。** 命令根据第一组输入把动态维度固定下来。即使两次输入的形状相同，输出尺寸也可能不同，例如 `NonZero` 的结果长度取决于非零元素的个数。记录的尺寸只适用于当前样本，原有算子保持不变，数值也不会被截断。
+
+- 选择一种输入来源。用 `--values`、`--dim` 或 `--seed` 生成输入，用 `--load-inputs PATH` 回放，或执行可信的 `--data-loader-script FILE.py[:FUNC]`。脚本以当前用户的权限运行，探测只请求第一组输入。
+- `extract` 的 `--model-input-shapes`（别名 `--model-inputs`）为生成器指定**原模型**的输入形状。上面的子图从 `positive` 开始，输入形状为 `[3,2]`。显式指定的切点信息优先。`sanitize` 的 `--override-input-shapes`（别名 `--override-inputs`）在推断前更新图的输入。两个子命令都支持简写 `--input-shapes`。
+- [原生接口](../backend/onnxrt/shape.mbt)通过一次 ONNX Runtime 执行读取输出类型和维度。完整探测时运行库可能同时保留所有顶层激活值。处理大图时，建议用 `extract` 只请求所需切点。必须加载权重，普通形状推断选项需单独使用。
+
+[Polygraphy 对照测试](../tests/backends/test_fallback_shapes.py)覆盖已保存的输入、零长度输出、标量和过期的形状信息。
 
 ### 折叠常量表达式
 
