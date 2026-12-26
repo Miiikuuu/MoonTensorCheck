@@ -65,6 +65,11 @@ class ModelWalkthrough(unittest.TestCase):
 
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")
+        (sample,) = [i + 1 for i, out in enumerate(results) if "range5.onnx nodes=" in out]
+        graph = json.loads(results[sample])
+        self.assertEqual(graph["inputs"][0]["shape"], [])
+        self.assertEqual(graph["outputs"][0]["shape"], [5])
+        self.assertTrue(json.loads(results[sample + 1])["passed"])
         graphs = [
             json.loads(row)
             for row in results
@@ -157,6 +162,7 @@ class ModelWalkthrough(unittest.TestCase):
                             {
                                 f"python examples/onnxrt/generate.py target/{name.lower()}-demo",
                                 "python examples/onnxrt/limits.py target/limits-demo/original.onnx",
+                                "python examples/onnxrt/limits.py target/graph-demo/range.onnx",
                                 "python examples/shard/demo.py generate target/shard-demo",
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",

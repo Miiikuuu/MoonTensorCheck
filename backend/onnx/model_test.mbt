@@ -79,6 +79,43 @@ test "extract an annotated intermediate and preserve the original graph" {
 }
 
 ///|
+test "clearing inferred shapes keeps types, graph inputs and input aliases" {
+  let model = @onnx.parse(baseline)
+    .annotate([@mtc.spec("positive", "float32", [Fixed(4), Fixed(2)])])
+    .mark_outputs(["sum", "x", "bias"])
+  let cleared = @onnx.parse(model.clear_inferred_shapes().serialize())
+  let info = cleared.info()
+  assert_true(info.inputs[0].shape == Some([Symbol("batch"), Fixed(2)]))
+  assert_true(info.outputs[1].shape == info.inputs[0].shape)
+  assert_true(info.outputs[2].shape == Some([]))
+  assert_eq(info.outputs[0].dtype, "float32")
+  assert_true(info.outputs[0].shape is None)
+  assert_true(info.values.all(t => t.shape is None && t.dtype == "float32"))
+  assert_true(model.info().outputs[0].shape is Some(_))
+  assert_eq(cleared.clear_inferred_shapes().serialize(), cleared.serialize())
+}
+
+///|
+test "a shape probe requests just the cut points and discards stale declarations" {
+  let graph = @onnx.parse(baseline).annotate([
+    @mtc.spec("positive", "float32", [Fixed(4), Fixed(2)]),
+  ])
+  let all = graph.shape_probe().info()
+  assert_eq(all.outputs.length(), 3)
+  let cut = graph.shape_probe(outputs=["sum", "positive"]).info()
+  assert_eq(cut.outputs.length(), 2)
+  assert_eq(cut.outputs[0].name, "sum")
+  assert_eq(cut.outputs[1].name, "positive")
+  assert_true(cut.outputs[1].shape is None)
+  assert_true(cut.values.is_empty())
+  assert_eq(graph.info().values.length(), 1)
+  assert_eq(graph.info().outputs[0].name, "y")
+  for names in [[], ["missing"], ["sum", "sum"]] {
+    ignore(@test.expect_error(() => graph.shape_probe(outputs=names)))
+  }
+}
+
+///|
 test "insertion preserves public names and repeated operands" {
   let model = @onnx.parse(baseline)
   let edited = model.insert(

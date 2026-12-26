@@ -124,6 +124,8 @@ jobs:
             python "$cases/run.py" "$name" --mtc "$cli" --output "$work/$name" --compare-polygraphy
             python -S "$cases/replay.py" "$work" --mtc "$cli" --case "$name"
           done
+          python "$cases/specialize_iris.py" "$work/sklearn-onnx" --mtc "$cli" \
+            --output "$work/iris-static" --compare-polygraphy
       - name: Exercise the external Luna Flow consumer with verified Mooncakes archives
         if: github.event_name == 'workflow_dispatch'
         run: |

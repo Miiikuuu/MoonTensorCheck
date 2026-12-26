@@ -274,12 +274,54 @@ pub fn Model::mark_outputs(
 }
 
 ///|
-/// Build a temporary inference graph with untyped outputs for all layers.
+/// Forget stale top-level output and intermediate shapes after changing
+/// graph inputs. Preserve tensor types, input aliases, initializer shapes
+/// and other metadata. Refill the selected output shapes before export.
+pub fn Model::clear_inferred_shapes(
+  self : Model,
+) -> Model raise @mtc.InputError {
+  let inputs = Map([])
+  for port in self.info.inputs {
+    inputs[port.name] = true
+  }
+  for weight in self.info.initializers {
+    inputs[weight.name] = true
+  }
+  let mut graph = self.graph
+  for tag in [12, 13] {
+    let entries = []
+    for item in graph.all(tag) {
+      let port = item.message()
+      if !inputs.contains(port.text(1)) &&
+        port.sub(2) is Some(kind) &&
+        kind.sub(1) is Some(tensor) &&
+        tensor.one(2) is Some(_) {
+        let unshaped = tensor.replacing(2, [])
+        let updated = kind.replacing(1, [unshaped.nested()])
+        entries.push(port.replacing(2, [updated.nested()]).nested())
+      } else {
+        entries.push(item)
+      }
+    }
+    graph = graph.replacing(tag, entries)
+  }
+  self.edit_graph(graph)
+}
+
+///|
+/// Build a temporary inference graph with untyped outputs for selected
+/// tensors, defaulting to the output of every top-level layer.
 /// Discard old output and intermediate declarations only in this probe,
 /// so a change to an input shape can propagate even across fixed axes.
-pub fn Model::shape_probe(self : Model) -> Model raise @mtc.InputError {
-  let names = self.layer_outputs()
+pub fn Model::shape_probe(
+  self : Model,
+  outputs? : Array[String],
+) -> Model raise @mtc.InputError {
+  let names = outputs.unwrap_or_else(() => self.layer_outputs())
+  guard !names.is_empty() else {
+    raise @mtc.InvalidInput("no shape probe outputs selected")
+  }
   ensure_known(names, self.names())
-  let outputs = select_ports(names, Map([]), allow_untyped=true)
-  self.edit_graph(self.graph.replacing(12, outputs).replacing(13, []))
+  let ports = select_ports(names, Map([]), allow_untyped=true)
+  self.edit_graph(self.graph.replacing(12, ports).replacing(13, []))
 }

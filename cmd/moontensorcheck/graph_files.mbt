@@ -163,6 +163,7 @@ async fn GraphFiles::edit_graph(
   guard !edit.verify &&
     !edit.half &&
     edit.infer != Some(true) &&
+    edit.fallback is None &&
     edit.fold is None else {
     raise @mtc.InvalidInput(
       "--ignore-external-data cannot verify, infer shapes, convert precision or fold constants",

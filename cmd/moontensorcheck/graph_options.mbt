@@ -76,6 +76,24 @@ fn parse_shape_arg(
 }
 
 ///|
+fn parse_graph_shapes(
+  args : ArrayView[String],
+  shapes : Map[String, ReadOnlyArray[@mtc.Dimension]],
+) -> Unit raise @mtc.InputError {
+  guard !args.is_empty() else { raise @mtc.InvalidInput("missing shapes") }
+  for value in args {
+    guard value.rev_split_once(":") is Some((name, dims)) &&
+      !name.is_blank() &&
+      !shapes.contains(name.to_owned()) &&
+      dims.has_prefix("[") &&
+      dims.has_suffix("]") else {
+      raise @mtc.InvalidInput("expected unique NAME:[D,...], got \{value}")
+    }
+    shapes[name.to_owned()] = parse_shape_arg(dims)
+  }
+}
+
+///|
 fn port_option(
   text : String,
   known : Map[String, Bool],

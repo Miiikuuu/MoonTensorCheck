@@ -12,9 +12,44 @@ pub fn infer_shapes(
   if outputs.is_empty() {
     return model
   }
-  let probe = model.shape_probe()
+  let probe = model.shape_probe(outputs~)
   let info = inspect(Memory(probe.serialize()), settings?)
   model.annotate(info.outputs[:])
+}
+
+///|
+/// Specialize a graph to a single sample. By default all top-level layer
+/// outputs are probed. Supply a list of cut points to limit live outputs.
+/// Only types and shapes cross the output FFI boundary. The runtime still
+/// holds each requested tensor for the duration of the call.
+pub fn fallback_inference(
+  model : @onnx.Model,
+  feed : @mtc.Tensors,
+  outputs? : Array[String],
+  settings? : Options,
+) -> @onnx.Model raise @mtc.InputError {
+  let names = outputs.unwrap_or_else(() => model.layer_outputs())
+  let specs = @mtc.from_feed_dict(feed).inputs[:].to_owned()
+  if names.is_empty() {
+    @mtc.check_inputs(model.input_metadata(), feed)
+    return model.annotate(specs)
+  }
+  let probe = model.shape_probe(outputs=names)
+  let config = if settings is Some(x) { x } else { options() }
+  let handle = open_model(Memory(probe.serialize()), config)
+  defer handle.close()
+  let info = handle.info()
+  @mtc.check_inputs(@mtc.metadata(info.inputs[:]), feed)
+  handle.bind_feed(info, feed)
+  ignore(handle.execute())
+  for i, output in info.outputs {
+    let (dtype, shape) = handle.output_info(i, output)
+    if feed.get(output.name) is None {
+      let dims : ReadOnlyArray[@mtc.Dimension] = shape.map(n => Fixed(n))
+      specs.push(@mtc.spec(output.name, dtype.name(), dims[:]))
+    }
+  }
+  model.annotate(specs)
 }
 
 ///|

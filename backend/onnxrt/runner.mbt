@@ -33,14 +33,13 @@ fn Handle::output_info(
 }
 
 ///|
-fn Handle::evaluate(
+// Callers validate names, shapes and types and own reset/close on failure.
+fn Handle::bind_feed(
   self : Handle,
   info : ModelInfo,
   feed : @mtc.Tensors,
-) -> @mtc.IterationResult raise @mtc.InputError {
-  defer self.reset()
+) -> Unit raise @mtc.InputError {
   for i, input in info.inputs {
-    // The base runner has already checked all names, shapes and dtypes.
     let tensor = feed.get(input.name).unwrap()
     let dtype = @mtc.DataType::parse(input.dtype).unwrap()
     let shape = FixedArray::makei(tensor.shape.length(), j => {
@@ -55,6 +54,16 @@ fn Handle::evaluate(
       raise @mtc.InvalidInput("failed to bind \{input.name}")
     }
   }
+}
+
+///|
+fn Handle::evaluate(
+  self : Handle,
+  info : ModelInfo,
+  feed : @mtc.Tensors,
+) -> @mtc.IterationResult raise @mtc.InputError {
+  defer self.reset()
+  self.bind_feed(info, feed)
   let seconds = self.execute()
   let outputs : Array[@mtc.Tensor] = []
   for i, output in info.outputs {
