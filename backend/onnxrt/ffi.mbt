@@ -18,6 +18,14 @@ extern "C" fn Handle::create_session(
 ) -> Unit = "mtc_ort_create_session"
 
 ///|
+#borrow(self, providers)
+extern "C" fn Handle::verify_providers(
+  self : Handle,
+  providers : FixedArray[Int32],
+  device : Int32,
+) -> Unit = "mtc_ort_verify_providers"
+
+///|
 #borrow(self)
 extern "C" fn Handle::error(self : Handle) -> Bytes = "mtc_ort_error"
 

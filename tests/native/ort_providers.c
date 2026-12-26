@@ -6,6 +6,7 @@
 _Noreturn void moonbit_panic(void) { abort(); }
 
 struct OrtStatus { int unused; };
+struct OrtEnv { int unused; };
 struct OrtSessionOptions {
   char order[8];
   size_t count;
@@ -16,6 +17,35 @@ static int reject_update;
 static int reject_append;
 static int live_options;
 static int released_errors;
+static int active_sessions;
+static int active_envs;
+
+static OrtStatus *ORT_API_CALL create_env(OrtLoggingLevel level, const char *logid,
+                                          OrtEnv **out) {
+  assert(level == ORT_LOGGING_LEVEL_ERROR && logid);
+  *out = calloc(1, sizeof(OrtEnv));
+  assert(*out);
+  ++active_envs;
+  return NULL;
+}
+
+static void ORT_API_CALL release_env(OrtEnv *env) {
+  --active_envs;
+  free(env);
+}
+
+static OrtStatus *ORT_API_CALL create_options(OrtSessionOptions **out) {
+  *out = calloc(1, sizeof(OrtSessionOptions));
+  assert(*out);
+  ++active_sessions;
+  return NULL;
+}
+
+static void ORT_API_CALL release_options(OrtSessionOptions *options) {
+  assert(strcmp(options->order, reject_append ? "TGN" : "TGNA") == 0);
+  --active_sessions;
+  free(options);
+}
 
 static const char *ORT_API_CALL message(const OrtStatus *s) {
   assert(s == &failure);
@@ -75,6 +105,10 @@ static OrtStatus *ORT_API_CALL append_generic(
 
 int main(void) {
   OrtApi api = {
+      .CreateEnv = create_env,
+      .ReleaseEnv = release_env,
+      .CreateSessionOptions = create_options,
+      .ReleaseSessionOptions = release_options,
       .GetErrorMessage = message,
       .ReleaseStatus = release_error,
       .CreateCUDAProviderOptions = cuda_create,
@@ -113,6 +147,17 @@ int main(void) {
   assert(!configure_providers(&r, &session, order, 27));
   assert(strcmp(session.order, "TG") == 0 && !live_options && released_errors == 2);
 
+  for (int fail_registration = 0; fail_registration <= 1; ++fail_registration) {
+    reject_append = fail_registration ? 'N' : 0;
+    Runtime probe = {.api = &api, .providers = providers, .provider_count = 5};
+    mtc_ort_verify_providers(&probe, order, 27);
+    assert((!!probe.error[0]) == fail_registration && active_envs == 1);
+    assert(!probe.session && !active_sessions && !live_options);
+    probe.providers = NULL;  // The provider list belongs to this test.
+    mtc_ort_close(&probe);
+    assert(!active_envs);
+  }
+  assert(released_errors == 3);
   reject_append = 0;
   api.CreateCANNProviderOptions = NULL;
   session = (OrtSessionOptions){0};

@@ -306,6 +306,18 @@ static int configure_providers(Runtime *r, OrtSessionOptions *options,
   return 1;
 }
 
+// An ordered list may be advertised by the runtime even when its device
+// libraries cannot be loaded. Check registration separately from inference.
+MOONBIT_FFI_EXPORT void mtc_ort_verify_providers(Runtime *r, const int32_t *providers,
+                                                 int32_t device) {
+  const OrtApi *api = r->api;
+  OrtSessionOptions *options = NULL;
+  if (!ok(r, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "MoonTensorCheck", &r->env)) ||
+      !ok(r, api->CreateSessionOptions(&options))) return;
+  configure_providers(r, options, providers, device);
+  api->ReleaseSessionOptions(options);
+}
+
 // The provider indices and session use the same library handle as the
 // preceding probe. A failed registration never falls through to inference.
 MOONBIT_FFI_EXPORT void mtc_ort_create_session(Runtime *r, moonbit_bytes_t path,

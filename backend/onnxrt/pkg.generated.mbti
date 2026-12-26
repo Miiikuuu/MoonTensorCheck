@@ -22,7 +22,7 @@ pub fn options(provider? : String, providers? : ArrayView[String], device? : Int
 
 pub fn runner(Model, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 
-pub fn runtime(settings? : Options) -> RuntimeInfo raise @moon_tensor_check.InputError
+pub fn runtime(settings? : Options, verify? : Bool) -> RuntimeInfo raise @moon_tensor_check.InputError
 
 // Errors
 

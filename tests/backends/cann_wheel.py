@@ -100,11 +100,15 @@ def check(library, expect_missing_sdk):
     print("ONNX Runtime CANN 1.24.4 advertised CANN and CPU. Five CPU samples matched.")
     if expect_missing_sdk:
         # Explicit CPU priority after CANN must not hide a failed CANN registration.
-        for flags in (["--providers", "cann", "cpu"], ["--provider", "cann"]):
-            proc = run(*args, *flags)
+        for command in (
+            ["inspect", "runtime", "--providers", "cann", "cpu", "--verify"],
+            [*args, "--providers", "cann", "cpu"],
+            [*args, "--provider", "cann"],
+        ):
+            proc = run(*command)
             if proc.returncode != 2 or proc.stdout or "libascendcl.so" not in proc.stderr:
                 raise AssertionError((proc.returncode, proc.stderr, proc.stdout[:256]))
-        print("Missing libascendcl.so stopped both sessions before inference.")
+        print("Missing libascendcl.so stopped registration and both sessions before inference.")
 
 
 def main():
