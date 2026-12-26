@@ -194,10 +194,22 @@ pub fn Model::lint(self : Model) -> LintReport raise @mtc.InputError {
   }
   let domains = Map([])
   for set in g.opsets {
-    if set.version == 0 || domains.contains(set.domain) {
-      d.add("invalid or duplicate opset for domain '\{set.domain}'")
+    if set.version == 0 {
+      d.add("invalid opset for domain '\{set.domain}'")
+    } else if domains.get(set.domain) is Some(previous) {
+      // skl2onnx can repeat an identical import for several pipeline steps.
+      if previous == set.version {
+        d.add(
+          "duplicate opset \{set.version} for domain '\{set.domain}'",
+          warning=true,
+        )
+      } else {
+        d.add(
+          "conflicting opsets \{previous} and \{set.version} for domain '\{set.domain}'",
+        )
+      }
     }
-    domains[set.domain] = true
+    domains[set.domain] = set.version
   }
   if g.ir_version >= 3 && domains.is_empty() {
     d.add("missing opset import")

@@ -13,6 +13,28 @@ from onnx import helper, numpy_helper
 
 
 class GraphInspection(GraphCase):
+    def test_repeated_opset_imports_only_pass_for_the_same_positive_version(self):
+        for version in (17, 16, 0):
+            with self.subTest(version=version):
+                model = onnx.load(self.baseline)
+                model.opset_import.append(helper.make_opsetid("", version))
+                self.save(model, check=version == 17)
+                same = version == 17
+                result = self.report(
+                    "check", "lint", self.model, "--static", status=0 if same else 1
+                )
+                self.assertIs(result["passed"], same)
+                (issue,) = result["lint_entries"]
+                self.assertIn("opset", issue["message"])
+                self.assertEqual(issue["level"], "warning" if same else "exception")
+                path = self.root / f"copy{version}.onnx"
+                self.call(
+                    "surgeon", "sanitize", self.model, "-o", path, status=0 if same else 2
+                )
+                self.assertEqual(path.exists(), same)
+                if same:
+                    self.assertEqual(onnx.load(path).opset_import, model.opset_import)
+
     def test_inspect_layers_attributes_and_weights_without_a_runtime(self):
         args = ["inspect", "model", self.changed, "--show", "layers", "attrs", "weights"]
         meta = self.root / "inputs.json"
