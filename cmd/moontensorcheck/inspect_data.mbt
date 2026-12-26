@@ -26,8 +26,7 @@ async fn inspect_file(
       guard @fs.kind(file) is Regular else {
         raise @mtc.InvalidInput("expected a regular data file")
       }
-      let lower = file.to_lower()
-      if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
+      if binary_tensor_file(file) {
         inspector.push(Outputs(load(file)))
       } else if index_data_file(file, part=files.length() > 1) is Some(reader) {
         defer reader.close()

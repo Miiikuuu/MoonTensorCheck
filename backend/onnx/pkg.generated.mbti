@@ -15,7 +15,11 @@ pub fn graph_snapshot(String, ArrayView[NodeSpec], inputs~ : ArrayView[@common.T
 
 pub fn load_failure(String) -> LintReport
 
+pub fn load_tensor(BytesView, fallback_name? : String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+
 pub fn parse(BytesView) -> Model raise @moon_tensor_check.InputError
+
+pub fn save_tensor(@moon_tensor_check.PackedTensor) -> Bytes raise @moon_tensor_check.InputError
 
 // Errors
 

@@ -7,10 +7,7 @@ async fn eligible_for_index(path : String, part~ : Bool = false) -> Bool {
   // Split outputs normally hold a single iteration. Keep those on the
   // single-read path up to 4 MiB to avoid indexing a row just to reread it.
   let threshold = if part { 4194304L } else { 262144L }
-  let lower = path.to_lower()
-  if lower.has_suffix(".npy") ||
-    lower.has_suffix(".npz") ||
-    @fs.file_size(path) < threshold {
+  if binary_tensor_file(path) || @fs.file_size(path) < threshold {
     return false
   }
   true

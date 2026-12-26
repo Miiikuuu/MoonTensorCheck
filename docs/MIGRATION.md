@@ -49,6 +49,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.39, Python inputs | [Load trusted scripts](INPUT_SCRIPTS.md#english) for generation, inference, lint and INT8 calibration | [Independent MoonBit client](../tests/test_script_api.py), [ONNX Runtime and Polygraphy](../tests/backends/test_loader_script.py) and [TensorRT](../tests/accelerators/test_calibration.py) |
 | v0.40, output-specific checks | [Read Polygraphy comparison options](../README.md#per-output-tolerances) with defaults and named overrides | [CLI parity and saved scores](../tests/test_tolerances.py), [live models](../tests/backends/test_onnxrt.py) and [LPIPS](../tests/perceptual/test_lpips.py) |
 | v0.41, visual diagnostics | [Render offline SVG heatmaps and error scatter plots](ERROR_PLOTS.md#english) from the aligned outputs | [Polygraphy numeric inputs and pooling](../tests/test_plots.py), [live and isolated inference](../tests/backends/test_capture.py), [MoonBit error views](../comparator/error_view_test.mbt) |
+| v0.42, tensor interchange | [Read and write ONNX TensorProto files](TENSORPROTO.md#english) using portable packed APIs or the native CLI | [Check both storage formats against ONNX](../tests/backends/test_tensorproto.py), [wire and precision cases](../backend/onnx/tensor_proto_test.mbt) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -100,6 +101,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.39，脚本输入 | [用可信 Python 脚本](INPUT_SCRIPTS.md#简体中文)生成输入、推理、检查模型和校准 INT8 | [独立 MoonBit 工程](../tests/test_script_api.py)、[ONNX Runtime 和 Polygraphy](../tests/backends/test_loader_script.py)、[TensorRT](../tests/accelerators/test_calibration.py) |
 | v0.40，分输出判定 | [读取 Polygraphy 的比较参数](../README.md#按张量设置容差)，支持默认值和按名称覆盖 | [命令行对照与保存结果](../tests/test_tolerances.py)、[模型推理](../tests/backends/test_onnxrt.py) 和 [LPIPS](../tests/perceptual/test_lpips.py) |
 | v0.41，误差可视化 | [将对齐后的输出绘制为离线 SVG 热力图和散点图](ERROR_PLOTS.md#简体中文) | [Polygraphy 数值对照和分块检查](../tests/test_plots.py)、[推理与进程隔离](../tests/backends/test_capture.py)、[MoonBit 误差读取](../comparator/error_view_test.mbt) |
+| v0.42，张量交换 | [通过打包接口或命令行读写 ONNX TensorProto 文件](TENSORPROTO.md#简体中文) | [与 ONNX 对照两种存储方式](../tests/backends/test_tensorproto.py)、[编码和精度边界](../backend/onnx/tensor_proto_test.mbt) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

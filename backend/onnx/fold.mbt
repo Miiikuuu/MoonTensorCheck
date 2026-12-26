@@ -7,17 +7,7 @@
 
 ///|
 fn initializer(tensor : @mtc.PackedTensor) -> Value {
-  let message : Message = { fields: [], }
-  for dim in tensor.shape {
-    message.fields.push({ tag: 1, value: Number(dim.to_uint64()), })
-  }
-  message.fields.push({
-    tag: 2,
-    value: Number(tensor.dtype.onnx().to_uint64()),
-  })
-  message.fields.push({ tag: 8, value: string_value(tensor.name), })
-  message.fields.push({ tag: 9, value: Blob(tensor.data[:]), })
-  message.nested()
+  tensor_message(tensor).nested()
 }
 
 ///|

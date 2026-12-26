@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.0
+
+- Read and write [standalone ONNX TensorProto files](docs/TENSORPROTO.md#english) with `backend/onnx`. Keep full 64-bit integer payloads in the packed API.
+- Accept a single `.pb` file in the CLI for comparison, conversion, inspection and model replay. Verify 13 numeric and Boolean types against ONNX and replay a live CPU model.
+
 ## 0.41.0
 
 - Add [`--save-heatmaps` and `--save-error-metrics-plot`](docs/ERROR_PLOTS.md#english) to simple comparisons. Write standalone SVGs with deterministic numeric filenames, explicit nonfinite counts and reference coordinates.

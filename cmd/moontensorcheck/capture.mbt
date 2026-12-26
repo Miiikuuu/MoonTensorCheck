@@ -73,9 +73,9 @@ async fn RunCapture::check_paths(
     if !streaming && option != self.blobs {
       let ext = @path.Path(path).extname().to_owned().to_lower()
       guard ext is ("" | ".json") ||
-        (!self.polygraphy && ext is (".npy" | ".npz")) else {
+        (!self.polygraphy && ext is (".npy" | ".npz" | ".pb")) else {
         raise @mtc.InvalidInput(
-          "expected a .json, .npy, .npz or directory output: \{path}",
+          "expected a .json, .npy, .npz, .pb or directory output: \{path}",
         )
       }
     }

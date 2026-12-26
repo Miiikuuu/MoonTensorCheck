@@ -9,7 +9,7 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It reports the first failing output in reference order and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
+Read JSON, NPY, NPZ, ONNX TensorProto and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
 
 [Quick start](#quick-start) · [Three examples](#three-reproducible-examples) · [Model tools](#model-tools) · [MoonBit API](#use-the-moonbit-library) · [Benchmarks](benchmarks/README.md#english)
 
@@ -73,6 +73,7 @@ The comparison library runs independently. Each guide lists the optional depende
 
 | Task | Guides |
 | --- | --- |
+| Inspect or replay a saved ONNX tensor | [TensorProto files and packed API](docs/TENSORPROTO.md#english) |
 | Use an existing preprocessing script | [`--data-loader-script FILE.py[:FUNC]` and the MoonBit loader](docs/INPUT_SCRIPTS.md#english) |
 | Locate a numerical error | [Explore heatmaps and error scatter plots](docs/ERROR_PLOTS.md#english) · [MNIST example](docs/ERROR_PLOTS.md#inspect-the-mnist-regression) |
 | Check a real model regression | [Apply a local patch to ONNX Runtime and check all ten MNIST scores](examples/integrations/onnxruntime-mnist/README.md#english) |
@@ -258,7 +259,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.41.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.42.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -368,7 +369,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，按参考文件顺序定位首个失败输出和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
+支持 JSON、NPY、NPZ、ONNX TensorProto 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
 
 [快速开始](#快速开始) · [三个场景](#三个可复现的场景) · [模型工具](#模型工具) · [MoonBit 接口](#从-moonbit-调用) · [性能基准](benchmarks/README.md#简体中文)
 
@@ -432,6 +433,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 | 任务 | 指南 |
 | --- | --- |
+| 查看或回放 ONNX 张量 | [TensorProto 文件与打包接口](docs/TENSORPROTO.md#简体中文) |
 | 复用已有的预处理脚本 | [`--data-loader-script FILE.py[:FUNC]` 与 MoonBit 接口](docs/INPUT_SCRIPTS.md#简体中文) |
 | 定位误差 | [生成热力图和误差散点图](docs/ERROR_PLOTS.md#简体中文) · [MNIST 示例](docs/ERROR_PLOTS.md#查看-mnist-回归样本) |
 | 接入真实模型回归测试 | [在 ONNX Runtime 本地副本中核对 MNIST 的十个分类分数](examples/integrations/onnxruntime-mnist/README.md#简体中文) |
@@ -617,7 +619,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.41.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.42.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

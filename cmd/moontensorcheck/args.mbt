@@ -28,7 +28,7 @@ let usage =
   #|       moontensorcheck data generate|metadata|check|adapt ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
-  #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
+  #|  Tensor files: .json, .npy, .npz or .pb (ONNX TensorProto). Unnamed arrays use "array".
   #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate] [comparison options]
   #|       moontensorcheck surgeon extract|insert|sanitize MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck surgeon prune|weight-strip|weight-reconstruct MODEL.onnx -o OUTPUT.onnx

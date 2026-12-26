@@ -171,6 +171,10 @@ The oracle is Polygraphy 0.53.6 with NumPy 2.5.5 and float64 inputs. The table s
 - The mean follows the pinned NumPy default buffer size of 8192 and eight-lane pairwise summation. Other array backends or different reduction orders may round differently at a threshold. The differential tests include lengths around 8, 128 and 8192, plus a one-third rounding boundary. The [cross-backend regression test](../comparator/reduction_test.mbt) checks exact float32 results and verdicts at and just below each bound.
 - For up to 65,536 values per channel, [rank selection](../comparator/select.mbt) partitions each private buffer in place. A work budget limits partitioning before sorting the remaining interval. For larger tensors, [bounded selection](../comparator/order.mbt) refines the required ranks using 16 bits at a time. Nonnegative IEEE errors sort in unsigned bit order. A rank pair crossing a bucket boundary uses the maximum below the cut and the minimum above it. Candidate storage stays bounded by 65,536 doubles per channel, plus fixed-size histograms. No values are rounded into buckets. The original input tensors still occupy memory. Additional passes trade bandwidth for bounded workspace.
 
+## ONNX tensor files
+
+The [standalone tensor reader and writer](TENSORPROTO.md#english) extend the data commands for interoperability with ONNX test cases. The format follows [ONNX TensorProto](https://github.com/onnx/onnx/blob/v1.24.0/onnx/onnx.proto#L608-L806). The same MoonBit wire decoder reads initializer payloads and individual files. [Cross-checks](../tests/backends/test_tensorproto.py) use ONNX's tensor helpers and an ONNX Runtime session. A `.pb` file carries one tensor, while a Polygraphy JSON file can preserve runners and iterations.
+
 ## NumPy arrays
 
 The [NumPy adapter](../numpy) is implemented in MoonBit. `load_npy` and `load_npz` accept byte views and return validated `Tensors`. `save_npy` writes one tensor and `save_npz` writes a set. All four raise the library input error for unsupported data. The [differential tests](../tests/test_numpy.py) use actual NumPy files in both directions.

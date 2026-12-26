@@ -275,19 +275,31 @@ fn Message::integers(
   tag : Int32,
 ) -> Array[Int64] raise @mtc.InputError {
   let result = []
-  for value in self.all(tag) {
-    match value {
-      Number(n) => result.push(n.reinterpret_as_int64())
+  self.each_integer(tag, n => result.push(n))
+  result
+}
+
+///|
+// A packed field may hold millions of integers. Decode directly into the
+// destination so conversion does not allocate a second Int64 array.
+fn Message::each_integer(
+  self : Message,
+  tag : Int32,
+  visit : (Int64) -> Unit raise @mtc.InputError,
+) -> Unit raise @mtc.InputError {
+  for field in self.fields {
+    guard field.tag == tag else { continue }
+    match field.value {
+      Number(n) => visit(n.reinterpret_as_int64())
       Blob(data) => {
         let mut pos = 0
         while pos < data.length() {
           let (n, next) = read_varint(data, pos)
-          result.push(n.reinterpret_as_int64())
+          visit(n.reinterpret_as_int64())
           pos = next
         }
       }
       _ => raise @mtc.InvalidInput("ONNX: invalid packed integer field \{tag}")
     }
   }
-  result
 }

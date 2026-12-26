@@ -21,8 +21,7 @@ let data_usage =
 
 ///|
 async fn load_data(path : String, feed~ : Bool = false) -> @mtc.Dataset {
-  let lower = path.to_lower()
-  if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
+  if binary_tensor_file(path) {
     return Outputs(load(path))
   }
   try {
@@ -57,7 +56,7 @@ async fn save_data(
   }
   let rows = @mtc.samples(data)
   guard rows.length() == 1 else {
-    raise @mtc.InvalidInput("select one iteration for .npy or .npz output")
+    raise @mtc.InvalidInput("select one iteration for .npy, .npz or .pb output")
   }
   save(path, rows[0])
 }
