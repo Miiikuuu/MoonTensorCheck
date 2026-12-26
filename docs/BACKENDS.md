@@ -41,7 +41,7 @@ moon run cmd/moontensorcheck -- check accuracy target/mtc-demo/accuracy.json --t
 moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-inf --json
 ```
 
-Cached runs open one model at a time. `--stream` keeps the active sessions open, reads one file at a time and writes each iteration to a separate JSON file in an empty directory. A single multi-sample file still needs to fit in memory. Use `--fail-fast` with streamed directories to skip later files after a failure. Streaming excludes warm-up. A single unchecked runner emits one JSON document per line in streaming JSON mode.
+Cached runs open one model at a time. `--stream` keeps the active sessions open, reads one file at a time and writes each iteration to a separate JSON file in an empty directory. Large JSON input lists and saved run matrices in `--load-inputs` or `--load-outputs` use the [indexed reader](INDEXED_RUNS.md#replay-a-single-file-of-inputs). The active batch and the largest sample still need to fit in memory. Use `--fail-fast` with streamed directories to skip later files after a failure. Streaming excludes warm-up. A single unchecked runner emits one JSON document per line in streaming JSON mode.
 
 ### Use an accelerator
 
@@ -107,7 +107,7 @@ moon run cmd/moontensorcheck -- check accuracy target/mtc-demo/accuracy.json --t
 moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-inf --json
 ```
 
-缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。若一个文件包含多轮数据，仍需为整个文件预留内存。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
+缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。`--load-inputs` 或 `--load-outputs` 传入的大型 JSON 输入列表和运行结果矩阵采用[索引读取](INDEXED_RUNS.md#回放单个输入文件)。内存仍需容纳当前批次和最大单个样本。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
 
 ### 使用加速器
 

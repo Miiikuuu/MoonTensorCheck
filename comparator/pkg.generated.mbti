@@ -8,6 +8,10 @@ import {
 // Values
 pub fn accuracy_stream(compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResult] raise InputError
 
+pub fn check_metric_bound(String, Double) -> Unit raise InputError
+
+pub fn combine_accuracy(ArrayView[String], ArrayView[AccuracyResult]) -> AccuracyResults raise InputError
+
 pub fn compare(Tensors, Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
 pub fn compare_accuracy(RunResults, compare_func? : (Tensors, Tensors) -> Comparison raise InputError, comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResult raise InputError
@@ -15,6 +19,8 @@ pub fn compare_accuracy(RunResults, compare_func? : (Tensors, Tensors) -> Compar
 pub fn compare_indices(Tensors, Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32], matching? : Matching) -> Comparison raise InputError
 
 pub fn compare_lpips(Tensors, Tensors, score~ : (Tensor, Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
+
+pub fn compare_many(RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResults raise InputError
 
 pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
 
@@ -32,7 +38,13 @@ pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
 
+pub fn inspect_accuracy(SavedAccuracy, all? : Bool) -> AccuracySummary raise InputError
+
 pub fn matching(names? : NameMatching, check_shapes? : Bool) -> Matching
+
+pub fn multi_accuracy_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResults] raise InputError
+
+pub fn[T] new_stream((RunResults, Int32, Bool) -> Bool raise InputError, () -> T raise InputError) -> RunStream[T]
 
 pub fn postprocess(RunResults, (Tensors) -> Tensors raise InputError) -> RunResults raise InputError
 
@@ -63,6 +75,21 @@ pub struct AccuracyResult {
   first_iteration : Int32?
   stopped_early : Bool
   pairs : Array[PairResult]
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct AccuracyResults {
+  criteria : Array[String]
+  comparisons : Array[AccuracyResult]
+  passed : Bool
+  stopped_early : Bool
+}
+
+#derive(@json.ToJson)
+pub struct AccuracySummary {
+  aggregation : String
+  passed : Bool
+  pairs : Array[PairSummary]
 }
 
 #derive(@json.FromJson, @json.ToJson)
@@ -99,6 +126,11 @@ pub struct Check {
   rtol : Double?
 }
 pub fn Check::decision(Self) -> Decision?
+
+pub(all) struct CompareFunc {
+  name : String
+  evaluate : (Tensors, Tensors) -> Comparison raise InputError
+}
 
 #derive(@json.FromJson, @json.ToJson)
 pub struct Comparison {
@@ -201,6 +233,20 @@ pub struct PairResult {
 }
 
 #derive(@json.ToJson)
+pub struct PairSummary {
+  reference_index : Int32
+  actual_index : Int32
+  reference : String
+  actual : String
+  passed : Bool
+  matched : Int32
+  mismatched : Int32
+  total : Int32
+  iterations : Array[ScoreIteration]
+  averages : Array[Average]?
+}
+
+#derive(@json.ToJson)
 pub struct Report {
   passed : Bool
   first_failure : String?
@@ -221,6 +267,7 @@ pub fn RunResults::split(Self) -> Iter[Self]
 type RunStream[T]
 pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
 pub fn[T] RunStream::push(Self[T], RunResults, more? : Bool) -> Bool raise InputError
+pub fn[T] RunStream::with_postprocess(Self[T], (Tensors) -> Tensors raise InputError) -> Self[T]
 
 #derive(@json.ToJson)
 pub struct RunValidation {
@@ -262,6 +309,21 @@ pub(all) enum SavedScore {
   Scalar(String, Double, Double)
   Errors(ErrorSummary)
   Verdict(Bool)
+}
+
+#derive(@json.ToJson)
+pub struct ScoreIteration {
+  iteration : Int32
+  passed : Bool
+  outputs : Array[ScoreSummary]
+}
+
+#derive(@json.ToJson)
+pub struct ScoreSummary {
+  name : String
+  passed : Bool
+  metric : MetricDecision?
+  summary : ErrorSummary?
 }
 
 #derive(@json.FromJson, @json.ToJson)

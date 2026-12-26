@@ -99,6 +99,22 @@ pub fn[T] RunStream::push(
 }
 
 ///|
+/// Transform each visited runner output once, before validation, inspection
+/// or comparison. Push into the returned stream and finish it once. No
+/// outputs beyond the first failing sample are transformed on early exit.
+pub fn[T] RunStream::with_postprocess(
+  self : RunStream[T],
+  transform : (Tensors) -> Tensors raise InputError,
+) -> RunStream[T] {
+  let inner = self.inner.with_postprocess(outputs => {
+    transform(outputs) catch {
+      InvalidInput(msg) => raise @comparator.InvalidInput(msg)
+    }
+  })
+  { inner, }
+}
+
+///|
 /// Finalize a nonempty stream exactly once.
 pub fn[T] RunStream::finish(self : RunStream[T]) -> T raise InputError {
   self.inner.finish() catch {

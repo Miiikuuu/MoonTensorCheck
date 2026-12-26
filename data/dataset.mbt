@@ -10,6 +10,16 @@ pub(all) enum Dataset {
 }
 
 ///|
+/// Number of samples, or aligned iterations per runner for a run matrix.
+pub fn Dataset::iteration_count(self : Dataset) -> Int32 {
+  match self {
+    Outputs(_) => 1
+    Inputs(rows) => rows.length()
+    Runs(runs) => runs.iteration_count()
+  }
+}
+
+///|
 /// Return the input sequence, treating one tensor set as one iteration.
 /// An explicit runner is required when a set of results has several.
 pub fn Dataset::samples(

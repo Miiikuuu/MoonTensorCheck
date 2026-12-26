@@ -5,7 +5,7 @@
 /// position. The regular decoder still checks the entire object structure,
 /// metadata, duplicate keys and shapes. Decline escaped keys and extra data
 /// fields so the buffers map one-to-one to tensors in document order.
-fn dense_tensors(text : String) -> Array[@comparator.Tensor]? {
+fn dense_fields(text : String) -> (String, Array[ReadOnlyArray[Double]])? {
   let scanner = @lexbuf.StringScanner(text)
   let metadata = StringBuilder()
   let buffers : Array[ReadOnlyArray[Double]] = []
@@ -29,7 +29,21 @@ fn dense_tensors(text : String) -> Array[@comparator.Tensor]? {
   }
   guard !buffers.is_empty() else { return None }
   metadata.write_view(text[start:])
-  let doc = document(metadata.to_string()) catch { _ => return None }
+  Some((metadata.to_string(), buffers))
+}
+
+///|
+fn dense_tensors(text : String) -> Array[@comparator.Tensor]? {
+  guard dense_fields(text) is Some((metadata, buffers)) else { return None }
+  let doc = document(metadata) catch { _ => return None }
+  doc.attach(buffers)
+}
+
+///|
+fn Document::attach(
+  doc : Document,
+  buffers : Array[ReadOnlyArray[Double]],
+) -> Array[@comparator.Tensor]? {
   guard doc.tensors.length() == buffers.length() &&
     doc.tensors.iter().all(t => t.data.is_empty()) else {
     return None

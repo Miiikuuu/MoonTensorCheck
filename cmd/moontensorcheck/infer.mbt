@@ -2,9 +2,9 @@
 
 ///|
 priv enum Evaluator {
-  Unchecked
+  Unchecked(Postprocess?)
   Validation(@mtc.RunStream[@mtc.RunValidation])
-  Accuracy(@mtc.RunStream[@mtc.AccuracyResult])
+  Accuracy(@mtc.RunStream[@mtc.AccuracyResults])
 }
 
 ///|
@@ -12,17 +12,11 @@ fn InferenceOptions::evaluator(
   self : InferenceOptions,
 ) -> Evaluator raise @mtc.InputError {
   if self.mode.validate {
-    Validation(
-      @mtc.validation_stream(
-        check_nan=self.compare.check_nan,
-        check_inf=self.compare.check_inf,
-        fail_fast=self.mode.fail_fast,
-      ),
-    )
+    Validation(new_validation_stream(self.compare, self.mode))
   } else if self.runners.length() > 1 || !self.load_outputs.is_empty() {
     Accuracy(new_accuracy_stream(self.compare, self.mode))
   } else {
-    Unchecked
+    Unchecked(self.mode.postprocess)
   }
 }
 
@@ -36,7 +30,11 @@ fn Evaluator::consume(
   match self {
     Accuracy(stream) => stream.push(runs, more~)
     Validation(stream) => stream.push(runs, more~)
-    Unchecked => {
+    Unchecked(postprocess) => {
+      let runs = match postprocess {
+        None => runs
+        Some(config) => @mtc.postprocess(runs, outputs => config.apply(outputs))
+      }
       if json {
         println(@json.to_json(runs).stringify())
       } else {
@@ -65,7 +63,7 @@ async fn Evaluator::finish(
   options : InferenceOptions,
 ) -> Int32 {
   match self {
-    Unchecked => 0
+    Unchecked(_) => 0
     Validation(stream) => finish_validation(options.compare, stream.finish())
     Accuracy(stream) =>
       finish_accuracy(options.compare, options.mode, stream.finish())
@@ -124,7 +122,11 @@ async fn infer_streaming(
     None
   }
   let inputs = input_replay(options.load_inputs)
-  let saved = []
+  defer inputs.close()
+  let saved : Array[Replay[@mtc.RunResults]] = []
+  defer (for reader in saved {
+    reader.close()
+  })
   for path in options.load_outputs {
     saved.push(output_replay(path))
   }
@@ -143,28 +145,52 @@ async fn infer_streaming(
       }
     }
     let runs = group.step(feed)
-    let parts = [runs]
-    for reader in saved {
-      parts.push(reader.next())
-      guard reader.more() == more else {
-        raise @mtc.InvalidInput(
-          "saved outputs and inputs have different iteration counts",
-        )
-      }
-    }
+    let (combined, _) = aligned_outputs(saved, index, live=(runs, more))
     if options.save_inputs is Some(path) {
       save_data(iteration_path(path, index), Outputs(feed), options.polygraphy)
     }
     if options.save_outputs is Some(path) {
       save_data(iteration_path(path, index), Runs(runs), options.polygraphy)
     }
-    let combined = if parts.length() == 1 {
-      runs
-    } else {
-      @mtc.join_runs(parts)
-    }
     let proceed = evaluator.consume(combined, options.compare.json, more)
-    if !proceed || !more {
+    if !proceed {
+      inputs.validate_tail()
+      for reader in saved {
+        reader.validate_tail()
+      }
+      break
+    }
+    if !more {
+      break
+    }
+    index += 1
+  }
+}
+
+///|
+// Reading only saved columns needs neither an input loader nor a model.
+// Use the same per-sample checks and early-exit behavior as live streaming.
+async fn compare_saved(
+  options : InferenceOptions,
+  evaluator : Evaluator,
+) -> Unit {
+  let readers : Array[Replay[@mtc.RunResults]] = []
+  defer (for reader in readers {
+    reader.close()
+  })
+  for path in options.load_outputs {
+    readers.push(output_replay(path))
+  }
+  let mut index = 0
+  while true {
+    let (batch, more) = aligned_outputs(readers, index)
+    if !evaluator.consume(batch, options.compare.json, more) {
+      for reader in readers {
+        reader.validate_tail()
+      }
+      break
+    }
+    if !more {
       break
     }
     index += 1
@@ -180,7 +206,9 @@ async fn run_models(args : ArrayView[String]) -> Int32 {
   let options = parse_inference(args)
   defer options.compare.close()
   let evaluator = options.evaluator()
-  if options.streaming {
+  if options.runners.is_empty() {
+    compare_saved(options, evaluator)
+  } else if options.streaming {
     infer_streaming(options, evaluator)
   } else {
     infer_cached(options, evaluator)

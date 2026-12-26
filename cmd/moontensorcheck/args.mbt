@@ -4,6 +4,7 @@
 let usage =
   #|Usage: moontensorcheck REFERENCE ACTUAL [options]
   #|       moontensorcheck run MODEL.onnx... [--load-inputs FILE] [--save-outputs FILE]
+  #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]
   #|       moontensorcheck run [MODEL.onnx] --pyt TRUSTED_MODEL.py [--pyt-device cpu|cuda]
   #|       moontensorcheck run [MODEL.onnx] --tf TRUSTED_MODEL.pb [--tf-outputs NAME=PORT...]
   #|       moontensorcheck plugin list|match|replace|autotune MODEL.onnx [--plugin-dir DIR] [--config FILE]
@@ -33,6 +34,14 @@ let usage =
   #|       moontensorcheck check accuracy REPORT.json [comparison options]
   #|  --save-accuracy-results FILE  Save a complete run comparison for Polygraphy
   #|  --per-sample   Restore per-sample verdicts when rechecking saved averages
+  #|  --postprocess [NAME:]top-K[,axis=N]...  Apply Top-K before all run checks
+  #|    --postprocess-func is an alias. Unspecified outputs keep their values.
+  #|  --compare NAME...  Apply all criteria to each pair (--compare-func is an alias)
+  #|    simple, indices, l2, cosine_similarity, psnr, snr, perceptual_metrics
+  #|    distance_metrics = l2 + cosine_similarity, quality_metrics = psnr + snr
+  #|  --l2-threshold N [NAME:N ...]  Default and/or per-output bounds for --compare
+  #|    Also --cosine-similarity-threshold, --psnr-threshold, --snr-threshold,
+  #|    --lpips-threshold. Put paths before these variable-length options.
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
   #|  --fail-fast      Stop after the first failed pair or validation in a run
   #|  --check-average  Check mean scores across all iterations of a run
@@ -71,6 +80,7 @@ priv struct Options {
   matching : @mtc.Matching?
   runs : RunOptions?
   actual : String?
+  criteria : Criteria
   metric : String?
   perceptual : @lpips.Scorer?
   ranking : Ranking?
@@ -107,6 +117,8 @@ fn parse_args(
   let mut axis = None
   let mut index_tolerance = None
   let index_tolerance_by_name = Map([])
+  let criteria = Criteria::new()
+  let mut postprocess = None
   let mut metric = None
   let mut lpips_model = None
   let mut threshold = None
@@ -129,6 +141,20 @@ fn parse_args(
   let mut json = false
   for i = 0; i < args.length(); i = i + 1 {
     let arg = args[i]
+    let next = comparison_group_end(args, i)
+    if next != i {
+      let values = args[i + 1:next]
+      if is_postprocess(arg) {
+        let config = postprocess.unwrap_or(Postprocess::new())
+        for value in values {
+          config.add(value)
+        }
+        postprocess = Some(config)
+      } else {
+        criteria.consume(arg, values)
+      }
+      continue next
+    }
     match arg {
       "--help" | "-h" => return None
       "--runs" if !recheck => runs = true
@@ -346,6 +372,18 @@ fn parse_args(
       "check accuracy expects one file and only saved-score options",
     )
   }
+  if postprocess is Some(_) {
+    guard runs && !recheck else {
+      raise @mtc.InvalidInput(
+        "--postprocess requires raw outputs from --runs or run",
+      )
+    }
+    guard top_k is None else {
+      raise @mtc.InvalidInput(
+        "choose --postprocess or --top-k to avoid ranking twice",
+      )
+    }
+  }
   let run_options = if runs {
     guard !paths.is_empty() else {
       raise @mtc.InvalidInput("--runs expects a file or iteration directory")
@@ -355,6 +393,7 @@ fn parse_args(
     }
     Some(RunOptions::{
       sources: paths,
+      postprocess,
       recheck,
       save_accuracy,
       validate,
@@ -371,9 +410,25 @@ fn parse_args(
     None
   }
   let ranking = ranking_options(
-    indices, top_k, axis, index_tolerance, index_tolerance_by_name,
+    indices || (criteria.names.contains("indices") && top_k is None),
+    top_k,
+    axis,
+    index_tolerance,
+    index_tolerance_by_name,
   )
-  if ranking is Some(_) &&
+  criteria.check(
+    comparing=runs && !validate,
+    recheck~,
+    has_metric=metric is Some(_) || !no_thresholds,
+    has_simple=!no_bounds,
+    has_ranking=ranking is Some(_),
+    average=check_average == Some(true),
+    fail_fast~,
+    stat~,
+    stat_by_name=check_error_stat_by_name,
+  )
+  if criteria.names.is_empty() &&
+    ranking is Some(_) &&
     (validate || !no_bounds || metric is Some(_) || !no_thresholds) {
     raise @mtc.InvalidInput(
       "ranking cannot be combined with other comparison or validation modes",
@@ -408,26 +463,29 @@ fn parse_args(
       guard paths.length() == 2 else { raise @mtc.InvalidInput(usage) }
     }
   }
-  let perceptual = if metric is Some("lpips") && !recheck {
+  let use_lpips = metric is Some("lpips") ||
+    criteria.names.contains("perceptual_metrics")
+  let perceptual = if use_lpips && !recheck {
     let path = match lpips_model {
       Some(_) => lpips_model
       None => @env.get_env_var("MTC_LPIPS_MODEL")
     }
     guard path is Some(file) && !file.is_blank() else {
       raise @mtc.InvalidInput(
-        "--metric lpips requires --lpips-model FILE or MTC_LPIPS_MODEL",
+        "LPIPS requires --lpips-model FILE or MTC_LPIPS_MODEL",
       )
     }
     Some(@lpips.Scorer::new(File(file)))
   } else {
     guard lpips_model is None else {
       raise @mtc.InvalidInput(
-        "--lpips-model requires --metric lpips and tensor inputs",
+        "--lpips-model requires tensor inputs and --metric lpips or --compare perceptual_metrics",
       )
     }
     None
   }
   Some({
+    criteria,
     perceptual,
     reference: paths[0],
     matching,

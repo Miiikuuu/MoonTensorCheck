@@ -9,7 +9,11 @@ let trt_usage =
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck inspect runtime --trt
   #|       moontensorcheck inspect capability MODEL.onnx
-  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--json]
+  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--save-visual FILE.html] [--json]
+  #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
+  #|       moontensorcheck inspect model MODEL.onnx|REPORT.json --trt --save-visual FILE.html [--json]
+  #|  --save-layer-info FILE             Save the layer inspector, including any statistics
+  #|  --combine-tensor-info FILE         Match a saved first sample to detailed layer ports
   #|  --trt-min-shapes NAME:[D,...]...   Lower bounds
   #|  --trt-opt-shapes NAME:[D,...]...   Optimization point
   #|  --trt-max-shapes NAME:[D,...]...   Upper bounds

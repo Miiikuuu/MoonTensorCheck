@@ -8,6 +8,7 @@ import {
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
   "Miiikuuu/moon_tensor_check/common",
   "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/data",
   "moonbitlang/core/json",
 }
 
@@ -17,6 +18,8 @@ pub fn build(Source, settings? : Options, builder? : Config) -> BuildResult rais
 pub fn calibration(feed? : CalibrationFeed, cache? : Bytes, algorithm? : String, quantile? : Double, regression_cutoff? : Double) -> Calibration raise @moon_tensor_check.InputError
 
 pub fn capability(Source, settings? : Options) -> @json.Json raise @moon_tensor_check.InputError
+
+pub fn combine_tensor_info(@json.Json, @data.Dataset) -> @json.Json raise @moon_tensor_check.InputError
 
 pub fn config(profiles? : ArrayView[Map[String, ShapeRange]], outputs? : OutputSelection, io? : IOConstraints, diagnostics? : Diagnostics, fp16? : Bool, bf16? : Bool, int8? : Bool, calibration? : Calibration, tf32? : Bool, sparse? : Bool, strongly_typed? : Bool, weight_streaming? : Bool, version_compatible? : Bool, refittable? : Bool, precisions? : Map[String, String], precision_constraints? : String, workspace? : Int64, optimization_level? : Int32, timing_iterations? : Int32, preview_features? : ReadOnlyArray[String], verbosity? : String, timing_cache? : String, collect_timing? : Bool, tactics? : @tactics.Replay, collect_tactics? : Bool) -> Config raise @moon_tensor_check.InputError
 
@@ -41,6 +44,8 @@ pub fn runtime(settings? : Options) -> @json.Json raise @moon_tensor_check.Input
 pub fn select_outputs(names? : ArrayView[String], layer_types? : ArrayView[String], exclude? : ArrayView[String]) -> OutputSelection raise @moon_tensor_check.InputError
 
 pub fn shape_range(ReadOnlyArray[Int32], min? : ReadOnlyArray[Int32], max? : ReadOnlyArray[Int32]) -> ShapeRange raise @moon_tensor_check.InputError
+
+pub fn visualize(@json.Json) -> String raise @moon_tensor_check.InputError
 
 // Errors
 

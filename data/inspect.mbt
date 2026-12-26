@@ -50,52 +50,182 @@ pub fn inspect_data(
   histogram~ : Bool = false,
   num_items? : Int32,
 ) -> DataSummary raise @comparator.InputError {
-  if num_items is Some(limit) && limit < -1 {
-    raise @comparator.InvalidInput("num_items must be non-negative or -1")
+  let reader = inspector(all~, histogram~, num_items?)
+  reader.push(dataset)
+  reader.finish()
+}
+
+///|
+priv enum InspectionMode {
+  Ready
+  Inputs
+  Tensors
+  Runs
+  Closed
+}
+
+///|
+/// Consume either a sequence of input sets or a sequence of aligned runs.
+/// Only requested summaries survive a push. Use finish exactly once.
+struct Inspector {
+  mut mode : InspectionMode
+  runs : @comparator.RunStream[DataSummary]
+  mut count : Int32
+  samples : Array[IterationSummary]
+  all : Bool
+  histogram : Bool
+  num_items : Int32?
+}
+
+///|
+/// Start a dataset inspection. A single Outputs batch keeps the "tensors"
+/// label. Multiple tensor sets and explicit Inputs batches form "inputs".
+pub fn inspector(
+  all~ : Bool = false,
+  histogram~ : Bool = false,
+  num_items? : Int32,
+) -> Inspector raise @comparator.InputError {
+  {
+    mode: Ready,
+    runs: inspection_stream(all~, histogram~, num_items?),
+    count: 0,
+    samples: [],
+    all,
+    histogram,
+    num_items,
   }
-  let samples = []
-  let kind = match dataset {
-    Outputs(_) => "tensors"
-    Inputs(_) => "inputs"
-    Runs(_) => "runs"
-  }
-  let runs = dataset.as_runs("inputs")
-  let has_runners = dataset is Runs(_)
-  for i, runner in runs.runners {
-    for j, it in runner.iterations {
-      let tensors = it.outputs
-        .tensors()
-        .map(t => summarize(t, histogram, num_items))
-      samples.push(IterationSummary::{
-        iteration: j,
-        runner_index: if has_runners {
-          Some(i)
-        } else {
-          None
-        },
-        runner: if has_runners {
-          Some(runner.name)
-        } else {
-          None
-        },
-        runtime: it.runtime,
-        tensors,
-      })
-      if !all {
-        break
+}
+
+///|
+/// Append one complete batch. Do not mix run matrices with input feeds.
+/// A rejected batch closes the inspector.
+pub fn Inspector::push(
+  self : Inspector,
+  dataset : Dataset,
+) -> Unit raise @comparator.InputError {
+  let mode = self.mode
+  self.mode = Closed
+  match (mode, dataset) {
+    (Closed, _) =>
+      raise @comparator.InvalidInput("data inspector already closed")
+    (Ready | Runs, Runs(batch)) => {
+      ignore(self.runs.push(batch))
+      self.mode = Runs
+    }
+    (Runs, _) | (_, Runs(_)) =>
+      raise @comparator.InvalidInput("cannot mix run results and input data")
+    _ => {
+      let items = dataset.samples()
+      guard items.length() <= 0x7fffffff - self.count else {
+        raise @comparator.InvalidInput("too many input iterations")
+      }
+      for row in items {
+        if !self.all && !self.samples.is_empty() {
+          break
+        }
+        self.samples.push({
+          iteration: self.samples.length(),
+          runner_index: None,
+          runner: None,
+          runtime: None,
+          tensors: row
+          .tensors()
+          .map(t => summarize(t, self.histogram, self.num_items)),
+        })
+      }
+      self.count += items.length()
+      self.mode = if mode is Ready && dataset is Outputs(_) {
+        Tensors
+      } else {
+        Inputs
       }
     }
   }
-  {
-    kind,
-    runner_count: if has_runners {
-      runs.runners.length()
-    } else {
-      0
-    },
-    iteration_count: runs.iteration_count(),
-    samples,
+}
+
+///|
+/// Return the selected samples with the count of all inspected iterations.
+pub fn Inspector::finish(
+  self : Inspector,
+) -> DataSummary raise @comparator.InputError {
+  let mode = self.mode
+  self.mode = Closed
+  match mode {
+    Closed => raise @comparator.InvalidInput("data inspector already closed")
+    Ready => raise @comparator.InvalidInput("empty data inspection")
+    Runs => self.runs.finish()
+    Inputs | Tensors =>
+      {
+        kind: if mode is Inputs {
+          "inputs"
+        } else {
+          "tensors"
+        },
+        runner_count: 0,
+        iteration_count: self.count,
+        samples: self.samples,
+      }
   }
+}
+
+///|
+fn check_preview(num_items : Int32?) -> Unit raise @comparator.InputError {
+  if num_items is Some(limit) && limit < -1 {
+    raise @comparator.InvalidInput("num_items must be non-negative or -1")
+  }
+}
+
+///|
+/// Summarize aligned batches while retaining only the requested previews.
+/// Results use the same runner-major order as inspect_data, even when a
+/// runner's samples arrive in several files.
+pub fn inspection_stream(
+  all~ : Bool = false,
+  histogram~ : Bool = false,
+  num_items? : Int32,
+) -> @comparator.RunStream[DataSummary] raise @comparator.InputError {
+  check_preview(num_items)
+  let groups : Array[Array[IterationSummary]] = []
+  let mut count = 0
+  @comparator.new_stream(
+    (batch, start, _) => {
+      count = start + batch.iteration_count()
+      if all || start == 0 {
+        for i, runner in batch.runners {
+          if start == 0 {
+            groups.push([])
+          }
+          for j, it in runner.iterations {
+            groups[i].push({
+              iteration: start + j,
+              runner_index: Some(i),
+              runner: Some(runner.name),
+              runtime: it.runtime,
+              tensors: it.outputs
+              .tensors()
+              .map(t => summarize(t, histogram, num_items)),
+            })
+            if !all {
+              break
+            }
+          }
+        }
+      }
+      true
+    },
+    () => {
+      let samples = []
+      for group in groups {
+        samples.append(group)
+      }
+      {
+        kind: "runs",
+        runner_count: groups.length(),
+        iteration_count: count,
+        samples,
+      }
+    },
+  )
 }
 
 ///|

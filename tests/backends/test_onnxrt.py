@@ -16,7 +16,7 @@ import onnxruntime as ort
 from onnx import TensorProto, checker, helper, save_model
 from polygraphy.backend.onnxrt import OnnxrtRunner
 from polygraphy.common import TensorMetadata
-from polygraphy.comparator import Comparator, DataLoader
+from polygraphy.comparator import Comparator, DataLoader, RunResults
 from polygraphy.json import load_json, save_json
 from polygraphy.logger import G_LOGGER
 
@@ -219,6 +219,181 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual(json.loads(offline.stdout), online)
         self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
 
+    def test_live_runner_precedes_each_saved_file_in_both_modes(self):
+        changed = self.work / "changed.json"
+        self.call(
+            "run",
+            self.model,
+            "--name",
+            "reference",
+            "--shape",
+            "x",
+            "4,2",
+            "--iterations",
+            "3",
+            "--save-input-data",
+            self.inputs,
+            "--save-results",
+            self.outputs,
+            "--polygraphy",
+        )
+        self.call(
+            "run",
+            self.changed,
+            "--name",
+            "changed",
+            "--load-input-data",
+            self.inputs,
+            "--save-outputs",
+            changed,
+        )
+        flags = [
+            "--name",
+            "live",
+            "--load-inputs",
+            self.inputs,
+            "--compare",
+            "distance_metrics",
+            "--cosine-similarity-threshold",
+            "-1",
+            "--json",
+        ]
+        cached = json.loads(
+            self.call(
+                "run",
+                self.model,
+                "--load-results",
+                self.outputs,
+                changed,
+                *flags,
+                status=1,
+            )
+        )
+        # Retain the legacy spelling with the live model after a saved result.
+        streamed = json.loads(
+            self.call(
+                "run",
+                "--load-outputs",
+                self.outputs,
+                self.model,
+                "--load-outputs",
+                changed,
+                "--stream",
+                *flags,
+                status=1,
+            )
+        )
+        self.assertEqual(streamed, cached)
+        l2, cosine = cached["comparisons"]
+        self.assertTrue(cosine["passed"])
+        self.assertEqual(
+            [(p["reference"], p["actual"], p["matched"]) for p in l2["pairs"]],
+            [("live", "reference", 3), ("reference", "changed", 0)],
+        )
+        restored = invoke(
+            "run", "--load-outputs", self.outputs, changed, "--metric", "l2", "--json"
+        )
+        self.assertEqual(restored.returncode, 1, restored.stderr)
+        pair = json.loads(restored.stdout)["pairs"][0]
+        self.assertEqual(pair["iterations"], l2["pairs"][1]["iterations"])
+
+    def test_postprocess_prints_indices_and_saves_original_model_outputs(self):
+        raw = self.work / "unranked.json"
+        flags = ["--postprocess", "y:top-1"]
+        output = json.loads(
+            self.call(
+                "run",
+                self.model,
+                "--iterations",
+                "3",
+                "--shape",
+                "x",
+                "4,2",
+                "--save-outputs",
+                raw,
+                "--json",
+                *flags,
+            )
+        )
+        values = json.loads(raw.read_text())["runners"][0]["iterations"]
+        for printed, original in zip(output["runners"][0]["iterations"], values, strict=True):
+            ranks, total = printed["outputs"]["tensors"]
+            scores, saved_total = original["outputs"]["tensors"]
+            self.assertEqual(
+                (scores["name"], scores["shape"], scores["dtype"]), ("y", [4, 2], "float32")
+            )
+            self.assertEqual(
+                (ranks["name"], ranks["shape"], ranks["dtype"]), ("y", [4, 1], "int32")
+            )
+            self.assertEqual(total, saved_total)
+            self.assertEqual(printed["runtime"], original["runtime"])
+            self.assertEqual(
+                ranks["data"], np.array(scores["data"]).reshape(4, 2).argmax(axis=1).tolist()
+            )
+        for stream in (False, True):
+            report = json.loads(
+                self.call(
+                    "run",
+                    self.model,
+                    "--load-outputs",
+                    raw,
+                    "--iterations",
+                    "3",
+                    "--shape",
+                    "x",
+                    "4,2",
+                    *(["--stream"] if stream else []),
+                    "--compare",
+                    "l2",
+                    "simple",
+                    "--json",
+                    *flags,
+                )
+            )
+            self.assertTrue(report["passed"])
+            for result in report["comparisons"]:
+                self.assertEqual(result["pairs"][0]["matched"], 3)
+
+    def test_multiple_criteria_agree_for_cached_streaming_and_output_replay(self):
+        options = [
+            "--json",
+            "--l2-threshold",
+            "0.01",
+            "--cosine-similarity-threshold",
+            "-1",
+            "--compare",
+            "distance_metrics",
+            "simple",
+        ]
+        args = ["run", self.model, self.changed, "--iterations", "3"]
+        expected = None
+        for stream in (False, True):
+            path = self.work / ("parts" if stream else "outputs.json")
+            online = json.loads(
+                self.call(
+                    *args,
+                    *(["--stream"] if stream else []),
+                    "--save-outputs",
+                    path,
+                    *options,
+                    status=1,
+                )
+            )
+            self.assertEqual(online["criteria"], ["l2", "cosine_similarity", "simple"])
+            self.assertEqual([r["passed"] for r in online["comparisons"]], [False, True, False])
+            self.assertEqual([r["pairs"][0]["total"] for r in online["comparisons"]], [3] * 3)
+            if expected is not None:
+                self.assertEqual(online, expected)
+            expected = online
+            replay = invoke("--runs", path, *options)
+            self.assertEqual(replay.returncode, 1, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout), online)
+            if stream:
+                self.assertEqual(len(list(path.glob("*.json"))), 3)
+            else:
+                runs = json.loads(path.read_text())["runners"]
+                self.assertEqual([len(r["iterations"]) for r in runs], [3, 3])
+
     def test_match_renamed_transpose_live_streamed_and_replayed(self):
         # Two real sessions expose the same image with different names
         # and memory layouts. Keep the original outputs in the run file.
@@ -315,6 +490,76 @@ class OnnxRuntime(unittest.TestCase):
         check = report["checks"][0]["report"]["checks"][0]
         self.assertEqual((check["inf_count"], check["nan_count"]), (1, 1))
         self.assertTrue(json.loads(self.call(*args, "--no-check-nan"))["passed"])
+
+    def test_indexed_input_and_output_replay(self):
+        model = self.work / "identity.onnx"
+        identities(model, [("x", TensorProto.FLOAT, ["n"])])
+        arrays = [np.arange(17000 + i, dtype=np.float32) for i in range(4)]
+        for path, key in [(self.inputs, "x"), (self.outputs, "x_out")]:
+            runs = RunResults()
+            runs.add([{key: a} for a in arrays], runner_name="recorded")
+            runs.save(str(path))
+            self.assertGreater(path.stat().st_size, 262144)
+        args = [
+            "run",
+            model,
+            "--name",
+            "current",
+            "--load-inputs",
+            self.inputs,
+            "--load-outputs",
+            self.outputs,
+            "--json",
+        ]
+        cached = json.loads(self.call(*args))
+        self.assertEqual(cached["pairs"][0]["matched"], 4)
+        self.assertEqual(json.loads(self.call(*args, "--stream")), cached)
+
+        # A fail-fast verdict skips later files but still detects damage in
+        # the active file, even when that file is read in several ranges.
+        changed = arrays[0].copy()
+        changed[0] = -1.0
+        bad = RunResults()
+        bad.add([{"x_out": a} for a in [changed, *arrays[1:]]], runner_name="recorded")
+        bad.save(str(self.outputs))
+        short = json.loads(self.call(*args, "--stream", "--fail-fast", status=1))
+        self.assertTrue(short["stopped_early"])
+        self.assertEqual(short["first_iteration"], 0)
+        doc = json.loads(self.outputs.read_text())
+        doc["lst"][0][1][-1]["runtime"] = -1
+        self.outputs.write_text(json.dumps(doc))
+        reason = self.call(*args, "--stream", "--fail-fast", status=2)
+        self.assertIn("iteration 3", reason)
+        self.assertIn("outputs.json", reason)
+
+    def test_feed_list_replay_keeps_order_and_validates_the_active_file(self):
+        model = self.work / "identity-feeds.onnx"
+        identities(model, [("x", TensorProto.FLOAT, ["n"])])
+        arrays = [np.arange(17000 + i, dtype=np.float32) + i for i in range(5)]
+        save_json([{"x": values} for values in arrays], str(self.inputs))
+        save_json([{"x_out": values} for values in arrays], str(self.outputs))
+        native = self.work / "native-feeds.json"
+        converted = invoke("data", "convert", self.inputs, "-o", native)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        flags = ["run", model, "--name", "current", "--load-outputs", self.outputs, "--json"]
+        for feeds in (self.inputs, native):
+            self.assertGreater(feeds.stat().st_size, 262144)
+            args = [*flags, "--load-inputs", feeds]
+            expected = json.loads(self.call(*args))
+            self.assertEqual(expected["pairs"][0]["matched"], 5)
+            self.assertEqual(json.loads(self.call(*args, "--stream")), expected)
+        changed = json.loads(self.outputs.read_text())
+        changed[0] = changed[1]
+        self.outputs.write_text(json.dumps(changed))
+        args = [*flags, "--load-inputs", self.inputs, "--stream", "--fail-fast"]
+        early = json.loads(self.call(*args, status=1))
+        self.assertTrue(early["stopped_early"])
+        broken = json.loads(self.inputs.read_text())
+        broken[-1]["x"]["array"] = "!"
+        self.inputs.write_text(json.dumps(broken))
+        error = self.call(*args, status=2)
+        self.assertIn("input iteration 4", error)
+        self.assertIn(self.inputs.name, error)
 
     def test_fail_fast_never_opens_a_late_broken_sample(self):
         feeds = self.work / "feeds"

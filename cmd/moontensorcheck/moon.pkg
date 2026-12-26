@@ -16,6 +16,7 @@ import {
   "Miiikuuu/moon_tensor_check/backend/tensorrt_rtx" @rtx,
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
   "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/json/reader" @runfile,
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/int",

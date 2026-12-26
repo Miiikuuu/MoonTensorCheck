@@ -5,6 +5,22 @@
 pub using @data {type Dataset}
 
 ///|
+/// Tensor data or a saved accuracy comparison, selected by the root schema.
+pub using @tensor_json {type InspectionSource}
+
+///|
+/// Read a JSON document for inspection. Set feed=true for per-iteration
+/// files where a lone dictionary, even an empty one, is one input.
+pub fn parse_inspection_bytes(
+  input : BytesView,
+  feed? : Bool,
+) -> InspectionSource raise InputError {
+  @tensor_json.parse_inspection_bytes(input, feed?) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
 /// Accept native tensor, input and run documents or Polygraphy NumPy JSON.
 pub fn parse_data(text : String) -> Dataset raise InputError {
   @tensor_json.parse_data(text) catch {
@@ -92,6 +108,61 @@ pub fn inspect_data(
   num_items? : Int32,
 ) -> DataSummary raise InputError {
   @data.inspect_data(dataset, all?, histogram?, num_items?) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Inspect a stream of aligned runs without keeping previous tensor arrays.
+/// By default report only the first sample of each runner, but count every
+/// iteration. Explicit previews are retained in the final report.
+pub fn inspection_stream(
+  all? : Bool,
+  histogram? : Bool,
+  num_items? : Int32,
+) -> RunStream[DataSummary] raise InputError {
+  let inner = @data.inspection_stream(all?, histogram?, num_items?) catch {
+    e => raise input_error(e)
+  }
+  { inner, }
+}
+
+///|
+/// An incremental inspector for either input batches or aligned runs.
+struct DataInspector {
+  inner : @data.Inspector
+}
+
+///|
+/// Keep summaries of selected samples while validating every input batch.
+pub fn data_inspector(
+  all? : Bool,
+  histogram? : Bool,
+  num_items? : Int32,
+) -> DataInspector raise InputError {
+  let inner = @data.inspector(all?, histogram?, num_items?) catch {
+    e => raise input_error(e)
+  }
+  { inner, }
+}
+
+///|
+/// Append a batch, preserving the original input order or runner layout.
+pub fn DataInspector::push(
+  self : DataInspector,
+  data : Dataset,
+) -> Unit raise InputError {
+  self.inner.push(data) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Finish the inspection once. An empty or rejected stream is an error.
+pub fn DataInspector::finish(
+  self : DataInspector,
+) -> DataSummary raise InputError {
+  self.inner.finish() catch {
     e => raise input_error(e)
   }
 }

@@ -12,6 +12,11 @@ pub fn parse_data(text : String) -> @data.Dataset raise @comparator.InputError {
   let value = @core_json.parse(text, reject_duplicate_keys=true) catch {
     e => raise @comparator.InvalidInput("invalid data document: \{e}")
   }
+  decode_data(value)
+}
+
+///|
+fn decode_data(value : Json) -> @data.Dataset raise @comparator.InputError {
   match value {
     Object(fields) if fields.get("runners") is Some(Array(_)) ||
       fields.get("polygraphy_class") is Some(String("RunResults")) =>
@@ -42,6 +47,9 @@ pub fn parse_data_bytes(
     input[:256].find(b"\"lst\"") is Some(_) &&
     packed_bytes(input) is Some(runs) {
     return Runs(runs)
+  }
+  if packed_feed(input) is Some(row) {
+    return Outputs(row)
   }
   let text = @utf8.decode(input) catch {
     _ => raise @comparator.InvalidInput("expected UTF-8 dataset")

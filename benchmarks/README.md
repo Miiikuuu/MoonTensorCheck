@@ -118,14 +118,82 @@ Use `--files-only --formats polygraphy --sizes 1000000 --repeats 7` to write one
 
 ### Iteration directories
 
-After `moon build --release` run `python benchmarks/streaming.py --count 16` on Linux with GNU time and repeat with `--count 64`. Each iteration contains two 100,000-element float64 outputs. Every other sample differs in one element. The benchmark checks the expected average L2, the verdict and equality across file layouts. The table shows median peak RSS in MiB for three independent processes pinned to CPU 6. Each process includes its runtime and library imports.
+Build the current CLI with `moon build --release -j 1`. To compare it with v0.26, set `BASELINE` to that version's native release executable and run the following commands on Linux with GNU time. Omit `--baseline "$BASELINE"` to measure only the current CLI and Polygraphy.
 
-| Iterations | MoonTensorCheck file | MoonTensorCheck directory | Polygraphy file | Polygraphy directory |
-| ---: | ---: | ---: | ---: | ---: |
-| 16 | 61.7 | 8.0 | 97.7 | 45.9 |
-| 64 | 233.7 | 8.1 | 293.2 | 46.2 |
+```sh
+for n in 16 64
+do
+  taskset -c 6 python benchmarks/streaming.py --size 100000 --count "$n" --repeats 6 --baseline "$BASELINE" --csv "trial-$n.csv"
+done
+```
 
-A single JSON file is decoded in full. Directory processing retains file paths and per-iteration diagnostics, so memory still grows with report size.
+Each iteration holds two float64 arrays of 100,000 elements. One element differs on every other iteration. All three tools agreed on the verdict and the average L2 of `1.9073486328125e-06`. Both native versions also returned identical full reports across layouts and trials. The benchmark rotates the six jobs through each position in the execution order. Raw measurements cover [16 iterations](streaming-16.csv) and [64 iterations](streaming-64.csv).
+
+Each cell shows **median peak RSS (MiB) / median wall time (ms)** in six fresh processes, including startup, imports, input parsing, comparison and result serialization. The test used an i7-13700H on Linux x86-64, logical CPU 6, moonc `v1.0.0-rc3+59b6157b9`, Python 3.14.4, NumPy 2.5.5 and Polygraphy 0.53.6.
+
+| Iterations | Layout | v0.26 | v0.27 | Polygraphy |
+| ---: | --- | ---: | ---: | ---: |
+| 16 | One file | 62.9 / 65.658 | 10.7 / 42.584 | 97.9 / 266.623 |
+| 16 | Directory | 9.2 / 37.569 | 10.3 / 36.845 | 46.1 / 254.673 |
+| 64 | One file | 234.9 / 236.721 | 10.6 / 166.210 | 293.3 / 830.346 |
+| 64 | Directory | 9.4 / 143.050 | 10.7 / 142.928 | 46.2 / 706.920 |
+
+The main gain came from [indexing a single large file](../docs/INDEXED_RUNS.md). Directory times were similar and peak RSS increased by 1.1–1.3 MiB here. Memory still depends on the largest aligned batch, the index and the retained diagnostics.
+
+### Input lists
+
+Use `--inputs` to inspect **every** input. The [same setup](#iteration-directories) applies, with `BASELINE` pointing to v0.28. These measurements used the same host, CPU and toolchain. The two layouts contain the same ordered NumPy-backed feed dictionaries generated with Polygraphy. Input `i` holds the 100,000 float64 numbers from `i` to `i + 99999`.
+
+```sh
+for n in 16 64
+do
+  taskset -c 6 python benchmarks/streaming.py --inputs --size 100000 --count "$n" --repeats 6 --baseline "$BASELINE" --csv "feeds-$n.csv"
+done
+```
+
+MoonTensorCheck runs `inspect data PATH --all --json`. The reference iterates Polygraphy's `StreamingDataLoader` and computes the same numeric summaries with NumPy, without retaining earlier arrays in a separate list. All jobs check each iteration's index, dtype, shape, finite count, minimum, maximum and mean against the generated values. The native reports must also match across layouts, versions and trials.
+
+Each cell reports **median peak RSS (MiB) / median wall time (ms)** across six fresh processes, including imports. Raw trials cover [16 iterations](inputs-16.csv) and [64 iterations](inputs-64.csv).
+
+| Iterations | Layout | v0.28 | v0.29 | Polygraphy + NumPy |
+| ---: | --- | ---: | ---: | ---: |
+| 16 | One file | 99.4 / 172.904 | 8.6 / 28.360 | 65.7 / 151.683 |
+| 16 | Directory | 10.1 / 139.577 | 8.6 / 25.188 | 39.2 / 143.335 |
+| 64 | One file | 330.7 / 692.140 | 7.9 / 109.185 | 163.3 / 312.433 |
+| 64 | Directory | 10.2 / 552.596 | 7.6 / 96.704 | 39.3 / 272.817 |
+
+The [input index](../docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs) avoids keeping a full file of decoded feeds. Both layouts also benefit from decoding NumPy payloads directly from bytes. Peak RSS still varies with allocator behavior, active batch size and the requested report. These timings cover saved input inspection only.
+
+### Multiple criteria
+
+[One replay with four criteria](../docs/MULTI_COMPARE.md#english) evaluates L2, cosine similarity, PSNR and SNR for each sample. The [benchmark](multiple.py) uses a single Polygraphy run file with two runners, each returning one 100,000-element float64 vector per iteration. The candidate changes the first element by 1/16, 1/8, 1/4 or 1/2 in rotation. Every grouped report must equal its four separate native reports. Each output score and verdict is also checked against Polygraphy 0.53.6.
+
+```sh
+for n in 16 64
+do
+  taskset -c 6 python benchmarks/multiple.py --size 100000 --count "$n" --repeats 6 --csv "four-$n.csv"
+done
+```
+
+Using the [same host and CPU](#iteration-directories), each cell shows **median peak RSS (MiB) / median wall time (ms)** across six rotating trials. The separate column sums the durations of four sequential CLI processes and takes their largest RSS within each trial. The grouped and Polygraphy columns each use a single process. Raw trials cover [16 iterations](multiple-16.csv) and [64 iterations](multiple-64.csv).
+
+| Iterations | Four separate commands | One grouped command | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| 16 | 10.6 / 183.933 | 10.6 / 47.447 | 98.1 / 301.627 |
+| 64 | 10.7 / 695.453 | 10.8 / 182.719 | 293.6 / 874.006 |
+
+These measurements include process startup, imports, reading, comparison and writing JSON to stdout. The native commands emit full diagnostics and the Python reference emits the scores and verdicts. All measurements exclude generating the file, validating the reports and running a model. Reusing the same decoded outputs avoids reading the file four times. Each comparison still computes its own scores.
+
+#### Independent runner files
+
+Append `--split-runners` to the command above and choose a new CSV path. The v0.32 CLI uses [`run --load-outputs`](../docs/WORKFLOWS.md#compare-separate-result-files) to align two separate files. The Polygraphy process passes a list of two `RunResults.load` objects to `Comparator.compare_accuracy`. The fixture, score validation and trial rotation stay the same. Values are median peak RSS (MiB) / median wall time (ms).
+
+| Iterations | Four separate commands | One grouped command | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| [16](columns-16.csv) | 10.4 / 174.501 | 10.1 / 46.730 | 80.7 / 289.017 |
+| [64](columns-64.csv) | 10.1 / 654.638 | 10.2 / 177.305 | 214.8 / 847.050 |
+
+These results describe this two-file workload. Each additional source can hold a batch in memory, and retained diagnostics grow with the number of comparisons and samples.
 
 ### Synthetic input generation
 
@@ -402,10 +470,18 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 
 [Polygraphy 保存结果](#saved-polygraphy-results)使用同一份真实的 RunResults 文件，包含两个运行器各一组百万元素输出。读取和比较的中位耗时从 177.883 降至 27.465 毫秒，峰值内存从 128.0 降至 46.5 MiB。同轮 Polygraphy 为 124.788 毫秒和 90.6 MiB。
 
-[按轮读取](#iteration-directories)对两个运行器的输出计算平均 L2，每轮各 10 万个 float64 数值。在 Linux 上运行 `python benchmarks/streaming.py --count 64`，三次独立进程的峰值内存中位数为 233.7 MiB（整文件）和 8.1 MiB（分轮目录）。两种方式的完整报告一致。分轮读取仍需保存文件路径和各轮诊断。
+[按轮读取](#iteration-directories)测试让两个运行器每轮各输出 10 万个 float64 元素。每组轮换顺序启动 6 个独立进程，统计峰值内存和总耗时的中位数。64 轮单文件从 v0.26 的 234.9 MiB、236.721 ms 降到 v0.27 的 10.6 MiB、166.210 ms，Polygraphy 为 293.3 MiB、830.346 ms。分轮目录耗时接近，MoonTensorCheck 的内存增加了 1.3 MiB。三个工具的判定和平均 L2 一致，两个原生版本在两种布局下的完整报告也一致。实际内存仍取决于最大对齐批次、索引和保留的诊断结果。原始数据见 [16 轮](streaming-16.csv)和 [64 轮](streaming-64.csv)。
+
+[输入列表](#input-lists)基准用 `--inputs` 查看每一轮的 10 万个 float64 数值，逐轮校验形状、类型、顺序、有限值数量、最小值、最大值和均值。在同一台机器上，64 轮单文件的峰值内存和时间中位数从 v0.28 的 330.7 MiB、692.140 ms 降至 v0.29 的 7.9 MiB、109.185 ms。用 Polygraphy 的 `StreamingDataLoader` 读取并用 NumPy 统计时为 163.3 MiB、312.433 ms。分轮目录下 v0.29 为 7.6 MiB、96.704 ms。每组启动 6 个独立进程，包含启动和导入时间，不涉及模型推理。详见 [16 轮](inputs-16.csv)和 [64 轮](inputs-64.csv)原始记录。
 
 [输入生成](#synthetic-input-generation)用种子 1 生成 100 万个 float64 值。固定在 CPU 6，三种实现交替运行，每种取 4 组、每组 13 次。MoonTensorCheck 的中位耗时从 7.901 降至 5.667 毫秒，Polygraphy 为 6.504 毫秒。基准核对 17 个采样点，另用完整数组验证 12 种类型和多组种子。
 
+
+### 多指标比较
+
+[多指标基准](#multiple-criteria)用同一个文件计算 L2、余弦相似度、PSNR 和 SNR，逐项核对四次单指标命令的完整报告和 Polygraphy 的分数与判定。每轮每个运行器输出 10 万个 float64 数据。64 轮时，四次命令合计耗时中位数为 695.453 ms，单次多指标比较为 182.719 ms，Polygraphy 为 874.006 ms。峰值 RSS 中位数分别为 10.7、10.8 和 293.6 MiB。每组轮换执行 6 次，包含启动、导入、读文件、比较和输出 JSON 的时间。测量范围不含生成样本、验证报告和模型推理。详见 [16 轮](multiple-16.csv)和 [64 轮](multiple-64.csv)原始记录。
+
+加上 `--split-runners` 并使用新的 CSV 文件名，可以测量[按轮对齐两个文件](#independent-runner-files)的开销。v0.32 用 `run --load-outputs` 读取基准和候选文件。Polygraphy 分别加载两个 `RunResults`，再用相同的四个指标比较。64 轮时，单次多指标比较的峰值 RSS 和耗时中位数分别为 10.2 MiB、177.305 ms，Polygraphy 为 214.8 MiB、847.050 ms。每增加一个来源，可能多保留一个批次。诊断信息也会随样本和指标数量增长。详见 [16 轮](columns-16.csv)和 [64 轮](columns-64.csv)原始记录。
 
 ### 输出布局与分位数内存开销
 

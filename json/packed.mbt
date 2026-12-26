@@ -46,7 +46,7 @@ fn decode_packed(
 
 ///|
 /// Skip Base64 bodies before converting UTF-8 metadata to a MoonBit string.
-fn packed_bytes(input : BytesView) -> @comparator.RunResults? {
+fn packed_fields(input : BytesView) -> (String, Array[Payload])? {
   let mut scanner = @lexbuf.BytesScanner(input)
   let meta = @buffer.Buffer()
   let chunks = []
@@ -70,6 +70,12 @@ fn packed_bytes(input : BytesView) -> @comparator.RunResults? {
   guard !chunks.is_empty() else { return None }
   meta.write_bytesview(input[start:])
   let metadata = @utf8.decode(meta.to_bytes()) catch { _ => return None }
+  Some((metadata, chunks))
+}
+
+///|
+fn packed_bytes(input : BytesView) -> @comparator.RunResults? {
+  guard packed_fields(input) is Some((metadata, chunks)) else { return None }
   decode_packed(metadata, chunks)
 }
 

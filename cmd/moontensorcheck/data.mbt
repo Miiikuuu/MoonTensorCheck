@@ -20,12 +20,22 @@ let data_usage =
   #|Use data generate --help for input options. --overwrite only affects tensor names.
 
 ///|
-async fn load_data(path : String) -> @mtc.Dataset {
+async fn load_data(path : String, feed~ : Bool = false) -> @mtc.Dataset {
   let lower = path.to_lower()
   if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
     return Outputs(load(path))
   }
-  @mtc.parse_data_bytes(@fs.read_binary(path)) catch {
+  try {
+    let input = @fs.read_binary(path)
+    if feed {
+      guard @mtc.parse_inspection_bytes(input, feed=true) is Data(batch) else {
+        raise @mtc.InvalidInput("expected input data, got accuracy scores")
+      }
+      batch
+    } else {
+      @mtc.parse_data_bytes(input)
+    }
+  } catch {
     @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
     e => raise @mtc.InvalidInput("\{path}: \{e}")
   }
@@ -86,17 +96,21 @@ fn iteration_path(path : String, index : Int32) -> String {
 }
 
 ///|
+fn data_rows(data : @mtc.Dataset) -> Iter[@mtc.Dataset] raise @mtc.InputError {
+  match data {
+    Runs(runs) => runs.split().map(row => Runs(row))
+    _ => @mtc.samples(data).iter().map(row => Outputs(row))
+  }
+}
+
+///|
 async fn split_data(
   path : String,
   data : @mtc.Dataset,
   polygraphy : Bool,
 ) -> Unit {
   prepare_directory(path)
-  let parts : Iter[@mtc.Dataset] = match data {
-    Runs(runs) => runs.split().map(row => Runs(row))
-    _ => @mtc.samples(data).iter().map(row => Outputs(row))
-  }
-  for i, row in parts.iter2() {
+  for i, row in data_rows(data).iter2() {
     save_data(iteration_path(path, i), row, polygraphy)
   }
 }
@@ -163,11 +177,8 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
         "data metadata expects one source and produces native metadata",
       )
     }
-    let sample = select_data(
-      load_data(paths[0]),
-      runner,
-      Some(iteration.unwrap_or(0)),
-    )
+    let (data, index) = load_iteration(paths[0], iteration.unwrap_or(0))
+    let sample = select_data(data, runner, Some(index))
     let inputs = @mtc.samples(sample)
     let doc = @json.to_json(@mtc.from_feed_dict(inputs[0])).stringify(indent=2)
     @fs.write_text(path, doc + "\n", create_mode=CreateNew)
@@ -176,6 +187,11 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
   if command == "convert" {
     guard paths.length() == 1 else {
       raise @mtc.InvalidInput("data convert expects one file")
+    }
+    if iteration is Some(requested) {
+      let (data, index) = load_iteration(paths[0], requested)
+      save_data(path, select_data(data, runner, Some(index)), polygraphy)
+      return 0
     }
   } else if runner is Some(_) || iteration is Some(_) {
     raise @mtc.InvalidInput(
@@ -186,7 +202,12 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
     guard paths.length() == 1 else {
       raise @mtc.InvalidInput("data split expects one file")
     }
-    split_data(path, load_data(paths[0]), polygraphy)
+    if index_data_file(paths[0]) is Some(reader) {
+      defer reader.close()
+      split_indexed(reader, path, polygraphy)
+    } else {
+      split_data(path, load_data(paths[0]), polygraphy)
+    }
     return 0
   }
   let datasets = []

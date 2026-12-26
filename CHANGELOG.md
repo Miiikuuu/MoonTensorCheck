@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.32.0
+
+- [Compare saved runners side by side](docs/WORKFLOWS.md#compare-separate-result-files) with `run --load-outputs A B` or `--load-results`. Replay aligned iterations from files or directories without a model. Keep `--runs A B` for appending iterations.
+- Share alignment with streamed live inference. Reject unequal iteration counts and changes to each source's own runner order. Accept the input and output file aliases used by Polygraphy.
+- Test the upstream CLI and recorded scores directly. Extend the [multi-criterion benchmark](benchmarks/README.md#multiple-criteria) to independent runner files.
+
+## 0.31.0
+
+- Apply [Top-K rules by output](docs/MULTI_COMPARE.md#postprocess-runner-outputs) before live or saved validation and comparison. Support `--postprocess` and `--postprocess-func` with a default K, named overrides and separate axes. Keep the model outputs saved by `--save-outputs` unchanged.
+- Add `RunStream::with_postprocess` to apply a custom transform once per visited runner and sample across all criteria and pairs. Check early exit, global iteration numbers and parity with Polygraphy and ONNX Runtime.
+
+## 0.30.0
+
+- [Apply multiple comparison criteria](docs/MULTI_COMPARE.md#english) to the same runner outputs in cached, streamed and saved runs. Expand ordered distance and quality groups and support separate per-output thresholds. Complete the current pair before stopping on a failure.
+- Add `compare_many`, `multi_accuracy_stream` and named callbacks. Export all criteria in one Polygraphy `AccuracyResults` file and inspect or recheck native and upstream reports.
+- Verify the number of model calls with a PyTorch forward hook. Check ONNX Runtime replay, model-free LPIPS rechecks and [four-metric performance](benchmarks/README.md#multiple-criteria).
+
+## 0.29.0
+
+- [Read large input lists in batches](docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs) for inspection, metadata checks, splitting, sample extraction, calibration input loading and model replay. Support native `inputs` arrays, Polygraphy feed dictionaries and models without inputs.
+- Add native `open_data_index` and `DataReader` APIs alongside the run-only reader. Reuse direct NumPy payload decoding for individual feed files. Extend the [benchmark](benchmarks/README.md#input-lists) and [runnable example](examples/runs/read/main.mbt) to inputs.
+
+## 0.28.0
+
+- [Inspect saved feeds and accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without runners or raw model outputs. Count every iteration, keep original thresholds and display all saved criteria, including elementwise and boolean verdicts.
+- Add portable `data_inspector` and `inspect_accuracy` APIs. Support the `-a`, `-s`, `-n` aliases and `--line-width` for text previews. Reject mixed input and result directories before printing a partial report.
+
+## 0.27.0
+
+- Read large native and Polygraphy run files in [aligned batches](docs/INDEXED_RUNS.md#english). Reuse this reader for comparisons, validation, inspection, splitting, selected iterations, TensorRT measurements and model replay.
+- Add the native `json/reader` package for random access and the portable `inspection_stream` API for summaries. Allow `inspect data` to read run directories. Validate the active file after an early verdict and remove incomplete splits on errors.
+- Extend the [streaming benchmark](benchmarks/README.md#iteration-directories) to compare wall time, peak RSS and reports from two CLI builds and Polygraphy.
+- Keep the graph overview at the same scale after zooming in or out on narrow screens.
+
+## 0.26.0
+
+- Export a [standalone graph viewer](docs/TRT_VIEWER.md#english) for parsed TensorRT networks and detailed optimized engines, including saved JSON. Follow tensors between layers, inspect profile bounds and compare declared layouts with recorded values.
+- Share the offline renderer with ONNX. Add keyboard navigation, filters for missing and nonfinite measurements, and checks for ambiguous connections. Verify the controls in headless Chromium when available.
+
+## 0.25.0
+
+- Match recorded [tensor measurements](docs/TRT_TENSOR_INFO.md#english) to detailed TensorRT layer inputs and outputs with `inspect model --combine-tensor-info`. Report unmatched names and keep actual sample shapes alongside engine dimensions.
+- Replay a saved layer dump on a CPU. Accept Polygraphy and native results, named outputs and NumPy files. Compare live annotations with Polygraphy on the same engine.
+
 ## 0.24.0
 
 - Mark named or unfused [TensorRT debug tensors](docs/TRT_DIAGNOSTICS.md#english), include them in native and Python-plugin results and cap each inference's raw capture at 8 MiB by default. Allow zero to disable capture.

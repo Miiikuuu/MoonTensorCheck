@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" data-kind="__KIND__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>__TITLE__ · MoonTensorCheck</title>
+<style>
+* { box-sizing: border-box }
+:root {
+  --ink: #162f39; --muted: #536975; --line: #d8e2e5;
+  --accent: #087465; --tint: #e6f6f2; --alert: #aa3a18; --warn: #fff0e9;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+[hidden] { display: none !important }
+body {
+  margin: 0; height: 100vh; height: 100dvh; color: var(--ink);
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+header, nav, .group, .brand, .measurements, .range { display: flex; align-items: center; gap: 10px }
+header, nav { padding: 12px 20px; border-bottom: 1px solid var(--line) }
+header { gap: 18px; min-width: 0 }
+.brand {
+  font-size: 17px; letter-spacing: -.03em; font-weight: 740; padding-right: 18px;
+  border-right: 1px solid var(--line);
+}
+.brand svg { flex: none; width: 30px; height: 30px }
+#title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto }
+#stats, .brand, .group { white-space: nowrap }
+nav { gap: 16px; flex-wrap: wrap; padding-block: 10px }
+button, input, select {
+  border: 1px solid #c7d6da; border-radius: 7px; background: white; color: inherit;
+  font: inherit; line-height: 20px; padding: 6px 11px;
+}
+button, select { cursor: pointer }
+button:not(.node):hover:enabled, select:hover { background: var(--tint); border-color: #90bdb7 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 3px solid #46b4a7; outline-offset: 2px }
+input { width: clamp(200px, 24vw, 360px); min-width: 0 }
+.group { gap: 7px }
+.tools { margin-left: auto }
+#zoom { width: 46px; text-align: center; font-variant-numeric: tabular-nums }
+#in, #out { width: 34px; padding-inline: 0; font-size: 19px }
+small, .muted, #count, code { color: var(--muted); font-size: 12px }
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 28vw, 395px); overflow: hidden }
+#pane {
+  overflow: auto; scrollbar-gutter: stable;
+  background: radial-gradient(#d1dfdf .9px, transparent 1px) 0 0/18px 18px, #f5f9f9;
+}
+#canvas { position: relative; transform-origin: top left }
+#bounds { position: relative; min-width: 100%; min-height: 100%; overflow: hidden }
+#links { position: absolute; inset: 0; overflow: visible; pointer-events: none }
+#links path { stroke: #89a7ac; stroke-width: 1.7; fill: none }
+#links path.hot { stroke: var(--accent); stroke-width: 3 }
+.node {
+  display: grid; align-content: center; gap: 3px; text-align: left; position: absolute; padding: 10px 14px;
+  border-radius: 11px; box-shadow: 0 3px 8px #1427330a, 0 1px 2px #1427330a;
+}
+.node > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.node b { color: var(--accent); font-size: 16px; letter-spacing: -.02em }
+.node small { display: flex; justify-content: space-between; align-items: center; gap: 7px }
+.node small span { overflow: hidden; text-overflow: ellipsis }
+.badge { color: var(--accent); background: var(--tint); border-radius: 5px; padding: 0 6px; font-size: 11px; font-weight: 650 }
+.alert, .badge.alert { color: var(--alert); background: var(--warn) }
+.node.warning { border-color: #db9a75 }
+.node:hover { border-color: var(--accent) }
+.node[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 6px 13px #14273315 }
+.node.dim:not(:hover):not(:focus):not([aria-pressed=true]) { opacity: .38 }
+aside { overflow: auto; background: white; border-left: 1px solid var(--line); padding: 22px 20px; overflow-wrap: anywhere }
+h2 { font-size: 20px; letter-spacing: -.03em; margin: 0 0 3px }
+h3 { margin: 23px 0 7px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted) }
+aside button, .item { display: block; width: 100%; margin: 6px 0; text-align: left; overflow-wrap: anywhere }
+aside button { padding: 8px 10px }
+.item { padding: 6px 0 9px; border-bottom: 1px solid var(--line) }
+.link { border: 0; padding: 3px 5px; font-size: 13px; color: var(--accent) }
+code { display: block; white-space: pre-wrap; font-family: var(--mono); padding-top: 3px }
+.summary { padding: 12px; border-radius: 9px; margin: 14px 0; background: var(--tint) }
+.summary b { color: var(--accent) }
+progress::-webkit-progress-bar { background: #c3e5de; border-radius: 4px }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 4px }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 4px }
+progress { appearance: none; background: #c3e5de; border-radius: 4px; display: block; width: 100%; height: 6px; border: 0; margin: 8px 0; accent-color: var(--accent) }
+.measurements { align-items: flex-start; flex-direction: column; gap: 5px; margin-top: 8px }
+.range { width: 100%; padding: 7px; gap: 4px; border-radius: 6px; background: var(--tint) }
+.range.alert { background: var(--warn) }
+.range span { flex: 1; min-width: 0; font: 12px/1.5 var(--mono) }
+.range small { display: block; font: 11px/1.5 system-ui, sans-serif }
+details { margin-top: 10px }
+summary { cursor: pointer; font-weight: 600 }
+@media (max-width: 900px) {
+  header, nav { padding: 9px 13px; gap: 9px }
+  #stats { display: none }
+  main { grid-template-columns: minmax(0, 1fr) 290px }
+  input { width: 200px }
+}
+@media (max-width: 720px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 53% 47% }
+  aside { border: 0; border-top: 1px solid var(--line); padding: 15px }
+  .brand { font-size: 15px; padding-right: 9px }
+  .brand svg { width: 25px; height: 25px }
+  #title { font-size: 13px }
+  .find { flex: 1 1 100% }
+  input { flex: 1 }
+  #count { min-width: 60px; text-align: right }
+  #filter { min-width: 0; flex: 1; max-width: 160px }
+  button, select { padding-inline: 7px }
+  .tools { gap: 4px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#087465"/>
+      <path d="m6 12 10-6 10 6-10 6z" fill="#fff"/>
+      <path d="m6 16 10 6 10-6M6 20l10 6 10-6" fill="none" stroke="#ace8dc" stroke-width="2" stroke-linejoin="round"/>
+    </svg>MoonTensorCheck
+  </div>
+  <strong id="title"></strong>
+  <span class="muted" id="stats"></span>
+</header>
+<nav aria-label="Graph controls">
+  <div class="group find">
+    <input id="search" type="search" placeholder="Find operator, layer or tensor" aria-label="Search nodes">
+    <button id="next">Next</button>
+    <span id="count" role="status"></span>
+  </div>
+  <select id="filter" aria-label="Filter by measurement" hidden>
+    <option value="all">All layers</option>
+    <option value="measured">Measured</option>
+    <option value="warning">NaN / Inf</option>
+    <option value="missing">Missing data</option>
+  </select>
+  <div class="group tools">
+    <button id="reset">Overview</button>
+    <button id="out" aria-label="Zoom out">−</button>
+    <span id="zoom">100%</span>
+    <button id="in" aria-label="Zoom in">+</button>
+  </div>
+</nav>
+<main>
+  <section id="pane" aria-label="__TITLE__" tabindex="0">
+    <div id="bounds"><div id="canvas">
+      <svg id="links" aria-hidden="true">
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="#518d8b"/></marker></defs>
+      </svg>
+    </div></div>
+  </section>
+  <aside aria-label="Selection" id="details"></aside>
+</main>
+<script type="application/json" id="model">__MODEL__</script>
+<script>__VIEWER_JS__</script>
+</body>
+</html>

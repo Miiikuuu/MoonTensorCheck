@@ -56,7 +56,7 @@ fn Recheck::select(
   let simple = self.is_simple()
   guard !simple ||
     (
-      metric is None &&
+      (metric is None || metric is Some("simple")) &&
       self.threshold is None &&
       self.threshold_by_name.is_empty()
     ) else {

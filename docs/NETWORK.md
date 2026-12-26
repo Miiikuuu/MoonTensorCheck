@@ -6,6 +6,8 @@
 
 Use `convert --convert-to onnx-like-trt-network` to see how the TensorRT parser interpreted a model **before** optimization. The `.onnx` file is for viewing only. It contains TensorRT operator names and omits weight data. Keep the original model for building or inference. To inspect a built plan, use [engine inspection](TENSORRT.md#build-inspect-and-compare).
 
+To view a parsed network or an optimized engine directly in HTML, [export it with `--save-visual`](TRT_VIEWER.md#english).
+
 ### Open a saved network on a CPU
 
 Start at the repository root with a new `target/view` directory. The [two-layer fixture](../examples/trt/network.json) needs only the MoonBit CLI. No SDK, CUDA, ONNX Runtime or Python package is required.
@@ -58,6 +60,8 @@ Apply [I/O datatypes and formats](TRT_IO.md#english) to the final set of ports. 
 ## 简体中文
 
 用 `convert --convert-to onnx-like-trt-network` 查看 TensorRT 解析器在优化前如何理解模型。导出的 `.onnx` **仅供可视化**，包含 TensorRT 专有算子名，不包含权重数据。请保留原模型用于构建或推理。已有引擎的优化结果可从[引擎检查](TENSORRT.md#构建检查和对照)查看。
+
+要直接在 HTML 中查看解析后的网络或优化后的引擎，可[用 `--save-visual` 导出交互图](TRT_VIEWER.md#简体中文)。
 
 ### 在 CPU 上查看已保存的网络
 

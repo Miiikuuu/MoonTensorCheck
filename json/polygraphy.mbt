@@ -73,6 +73,21 @@ fn decode_outputs(
 }
 
 ///|
+fn PolyIteration::decode(
+  self : PolyIteration,
+  name : String,
+  buffers? : Iter[Payload],
+) -> @comparator.IterationResult raise @comparator.InputError {
+  guard self.polygraphy_class == "IterationResult" && self.runner_name == name else {
+    raise @comparator.InvalidInput("inconsistent IterationResult")
+  }
+  {
+    outputs: decode_outputs(self.outputs, buffers?),
+    runtime: runtime_seconds(self.runtime),
+  }
+}
+
+///|
 fn decode_poly_runs(
   value : Json,
   buffers? : Iter[Payload],
@@ -86,20 +101,9 @@ fn decode_poly_runs(
   let runners = runs.lst.mapi((i, pair) => {
     let (name, rows) = pair
     let iterations = ReadOnlyArray::makei(rows.length(), j => {
-      let sample = rows[j]
-      guard sample.polygraphy_class == "IterationResult" &&
-        sample.runner_name == name else {
-        raise @comparator.InvalidInput(
-          "runner \{i}, iteration \{j}: inconsistent IterationResult",
-        )
-      }
-      let outputs = decode_outputs(sample.outputs, buffers?) catch {
+      rows[j].decode(name, buffers?) catch {
         @comparator.InvalidInput(msg) =>
           raise @comparator.InvalidInput("runner \{i}, iteration \{j}: \{msg}")
-      }
-      @comparator.IterationResult::{
-        outputs,
-        runtime: runtime_seconds(sample.runtime),
       }
     })
     @comparator.RunnerResults::{ name, iterations, }

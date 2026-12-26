@@ -76,9 +76,9 @@ The comparison library runs independently. Each guide lists the optional depende
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
 | Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) · [Packed GPU example](examples/trt) |
-| Inspect TensorRT networks | [View a parsed network](docs/NETWORK.md#english) · [Compare intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) · [I/O types and formats](docs/TRT_IO.md#english) · [Channel layouts](docs/TRT_IO.md#run-channel-layouts) |
+| Inspect TensorRT networks | [Trace an engine offline](docs/TRT_VIEWER.md#english) · [View a parsed network](docs/NETWORK.md#english) · [Compare intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) · [I/O types and formats](docs/TRT_IO.md#english) · [Channel layouts](docs/TRT_IO.md#run-channel-layouts) |
 | Manage memory and transfers | [Streamed engine loading](docs/TENSORRT.md#streaming-engine-files) · [Activation and weight budgets](docs/TRT_MEMORY.md#english) · [CUDA arrays and streams](docs/CUDA.md#english) |
-| Diagnose precision loss | [Calibrate INT8](docs/CALIBRATION.md#english) · [Repeat builds and isolate layers](docs/ENGINE_DEBUG.md#english) · [Capture debug tensors](docs/TRT_DIAGNOSTICS.md#english) |
+| Diagnose precision loss | [Calibrate INT8](docs/CALIBRATION.md#english) · [Repeat builds and isolate layers](docs/ENGINE_DEBUG.md#english) · [Capture debug tensors](docs/TRT_DIAGNOSTICS.md#english) · [Layer statistics](docs/TRT_TENSOR_INFO.md#english) |
 | Develop custom operators | [CPU references](docs/PLUGINREF.md#english) · [Match, replace and tune subgraphs](docs/PLUGINS.md#english) · [TensorRT Python plugins](docs/PYTHON_PLUGINS.md#english) |
 | Adapt a model for deployment | [TensorFlow to ONNX or an engine](docs/FRAMEWORKS.md#convert-tensorflow-to-onnx) · [Graph and builder templates](docs/TEMPLATES.md#english) · [Attention and MLP sharding with two simulated CPU ranks](docs/SHARD.md#english) |
 
@@ -151,7 +151,13 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-Pass a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) to `--runs` to process one file at a time. [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
+For two separate exports, [`run --load-outputs baseline.json candidate.json`](docs/WORKFLOWS.md#compare-separate-result-files) compares runners at the same sample index. You can mix a file and an iteration directory. No model is required.
+
+Use `--runs` with a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) or [read a large JSON run in batches](docs/INDEXED_RUNS.md#english). [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
+
+Use [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#english) to check tolerances, L2 distance and cosine similarity in one run. Save all three scores and adjust each threshold later without loading the model. The MoonBit API accepts named callbacks through `@mtc.compare_many` and `@mtc.multi_accuracy_stream`.
+
+To compare the winning class for one output, use [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#postprocess-runner-outputs). All criteria then receive class indices for `scores` and the original values for other outputs.
 
 ### Read and write NumPy files
 
@@ -176,6 +182,8 @@ moon run cmd/moontensorcheck -- inspect data saved.json --all --histogram --num-
 moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.99 --json
 moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
 ```
+
+Use `inspect data` to [review input batches or saved accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without running a model. Add `--all` to see which iterations missed their thresholds. For [large input lists](docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs), the native CLI reads batches directly from the original file.
 
 Use `data concat` to append iterations, `data join` to put runners side by side and `data merge` to combine named tensors within each iteration. See the [data commands](docs/PORTING.md#data-commands) for input formats and collision handling.
 
@@ -237,7 +245,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.24.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.32.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -412,9 +420,9 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
 | 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) · [GPU 原始字节示例](examples/trt) |
-| 查看 TensorRT 网络 | [查看解析后的网络](docs/NETWORK.md#简体中文) · [对照中间输出](docs/NETWORK.md#选择-tensorrt-中间输出) · [输入输出类型和布局](docs/TRT_IO.md#简体中文) · [通道转换](docs/TRT_IO.md#执行通道布局转换) |
+| 查看 TensorRT 网络 | [离线追踪引擎](docs/TRT_VIEWER.md#简体中文) · [查看解析后的网络](docs/NETWORK.md#简体中文) · [对照中间输出](docs/NETWORK.md#选择-tensorrt-中间输出) · [输入输出类型和布局](docs/TRT_IO.md#简体中文) · [通道转换](docs/TRT_IO.md#执行通道布局转换) |
 | 管理内存和传输 | [流式加载引擎](docs/TENSORRT.md#流式加载引擎文件) · [激活值与权重预算](docs/TRT_MEMORY.md#简体中文) · [CUDA 数组与流](docs/CUDA.md#简体中文) |
-| 定位精度损失 | [校准 INT8](docs/CALIBRATION.md#简体中文) · [重复构建并定位问题层](docs/ENGINE_DEBUG.md#简体中文) · [采集调试张量](docs/TRT_DIAGNOSTICS.md#简体中文) |
+| 定位精度损失 | [校准 INT8](docs/CALIBRATION.md#简体中文) · [重复构建并定位问题层](docs/ENGINE_DEBUG.md#简体中文) · [采集调试张量](docs/TRT_DIAGNOSTICS.md#简体中文) · [查看层统计](docs/TRT_TENSOR_INFO.md#简体中文) |
 | 开发自定义算子 | [CPU 参考实现](docs/PLUGINREF.md#简体中文) · [匹配、替换和调优子图](docs/PLUGINS.md#简体中文) · [TensorRT Python 插件](docs/PYTHON_PLUGINS.md#简体中文) |
 | 调整模型以便部署 | [将 TensorFlow 转为 ONNX 或引擎](docs/FRAMEWORKS.md#将-tensorflow-转为-onnx) · [生成改图和引擎构建脚本](docs/TEMPLATES.md#简体中文) · [切分注意力和 MLP，在 CPU 上模拟两个分片](docs/SHARD.md#简体中文) |
 
@@ -487,7 +495,13 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-给 `--runs` 传入[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)可逐个文件读取。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
+基准和候选结果分别保存在不同文件时，用 [`run --load-outputs baseline.json candidate.json`](docs/WORKFLOWS.md#对齐独立结果文件) 按轮对齐两个运行器。也可以一边读文件、一边读分轮目录，整个过程无需加载模型。
+
+`--runs` 可以逐个读取[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)，也可以[分批读取单个大型 JSON 结果文件](docs/INDEXED_RUNS.md#简体中文)。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
+
+用 [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#简体中文) 一次检查容差、L2 距离和余弦相似度。保存三项结果后，无需加载模型就能分别调整阈值。MoonBit 也可以用 `@mtc.compare_many` 和 `@mtc.multi_accuracy_stream` 传入具名比较函数。
+
+如果只关心某个输出的第一名，可以用 [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#运行器输出后处理)。所有指标都会收到 `scores` 的类别下标，其他输出仍用原值。
 
 ### 读写 NumPy 文件
 
@@ -512,6 +526,8 @@ moon run cmd/moontensorcheck -- inspect data saved.json --all --histogram --num-
 moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.99 --json
 moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
 ```
+
+用 `inspect data` 可以直接[查看输入批次和已保存的精度报告](docs/WORKFLOWS.md#查看输入和已保存的精度报告)，无需运行模型。加上 `--all` 可以定位哪些轮次超过了阈值。处理[大型输入列表](docs/INDEXED_RUNS.md#回放单个输入文件)时，原生命令行直接从原文件分批读取。
 
 `data concat` 追加轮次，`data join` 并列运行器，`data merge` 合并每轮的具名张量。输入格式和重名处理参见[数据命令](docs/PORTING.md#data-commands)。
 
@@ -573,7 +589,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.24.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.32.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

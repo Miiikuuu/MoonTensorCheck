@@ -1,0 +1,25 @@
+{
+  "Layers": [
+    {
+      "Name": "activation",
+      "LayerType": "Activation",
+      "Inputs": [
+        {"Name": "logits", "Dimensions": [2], "Format/Datatype": "Float"}
+      ],
+      "Outputs": [
+        {"Name": "scores", "Dimensions": [2], "Format/Datatype": "Float"}
+      ]
+    },
+    {
+      "Name": "winner",
+      "LayerType": "TopK",
+      "Inputs": [
+        {"Name": "scores", "Dimensions": [2], "Format/Datatype": "Float"}
+      ],
+      "Outputs": [
+        {"Name": "label", "Dimensions": [1], "Format/Datatype": "Int32"}
+      ]
+    }
+  ],
+  "Bindings": ["logits", "scores", "label"]
+}
