@@ -241,6 +241,14 @@ old="$base/_build/native/release/build/benchmarks/benchmarks.exe"
 taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000 1000000 --trials 6 --repeats 13 --baseline "$old" --output "$base/validation.csv"
 ```
 
+### Partitioned constant folding
+
+Use the [ONNX Runtime setup](../docs/BACKENDS.md#english) with the native CLI built. Each graph has independent constant Add nodes feeding dynamic Add nodes. The timed interval includes process startup, loading, one folding pass and saving. The driver alternates the two CLIs after a warm-up and reports medians. It checks every saved graph with ONNX checker and verifies every output against NumPy on CPU outside the timed interval.
+
+```sh
+python benchmarks/fold_partitions.py --branches 2 8 --repeats 3
+```
+
 ### Python output callbacks
 
 ```sh
@@ -561,6 +569,14 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 [联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
 
 [单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
+
+### 分区常量折叠
+
+按 [ONNX Runtime 说明](../docs/BACKENDS.md#简体中文)准备环境并构建原生 CLI。每张图中，独立的常量 Add 分别接入动态 Add。计时包括进程启动、模型加载、一轮折叠和写文件。预热后交替运行两个 CLI，报告中位数。每次导出后，在计时区间外运行 ONNX checker，并用 CPU 推理结果逐项对照 NumPy。
+
+```sh
+python benchmarks/fold_partitions.py --branches 2 8 --repeats 3
+```
 
 ### Python 输出回调
 

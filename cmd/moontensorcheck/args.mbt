@@ -34,6 +34,7 @@ let usage =
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--save-external-data FILE]
   #|  --no-save-all-tensors-to-one-file  Use numbered external weight files
   #|  --ignore-external-data        Inspect or edit ONNX structure without weight files
+  #|  --fold-constants [--partitioning basic|recursive]  Sanitize constant branches
   #|       moontensorcheck data generate|metadata|check|adapt|import-onnx|export-onnx ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]

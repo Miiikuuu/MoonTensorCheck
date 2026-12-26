@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn fold_constants(@onnx.Model, settings? : Options, fold_shapes? : Bool, size_threshold? : Int32) -> @onnx.Model raise @moon_tensor_check.InputError
+pub fn fold_constants(@onnx.Model, settings? : Options, fold_shapes? : Bool, size_threshold? : Int32, partitioning? : @onnx.FoldPartitioning, on_failure? : (ReadOnlyArray[String], String) -> Unit) -> @onnx.Model raise @moon_tensor_check.InputError
 
 pub fn infer_shapes(@onnx.Model, settings? : Options) -> @onnx.Model raise @moon_tensor_check.InputError
 
@@ -22,7 +22,7 @@ pub fn options(provider? : String, providers? : ArrayView[String], device? : Int
 
 pub fn runner(Model, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 
-pub fn runtime(settings? : Options) -> RuntimeInfo raise @moon_tensor_check.InputError
+pub fn runtime(settings? : Options, verify? : Bool) -> RuntimeInfo raise @moon_tensor_check.InputError
 
 // Errors
 

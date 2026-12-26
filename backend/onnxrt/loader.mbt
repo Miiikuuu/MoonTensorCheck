@@ -187,14 +187,22 @@ pub struct RuntimeInfo {
 }
 
 ///|
-/// Inspect the selected library without creating an environment or loading
-/// a model. Fail if the selected provider is absent from this runtime build.
-pub fn runtime(settings? : Options) -> RuntimeInfo raise @mtc.InputError {
+/// Inspect the selected library without loading a model. By default, resolve
+/// names only. Set verify=true to also register providers on temporary
+/// session options. A successful registration does not prove node placement.
+pub fn runtime(
+  settings? : Options,
+  verify~ : Bool = false,
+) -> RuntimeInfo raise @mtc.InputError {
   let config = if settings is Some(x) { x } else { options() }
   let handle = probe_native(c_string(config.library))
   defer handle.close()
   handle.check()
   let providers = handle.providers()
-  ignore(config.provider_indices(providers[:]))
+  let indices = config.provider_indices(providers[:])
+  if verify {
+    handle.verify_providers(indices, config.device)
+    handle.check()
+  }
   { version: identifier(handle.version()), providers, }
 }

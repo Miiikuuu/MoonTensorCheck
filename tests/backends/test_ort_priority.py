@@ -42,6 +42,27 @@ class OrtPriority(GraphCase):
             {"version": ort.__version__, "providers": available},
         )
 
+    def test_check_registration_requires_an_explicit_provider_list(self):
+        names = ["cpu"]
+        expected = [CPU]
+        if AZURE in ort.get_available_providers():
+            names.insert(0, "Azure")
+            expected.insert(0, AZURE)
+        result = self.report(
+            "inspect", "runtime", "--providers", *names, "--verify", "--device", "0"
+        )
+        self.assertEqual(result["selected_providers"], expected)
+        self.assertTrue(result["registration_checked"])
+        plan = self.report("inspect", "runtime", "--providers", *names)
+        self.assertNotIn("registration_checked", plan)
+        for flags in [
+            ["--verify"],
+            ["--providers", "cpu", "--device", "0"],
+            ["--providers", "cpu", "--verify", "--verify"],
+            ["--verify", "--providers", "missing", "cpu"],
+        ]:
+            self.call("inspect", "runtime", *flags, status=2)
+
     def test_same_flags_and_outputs_as_polygraphy(self):
         source = ["--data-loader-script", FEEDS, "--onnxrt"]
         for i, level in enumerate(

@@ -87,6 +87,7 @@ let convert_usage =
   #|  --external-data-dir DIR       Read existing data relative to DIR
   #|  --ignore-external-data        Keep weight references without reading external files
   #|  --do-shape-inference          Refresh ONNX graph metadata (--shape-inference)
+  #|  --fold-constants [--partitioning basic|recursive]  Evaluate constant branches
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --save-external-data [FILE]   Split large weights into a sibling file
   #|  --no-save-all-tensors-to-one-file  Use one numbered file per external weight

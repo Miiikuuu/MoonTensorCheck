@@ -78,6 +78,8 @@ moon run cmd/moontensorcheck -- run examples/ascend/changed.onnx --load-inputs e
 
 MoonBit callers can use `let opts = @onnxrt.options(providers=["cuda", "cpu"], device=0)` and preview the priority with `opts.resolve_providers(available)`. The runtime supplies CPU last by default. Placing it earlier requires the runtime's CPU registration export. With `--no-cpu-fallback`, omit CPU from the priority list. Unavailable libraries or registration failures stop the run.
 
+Add `--verify` to try registration on temporary session options without opening a graph. For example, run `moon run cmd/moontensorcheck -- inspect runtime --providers cann cpu --verify --device 0 --json`. Success adds `registration_checked: true`. A missing provider library can fail here even when the build advertises the provider. Only an actual model run checks operator support and device execution.
+
 #### ONNX Runtime CANN
 
 For an ONNX graph on Ascend, select a CANN build via `MTC_ONNXRUNTIME_LIBRARY` and use `--providers cann cpu --device 0`. The [CANN provider](https://onnxruntime.ai/docs/execution-providers/community-maintained/CANN-ExecutionProvider.html#device_id) receives the same device index. Use `--providers cann --no-cpu-fallback` to require full acceleration. For compiled OM models use [AscendCL](ASCEND.md#english).
@@ -186,6 +188,8 @@ moon run cmd/moontensorcheck -- run examples/ascend/changed.onnx --load-inputs e
 `inspect runtime` 根据已加载的动态库解析名称。新增的 `selected_providers` 字段只展示计划，不初始化设备，也不代表节点实际分配。先按全名精确匹配，再忽略大小写，选取运行库列表中第一个包含指定片段的名称。缺失或重复的提供程序都会报错。四档图优化为 `ORT_DISABLE_ALL`、`ORT_ENABLE_BASIC`、`ORT_ENABLE_EXTENDED` 和默认的 `ORT_ENABLE_ALL`，也可简写为 `disabled`、`basic`、`extended` 和 `all`。
 
 MoonBit 中可用 `let opts = @onnxrt.options(providers=["cuda", "cpu"], device=0)` 配置会话，用 `opts.resolve_providers(available)` 预览优先级。运行库默认把 CPU 放在末尾。要把 CPU 提前，运行库须导出 CPU 注册函数。使用 `--no-cpu-fallback` 时请从优先级列表移除 CPU。动态库缺失或注册失败都会中止执行。
+
+加 `--verify` 可在不加载计算图时，用临时会话配置检查注册。例如执行 `moon run cmd/moontensorcheck -- inspect runtime --providers cann cpu --verify --device 0 --json`。成功后返回 `registration_checked: true`。即使安装包列出了提供程序，缺少其依赖库也会在注册时被发现。确认具体算子支持和设备执行仍需运行模型。
 
 #### 通过 ONNX Runtime 使用 CANN
 

@@ -22,6 +22,7 @@ let surgeon_usage =
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
   #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
   #|  --fold-constants              Evaluate pure constant regions in sanitize
+  #|  --partitioning basic|recursive  Isolate failures or retry upstream constant producers
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip data-dependent sizes with Min
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --num-passes N                Limit folding passes (default until stable)
@@ -117,6 +118,7 @@ fn parse_graph_edit(
   let mut infer = None
   let mut verify = false
   let mut fold = false
+  let mut partitioning : @onnx.FoldPartitioning? = None
   let mut half = false
   let mut fold_shapes = true
   let mut per_pass = true
@@ -131,6 +133,15 @@ fn parse_graph_edit(
       "--trim-inputs" => trim_inputs = true
       "--verify" => verify = true
       "--fold-constants" => fold = true
+      "--partitioning" if partitioning is None && i + 1 < args.length() => {
+        partitioning = match args[i + 1] {
+          "basic" => Some(Basic)
+          "recursive" => Some(Recursive)
+          _ =>
+            raise @mtc.InvalidInput("--partitioning expects basic or recursive")
+        }
+        continue i + 2
+      }
       "--fp-to-fp16" | "--convert-to-fp16" => half = true
       "--no-fold-shapes" => fold_shapes = false
       "--no-per-pass-shape-inference" => per_pass = false
@@ -218,7 +229,14 @@ fn parse_graph_edit(
   guard bounds is None || command == "sanitize" else {
     raise @mtc.InvalidInput("setting upper bounds requires surgeon sanitize")
   }
-  guard fold || (fold_shapes && per_pass && passes is None && threshold is None) else {
+  guard fold ||
+    (
+      fold_shapes &&
+      per_pass &&
+      passes is None &&
+      threshold is None &&
+      partitioning is None
+    ) else {
     raise @mtc.InvalidInput("folding options require --fold-constants")
   }
   if command == "insert" {
@@ -263,6 +281,7 @@ fn parse_graph_edit(
     fold: if fold {
       Some({
         fold_shapes,
+        partitioning,
         per_pass: per_pass && infer != Some(false),
         passes,
         threshold,
@@ -367,10 +386,10 @@ fn GraphEdit::select(
 }
 
 ///|
-fn GraphEdit::apply(
+async fn GraphEdit::apply(
   self : GraphEdit,
   source : @onnx.Model,
-) -> @onnx.Model raise @mtc.InputError {
+) -> @onnx.Model {
   let mut model = if self.topological { source.toposort() } else { source }
   if !self.shapes.is_empty() {
     let specs = []

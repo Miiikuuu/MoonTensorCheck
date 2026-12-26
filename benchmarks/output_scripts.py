@@ -5,16 +5,15 @@ import argparse
 import json
 import os
 import statistics
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from time import perf_counter_ns
 
 import numpy as np
+from cli_timing import PROGRAMS, time_cli
 from polygraphy.comparator import AccuracyResults, RunResults
 from polygraphy.logger import G_LOGGER
-from streaming import CLI, ROOT
+from streaming import ROOT
 
 RECORDS = ROOT / "examples/ascend"
 SCRIPT = RECORDS / "mnist_outputs.py"
@@ -39,14 +38,6 @@ def trial(work, cycles, repeats):
     source = work / "mnist.json"
     save(source, cycles)
     count = 11 * cycles
-    programs = {
-        "mtc": [CLI],
-        "polygraphy": [
-            sys.executable,
-            "-c",
-            "from polygraphy.tools import main; raise SystemExit(main())",
-        ],
-    }
     common = [
         "run",
         "--load-outputs",
@@ -58,20 +49,12 @@ def trial(work, cycles, repeats):
         "--save-accuracy-results",
     ]
     env = {**os.environ, "MTC_PYTHON": sys.executable}
-    timings = {name: [] for name in programs}
+    timings = {name: [] for name in PROGRAMS}
     for i in range(repeats + 1):
-        for name in reversed(programs) if i % 2 else programs:
+        for name in reversed(PROGRAMS) if i % 2 else PROGRAMS:
             report = work / f"{name}.json"
             report.unlink(missing_ok=True)
-            start = perf_counter_ns()
-            subprocess.run(
-                [*programs[name], *common, report],
-                env=env,
-                check=True,
-                timeout=120,
-                stdout=subprocess.DEVNULL,
-            )
-            ms = (perf_counter_ns() - start) / 1e6
+            ms = time_cli(name, *common, report, env=env)
             (scores,) = AccuracyResults.load(str(report))
             rows = scores[PAIR]
             if len(rows) != count or any(

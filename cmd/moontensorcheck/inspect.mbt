@@ -4,7 +4,7 @@
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE|DIR [-a] [--histogram] [-s] [-n N] [--line-width N] [--json]
   #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx | --ascend] [--json]
-  #|       moontensorcheck inspect runtime --providers EP... [--json]
+  #|       moontensorcheck inspect runtime --providers EP... [--verify [--device N]] [--json]
   #|       moontensorcheck inspect board --ascend --npu-id N [--chip-id N] [--require-healthy] [--json]
   #|       moontensorcheck inspect model MODEL.om [--device N] [--ascend-raw-names] [--json] [--save-input-metadata FILE]
   #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
@@ -111,19 +111,30 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
 fn inspect_ort_runtime(args : ArrayView[String]) -> Int32 raise @mtc.InputError {
   let backend = BackendOptions::new()
   let mut json = false
+  let mut verify = false
   for i = 0; i < args.length(); {
     match args[i] {
       "--json" if !json => {
         json = true
         continue i + 1
       }
-      "--providers" | "--execution-providers" =>
+      "--verify" if !verify => {
+        verify = true
+        continue i + 1
+      }
+      "--providers" | "--execution-providers" | "--device" =>
         continue backend.consume(args, i)
       _ => raise @mtc.InvalidInput(inspect_usage)
     }
   }
+  guard (!verify || !backend.priority.is_empty()) &&
+    (backend.device is None || verify) else {
+    raise @mtc.InvalidInput(
+      "use --providers with --verify to check registration on a device",
+    )
+  }
   let settings = backend.options()
-  let runtime = @onnxrt.runtime(settings~)
+  let runtime = @onnxrt.runtime(settings~, verify~)
   let selected = if backend.priority.is_empty() {
     None
   } else {
@@ -133,6 +144,9 @@ fn inspect_ort_runtime(args : ArrayView[String]) -> Int32 raise @mtc.InputError 
     let doc = @json.to_json(runtime)
     if selected is Some(names) && doc is Object(fields) {
       fields["selected_providers"] = @json.to_json(names)
+      if verify {
+        fields["registration_checked"] = @json.to_json(true)
+      }
     }
     println(doc.stringify())
   } else {
@@ -142,6 +156,9 @@ fn inspect_ort_runtime(args : ArrayView[String]) -> Int32 raise @mtc.InputError 
     }
     if selected is Some(names) {
       println("Priority: \{names.join(" > ")}")
+      if verify {
+        println("Provider registration succeeded")
+      }
     }
   }
   0

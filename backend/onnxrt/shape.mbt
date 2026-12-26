@@ -18,14 +18,21 @@ pub fn infer_shapes(
 }
 
 ///|
-/// Evaluate the constant regions of a graph in one inference session.
-/// The portable ONNX package determines which operators can be folded.
+/// Evaluate constant regions in one session by default. Partitioned folding
+/// closes each probe session before opening the next one. The portable
+/// ONNX package determines which operators can be folded.
 pub fn fold_constants(
   model : @onnx.Model,
   settings? : Options,
   fold_shapes? : Bool,
   size_threshold? : Int32,
+  partitioning? : @onnx.FoldPartitioning,
+  on_failure? : (ReadOnlyArray[String], String) -> Unit,
 ) -> @onnx.Model raise @mtc.InputError {
+  // Provider setup must not be mistaken for a local operator failure.
+  if partitioning is Some(_) {
+    ignore(runtime(settings?, verify=true))
+  }
   model.fold_constants(
     probe => {
       let session = open_packed(Memory(probe.serialize()), settings?)
@@ -35,5 +42,7 @@ pub fn fold_constants(
     },
     fold_shapes?,
     size_threshold?,
+    partitioning?,
+    on_failure?,
   )
 }
