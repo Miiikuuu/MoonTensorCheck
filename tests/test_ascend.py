@@ -222,11 +222,24 @@ class Ascend(unittest.TestCase):
 
 
 class RecordedAscend(unittest.TestCase):
-    def test_public_mnist_logits_match_polygraphy_and_can_be_rescored_offline(self):
+    def test_mnist_910b4_offline(self):
+        self.check_recording(
+            "910b4", {"ascend-origin": 97, "ascend-fp16": 107}, control_atol="0.05"
+        )
+
+    def test_mnist_950pr_offline(self):
+        self.check_recording(
+            "950pr",
+            {"ascend-origin": 101, "ascend-fp16": 110, "ascend-mixed-bfloat16": 110},
+            control_atol="0.5",
+        )
+
+    def check_recording(self, device, expected, *, control_atol):
         folder = EXAMPLES / "ascend"
-        inputs = folder / "mnist-910b4.json"
+        inputs = folder / f"mnist-{device}.json"
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for limit, status in [("0.0001", 1), ("0.05", 0)]:
+        # The loose threshold is a control for rescoring the same saved outputs.
+        for limit, status in [("0.0001", 1), (control_atol, 0)]:
             with self.subTest(atol=limit):
                 report = work / limit
                 run = subprocess.run(
@@ -255,19 +268,22 @@ class RecordedAscend(unittest.TestCase):
                 result = json.loads(run.stdout)
                 self.assertEqual(result["passed"], status == 0)
                 self.assertTrue(result["finite"])
+                self.assertEqual(result["reference"], "ort-cpu")
                 self.assertEqual(
-                    [r["top1_matches"] for r in result["results"].values()], [11, 11]
+                    {name: row["mismatches"] for name, row in result["results"].items()},
+                    expected if status else dict.fromkeys(expected, 0),
                 )
-                self.assertEqual(
-                    [r["mismatches"] for r in result["results"].values()],
-                    [97, 107] if status else [0, 0],
-                )
-                subprocess.run(
+                for row in result["results"].values():
+                    self.assertEqual(row["iterations"], 11)
+                    self.assertEqual(row["logits"], 110)
+                    self.assertEqual(row["top1_matches"], 11)
+                oracle = subprocess.run(
                     [sys.executable, folder / "check_polygraphy.py", inputs, report],
                     capture_output=True,
                     check=True,
                     timeout=25,
                 )
+                self.assertEqual(json.loads(oracle.stdout), result["results"])
 
 
 class Atc(unittest.TestCase):
