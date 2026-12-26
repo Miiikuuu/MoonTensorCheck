@@ -151,7 +151,7 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-Pass a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) to `--runs` to process one file at a time. [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
+Use `--runs` with a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) or [read a large JSON run in batches](docs/INDEXED_RUNS.md#english). [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
 
 ### Read and write NumPy files
 
@@ -237,7 +237,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.26.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.27.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -487,7 +487,7 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --metric l2 --th
 moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average
 ```
 
-给 `--runs` 传入[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)可逐个文件读取。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
+`--runs` 可以逐个读取[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)，也可以[分批读取单个大型 JSON 结果文件](docs/INDEXED_RUNS.md#简体中文)。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
 
 ### 读写 NumPy 文件
 
@@ -573,7 +573,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.26.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.27.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

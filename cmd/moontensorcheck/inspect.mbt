@@ -2,7 +2,7 @@
 
 ///|
 let inspect_usage =
-  #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
+  #|Usage: moontensorcheck inspect data FILE|RUN_DIR [--all] [--histogram] [--show-values] [--num-items N] [--json]
   #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx] [--json]
   #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--save-visual FILE.html] [--json]
   #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
@@ -109,9 +109,8 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
     }
   }
   guard path is Some(file) else { raise @mtc.InvalidInput(inspect_usage) }
-  let dataset = load_data(file)
   let num_items = if show && limit is None { Some(16) } else { limit }
-  let result = @mtc.inspect_data(dataset, all~, histogram~, num_items?)
+  let result = inspect_file(file, all~, histogram~, num_items?)
   if json {
     println(@json.to_json(result).stringify())
     return 0

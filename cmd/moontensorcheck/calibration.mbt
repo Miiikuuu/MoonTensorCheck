@@ -143,6 +143,7 @@ async fn TrtArgs::calibrator(
     }
   } else {
     let data = input_replay(paths)
+    defer data.close()
     while data.more() {
       feed.push(data.next())
     }

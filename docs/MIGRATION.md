@@ -34,6 +34,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.24, debug tensors | [Named and unfused captures](TRT_DIAGNOSTICS.md#english), per-inference limits and decomposable attention | [Engine exchange and callback tests](../tests/accelerators/test_diagnostics.py), [SDK attention test](../tests/accelerators/attention.cpp) and [CPU limits](../tests/native/trt_debug.cpp) |
 | v0.25, layer statistics | [Combine recorded values with engine layers](TRT_TENSOR_INFO.md#english), with live and offline inspection | [Saved inspector tests](../tests/test_trt_tensor_info.py) and [Polygraphy engine checks](../tests/accelerators/test_tensor_info.py) |
 | v0.26, TensorRT graph viewer | [Interactive network and engine graphs](TRT_VIEWER.md#english) with offline replay, profile ranges and measurements | [Browser and CLI tests](../tests/test_trt_viewer.py) and [Polygraphy graph data](../tests/accelerators/test_viewer.py) |
+| v0.27, run files | [Seekable iteration reads and streamed summaries](INDEXED_RUNS.md#english) for single JSON files and directories | [Differential tests](../tests/test_indexed_runs.py), [model replay](../tests/backends/test_onnxrt.py) and [time and memory](../benchmarks/README.md#iteration-directories) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -70,6 +71,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.24 调试张量 | [按名称或未融合张量采集](TRT_DIAGNOSTICS.md#简体中文)，限制单轮字节数并允许注意力内核回退 | 验证双向引擎交换、逐轮清理、插件、混合推理及注意力层配置 |
 | v0.25 层统计 | [将实测张量与引擎层对应](TRT_TENSOR_INFO.md#简体中文)，可在 CPU 上复查保存的结果 | [离线测试](../tests/test_trt_tensor_info.py)和[同一引擎的 Polygraphy 对照](../tests/accelerators/test_tensor_info.py) |
 | v0.26 TensorRT 图查看器 | [交互查看网络与引擎](TRT_VIEWER.md#简体中文)，支持离线回放、优化配置与实测统计 | [浏览器与命令行测试](../tests/test_trt_viewer.py)，[对照 Polygraphy 图数据](../tests/accelerators/test_viewer.py) |
+| v0.27 分轮读取 | [按位置读取单个 JSON 中的多轮结果](INDEXED_RUNS.md#简体中文)，汇总文件及目录的统计 | [两种格式和目录对照](../tests/test_indexed_runs.py)、[模型回放](../tests/backends/test_onnxrt.py)与[时间和峰值内存](../benchmarks/README.md#iteration-directories) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

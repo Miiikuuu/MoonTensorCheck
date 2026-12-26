@@ -18,6 +18,8 @@ pub fn input_cache(Dataset, runner? : Int32) -> DataLoaderCache raise @comparato
 
 pub fn inspect_data(Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> DataSummary raise @comparator.InputError
 
+pub fn inspection_stream(all? : Bool, histogram? : Bool, num_items? : Int32) -> @comparator.RunStream[DataSummary] raise @comparator.InputError
+
 pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults raise @comparator.InputError
 
 pub fn merge(ArrayView[Dataset], overwrite? : Bool) -> Dataset raise @comparator.InputError

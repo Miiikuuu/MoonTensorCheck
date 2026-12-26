@@ -124,7 +124,11 @@ async fn infer_streaming(
     None
   }
   let inputs = input_replay(options.load_inputs)
-  let saved = []
+  defer inputs.close()
+  let saved : Array[Replay[@mtc.RunResults]] = []
+  defer (for reader in saved {
+    reader.close()
+  })
   for path in options.load_outputs {
     saved.push(output_replay(path))
   }
@@ -164,7 +168,14 @@ async fn infer_streaming(
       @mtc.join_runs(parts)
     }
     let proceed = evaluator.consume(combined, options.compare.json, more)
-    if !proceed || !more {
+    if !proceed {
+      inputs.validate_tail()
+      for reader in saved {
+        reader.validate_tail()
+      }
+      break
+    }
+    if !more {
       break
     }
     index += 1

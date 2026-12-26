@@ -50,9 +50,7 @@ pub fn inspect_data(
   histogram~ : Bool = false,
   num_items? : Int32,
 ) -> DataSummary raise @comparator.InputError {
-  if num_items is Some(limit) && limit < -1 {
-    raise @comparator.InvalidInput("num_items must be non-negative or -1")
-  }
+  check_preview(num_items)
   let samples = []
   let kind = match dataset {
     Outputs(_) => "tensors"
@@ -96,6 +94,66 @@ pub fn inspect_data(
     iteration_count: runs.iteration_count(),
     samples,
   }
+}
+
+///|
+fn check_preview(num_items : Int32?) -> Unit raise @comparator.InputError {
+  if num_items is Some(limit) && limit < -1 {
+    raise @comparator.InvalidInput("num_items must be non-negative or -1")
+  }
+}
+
+///|
+/// Summarize aligned batches while retaining only the requested previews.
+/// Results use the same runner-major order as inspect_data, even when a
+/// runner's samples arrive in several files.
+pub fn inspection_stream(
+  all~ : Bool = false,
+  histogram~ : Bool = false,
+  num_items? : Int32,
+) -> @comparator.RunStream[DataSummary] raise @comparator.InputError {
+  check_preview(num_items)
+  let groups : Array[Array[IterationSummary]] = []
+  let mut count = 0
+  @comparator.new_stream(
+    (batch, start, _) => {
+      count = start + batch.iteration_count()
+      if all || start == 0 {
+        for i, runner in batch.runners {
+          if start == 0 {
+            groups.push([])
+          }
+          for j, it in runner.iterations {
+            groups[i].push({
+              iteration: start + j,
+              runner_index: Some(i),
+              runner: Some(runner.name),
+              runtime: it.runtime,
+              tensors: it.outputs
+              .tensors()
+              .map(t => summarize(t, histogram, num_items)),
+            })
+            if !all {
+              break
+            }
+          }
+        }
+      }
+      true
+    },
+    () => {
+      let samples = []
+      for group in groups {
+        samples.append(group)
+      }
+      {
+        kind: "runs",
+        runner_count: groups.length(),
+        iteration_count: count,
+        samples,
+      }
+    },
+  )
 }
 
 ///|

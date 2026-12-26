@@ -1,0 +1,21 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/json/reader"
+
+import {
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub async fn open_index(String, min_bytes? : Int64) -> Reader?
+
+// Errors
+
+// Types and methods
+type Reader
+pub fn Reader::close(Self) -> Unit
+pub fn Reader::iteration_count(Self) -> Int32
+pub async fn Reader::read(Self, Int32, max_iterations? : Int32) -> @comparator.RunResults
+
+// Type aliases
+
+// Traits

@@ -17,7 +17,10 @@ struct RunStream[T] {
 }
 
 ///|
-fn[T] new_stream(
+/// Create a batch consumer with shared runner validation and lifecycle
+/// checks. The callback receives the batch, the global iteration offset and
+/// whether further batches are expected. Return false to stop the stream.
+pub fn[T] new_stream(
   consume : (RunResults, Int32, Bool) -> Bool raise InputError,
   complete : () -> T raise InputError,
 ) -> RunStream[T] {

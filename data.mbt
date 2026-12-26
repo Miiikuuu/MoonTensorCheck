@@ -97,5 +97,20 @@ pub fn inspect_data(
 }
 
 ///|
+/// Inspect a stream of aligned runs without keeping previous tensor arrays.
+/// By default report only the first sample of each runner, but count every
+/// iteration. Explicit previews are retained in the final report.
+pub fn inspection_stream(
+  all? : Bool,
+  histogram? : Bool,
+  num_items? : Int32,
+) -> RunStream[DataSummary] raise InputError {
+  let inner = @data.inspection_stream(all?, histogram?, num_items?) catch {
+    e => raise input_error(e)
+  }
+  { inner, }
+}
+
+///|
 /// Draw reproducible standard normal values for synthetic numeric tensors.
 pub using @data {normal_sampler}

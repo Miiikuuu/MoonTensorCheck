@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+- Read large native and Polygraphy run files in [aligned batches](docs/INDEXED_RUNS.md#english). Reuse this reader for comparisons, validation, inspection, splitting, selected iterations, TensorRT measurements and model replay.
+- Add the native `json/reader` package for random access and the portable `inspection_stream` API for summaries. Allow `inspect data` to read run directories. Validate the active file after an early verdict and remove incomplete splits on errors.
+- Extend the [streaming benchmark](benchmarks/README.md#iteration-directories) to compare wall time, peak RSS and reports from two CLI builds and Polygraphy.
+- Keep the graph overview at the same scale after zooming in or out on narrow screens.
+
 ## 0.26.0
 
 - Export a [standalone graph viewer](docs/TRT_VIEWER.md#english) for parsed TensorRT networks and detailed optimized engines, including saved JSON. Follow tensors between layers, inspect profile bounds and compare declared layouts with recorded values.

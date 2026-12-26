@@ -1,0 +1,12 @@
+import {
+  "Miiikuuu/moon_tensor_check" @mtc,
+  "Miiikuuu/moon_tensor_check/json/reader",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")

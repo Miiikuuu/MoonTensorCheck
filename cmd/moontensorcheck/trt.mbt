@@ -329,7 +329,8 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       raise @mtc.InvalidInput("missing TensorRT layer inspector")
     }
     let first = iteration_files([file], arrays=true)[0]
-    fields["inspector"] = @trt.combine_tensor_info(inspector, load_data(first))
+    let (data, _) = load_iteration(first, 0)
+    fields["inspector"] = @trt.combine_tensor_info(inspector, data)
   }
   save_trt_inspection(report, metadata, dump, visual)
   if json {

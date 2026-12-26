@@ -11,6 +11,37 @@ fn sample(
 }
 
 ///|
+test "inspection streams keep runner order and count unreported samples" {
+  let a = sample(2)
+  let b = sample(3)
+  let runs = @moon_tensor_check.from_runs([
+    { name: "same", iterations: [a, b, a], },
+    { name: "same", iterations: [b, a, b], },
+  ])
+  for all in [false, true] {
+    let stream = @moon_tensor_check.inspection_stream(
+      all~,
+      histogram=true,
+      num_items=1,
+    )
+    for row in runs.split() {
+      assert_true(stream.push(row))
+    }
+    let expected = @moon_tensor_check.inspect_data(
+      Runs(runs),
+      all~,
+      histogram=true,
+      num_items=1,
+    )
+    assert_eq(@json.to_json(stream.finish()), @json.to_json(expected))
+    ignore(@test.expect_error(() => stream.push(runs)))
+  }
+  ignore(
+    @test.expect_error(() => @moon_tensor_check.inspection_stream(num_items=-2)),
+  )
+}
+
+///|
 test "runs round trip with repeated names, timings and postprocessing" {
   let a = sample(2)
   let b = sample(3)

@@ -16,7 +16,7 @@ import onnxruntime as ort
 from onnx import TensorProto, checker, helper, save_model
 from polygraphy.backend.onnxrt import OnnxrtRunner
 from polygraphy.common import TensorMetadata
-from polygraphy.comparator import Comparator, DataLoader
+from polygraphy.comparator import Comparator, DataLoader, RunResults
 from polygraphy.json import load_json, save_json
 from polygraphy.logger import G_LOGGER
 
@@ -315,6 +315,47 @@ class OnnxRuntime(unittest.TestCase):
         check = report["checks"][0]["report"]["checks"][0]
         self.assertEqual((check["inf_count"], check["nan_count"]), (1, 1))
         self.assertTrue(json.loads(self.call(*args, "--no-check-nan"))["passed"])
+
+    def test_indexed_input_and_output_replay(self):
+        model = self.work / "identity.onnx"
+        identities(model, [("x", TensorProto.FLOAT, ["n"])])
+        arrays = [np.arange(17000 + i, dtype=np.float32) for i in range(4)]
+        for path, key in [(self.inputs, "x"), (self.outputs, "x_out")]:
+            runs = RunResults()
+            runs.add([{key: a} for a in arrays], runner_name="recorded")
+            runs.save(str(path))
+            self.assertGreater(path.stat().st_size, 262144)
+        args = [
+            "run",
+            model,
+            "--name",
+            "current",
+            "--load-inputs",
+            self.inputs,
+            "--load-outputs",
+            self.outputs,
+            "--json",
+        ]
+        cached = json.loads(self.call(*args))
+        self.assertEqual(cached["pairs"][0]["matched"], 4)
+        self.assertEqual(json.loads(self.call(*args, "--stream")), cached)
+
+        # A fail-fast verdict skips later files but still detects damage in
+        # the active file, even when that file is read in several ranges.
+        changed = arrays[0].copy()
+        changed[0] = -1.0
+        bad = RunResults()
+        bad.add([{"x_out": a} for a in [changed, *arrays[1:]]], runner_name="recorded")
+        bad.save(str(self.outputs))
+        short = json.loads(self.call(*args, "--stream", "--fail-fast", status=1))
+        self.assertTrue(short["stopped_early"])
+        self.assertEqual(short["first_iteration"], 0)
+        doc = json.loads(self.outputs.read_text())
+        doc["lst"][0][1][-1]["runtime"] = -1
+        self.outputs.write_text(json.dumps(doc))
+        reason = self.call(*args, "--stream", "--fail-fast", status=2)
+        self.assertIn("iteration 3", reason)
+        self.assertIn("outputs.json", reason)
 
     def test_fail_fast_never_opens_a_late_broken_sample(self):
         feeds = self.work / "feeds"

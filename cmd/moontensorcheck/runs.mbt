@@ -75,8 +75,13 @@ async fn[T] read_runs(
       guard @fs.kind(path) == Regular else {
         raise @mtc.InvalidInput("expected a regular run file")
       }
-      let batch = @mtc.parse_runs_bytes(@fs.read_binary(path))
-      stream.push(batch, more=i + 1 < files.length())
+      if index_run_file(path, part=files.length() > 1) is Some(reader) {
+        defer reader.close()
+        push_indexed(reader, stream, more=i + 1 < files.length())
+      } else {
+        let batch = @mtc.parse_runs_bytes(@fs.read_binary(path))
+        stream.push(batch, more=i + 1 < files.length())
+      }
     } catch {
       @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
       e => raise @mtc.InvalidInput("\{path}: \{e}")

@@ -57,6 +57,8 @@ pub fn input_cache(@data.Dataset, runner? : Int32) -> DataLoaderCache raise Inpu
 
 pub fn inspect_data(@data.Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> @data.DataSummary raise InputError
 
+pub fn inspection_stream(all? : Bool, histogram? : Bool, num_items? : Int32) -> RunStream[@data.DataSummary] raise InputError
+
 pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults raise InputError
 
 pub fn load_npy(BytesView, name? : String) -> @comparator.Tensors raise InputError
