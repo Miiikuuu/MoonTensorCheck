@@ -10,6 +10,8 @@ let model_usage =
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]
+  #|  --gen-script FILE.py | -        Generate a Python replay script and exit (--gen)
+  #|                                 Set MTC_CLI at replay time or put moontensorcheck on PATH
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
   #|  --mark-debug NAME...           Add intermediate outputs in TensorRT builds
   #|  --debug-tensor-limit SIZE      Per-iteration TensorRT debug bytes, 8M by default
@@ -203,7 +205,7 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
 
 ///|
 priv struct InferenceOptions {
-  runners : Array[@base.Runner]
+  plan : RunnerPlan
   generation : Generation
   load_inputs : Array[String]
   load_outputs : Array[String]
@@ -276,7 +278,10 @@ fn saved_paths(
 }
 
 ///|
-async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
+async fn parse_inference(
+  argv : ArrayView[String],
+  script? : String,
+) -> InferenceOptions {
   let (files, raw) = graph_files(argv, writable=false)
   let args = raw[:]
   let paths = []
@@ -491,10 +496,33 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     blobs: save_blobs,
     polygraphy,
   }
+  if script is Some(target) {
+    // Check provider names and numeric ranges even when no runtime is loaded.
+    for i, spec in selected {
+      if spec.kind is Ort {
+        ignore(backend.options(index=i))
+      }
+    }
+    if target != "-" {
+      let output = @path.Path(target).resolve().to_string()
+      for path in [..models, ..load_inputs, ..load_outputs] {
+        guard output != @path.Path(path).resolve().to_string() else {
+          raise @mtc.InvalidInput(
+            "script destination conflicts with a source: \{path}",
+          )
+        }
+      }
+    }
+  }
   capture.check_paths(
     load_inputs,
     load_outputs,
     [
+      if script == Some("-") {
+        None
+      } else {
+        script
+      },
       mode.save_accuracy,
       trt.values.get("--save-engine"),
       rtx.values.get("--save-runtime-cache"),
@@ -503,6 +531,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       trt.values.get("--save-tactics"),
     ],
     streaming,
+    check_existing=script is None,
   )
   // In a mixed run each parser has its own output namespace. An ONNX
   // intermediate may have no declared type until ORT infers it. Keep
@@ -520,9 +549,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "combining ONNX and TensorRT output selectors requires an ONNX runner",
     )
   }
-  let prepared = Map([])
-  let trt_graphs = if separate_outputs { Map([]) } else { prepared }
-  if marked is Some(_) ||
+  let edits = if marked is Some(_) ||
     bounds is Some(_) ||
     half ||
     omitted is Some(_) ||
@@ -536,84 +563,29 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     guard paths.any(path => !engine_path(path)) else {
       raise @mtc.InvalidInput("ONNX graph options require an ONNX model")
     }
-    for path in paths {
-      if engine_path(path) || prepared.contains(path) {
-        continue
-      }
-      let source = load_graph(path, directory?=files.directory)
-      let model = if bounds is Some(limits) {
-        source.set_upper_bound(limits)
-      } else {
-        source
-      }
-      let graph = if half { half_graph(model) } else { model }
-      if separate_outputs &&
-        (bounds is Some(_) || half || files.directory is Some(_)) &&
-        selected.any(s => s.path == path && s.kind is Trt) {
-        trt_graphs[path] = graph.serialize()
-      }
-      if marked is None && omitted is None && by_type is None {
-        prepared[path] = graph.serialize()
-        continue
-      }
-      let keys = graph.select_outputs(
-        names?=marked,
-        types?=by_type,
-        exclude?=omitted,
-      )
-      prepared[path] = graph.mark_outputs(keys, allow_untyped=true).serialize()
-    }
+    Some(GraphEdits::{
+      marked,
+      bounds,
+      half,
+      omitted,
+      by_type,
+      separate_outputs,
+    })
+  } else {
+    None
   }
-  let runners = []
-  for i, path in models {
-    let kind = selected[i].kind
-    let prefix = kind.prefix()
-    let name = if names.is_empty() { "\{prefix}-\{i}" } else { names[i] }
-    if kind is Pyt {
-      runners.push(@pyt.runner(frameworks.torch(path), name~))
-    } else if kind is Tf {
-      runners.push(@tf.runner(frameworks.tensorflow(path), name~))
-    } else if kind is PluginRef {
-      let model = match prepared.get(path) {
-        Some(bytes) => @onnx.parse(bytes)
-        None => load_graph(path, directory?=files.directory)
-      }
-      runners.push(@pluginref.runner(model, name~))
-    } else if kind is Rtx {
-      runners.push(
-        rtx.runner(path, name, trt, backend.device, generation.shapes),
-      )
-    } else if kind is Trt {
-      let settings = trt.settings(backend.device)
-      let source : @trt.Source = match trt_graphs.get(path) {
-        None => File(path)
-        Some(bytes) => Memory(bytes)
-      }
-      let engine = if !engine_path(path) {
-        let result = trt.build_engine(
-          source,
-          settings,
-          generation,
-          trt.values.get("--save-engine"),
-          inputs=load_inputs,
-        )
-        @trt.Source::Memory(result.engine)
-      } else {
-        source
-      }
-      runners.push(@trt.runner(engine, name~, settings~))
-    } else {
-      let model : @onnxrt.Model = match prepared.get(path) {
-        None => File(path)
-        Some(bytes) => Memory(bytes)
-      }
-      runners.push(
-        @onnxrt.runner(model, name~, settings=backend.options(index=i)),
-      )
-    }
+  let plan = RunnerPlan::{
+    selected,
+    names,
+    frameworks,
+    directory: files.directory,
+    backend,
+    trt,
+    rtx,
+    edits,
   }
   {
-    runners,
+    plan,
     generation,
     load_inputs,
     load_outputs,

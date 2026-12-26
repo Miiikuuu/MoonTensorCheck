@@ -38,6 +38,7 @@ async fn RunCapture::check_paths(
   outputs : ArrayView[String],
   other : ArrayView[String?],
   streaming : Bool,
+  check_existing~ : Bool,
 ) -> Unit {
   let destinations = Map([])
   for option in [self.inputs, self.outputs, self.blobs, ..other] {
@@ -78,7 +79,7 @@ async fn RunCapture::check_paths(
         )
       }
     }
-    if @fs.exists(path) {
+    if check_existing && @fs.exists(path) {
       guard @fs.kind(path, follow_symlink=false) == Directory else {
         raise @mtc.InvalidInput("output path already exists: \{path}")
       }

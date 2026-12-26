@@ -73,6 +73,7 @@ The comparison library runs independently. Each guide lists the optional depende
 
 | Task | Guides |
 | --- | --- |
+| Share a reproducible run | [`run --gen-script replay.py`](docs/TEMPLATES.md#replay-a-run-command) · [Editable Python entry point](tools/template/run.mbt) |
 | Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
@@ -248,7 +249,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.34.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.35.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -420,6 +421,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 | 任务 | 指南 |
 | --- | --- |
+| 分享可复现的运行命令 | [`run --gen-script replay.py`](docs/TEMPLATES.md#回放运行命令) · [可编辑的 Python 入口](tools/template/run.mbt) |
 | 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
@@ -595,7 +597,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.34.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.35.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

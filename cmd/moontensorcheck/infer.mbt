@@ -16,7 +16,7 @@ fn InferenceOptions::evaluator(
     Evaluation(new_evaluation_stream(self.compare, self.mode))
   } else if self.mode.checks is ValidateOnly {
     Validation(new_validation_stream(self.compare, self.mode))
-  } else if self.runners.length() > 1 || !self.load_outputs.is_empty() {
+  } else if self.plan.selected.length() > 1 || !self.load_outputs.is_empty() {
     Accuracy(new_accuracy_stream(self.compare, self.mode))
   } else {
     Unchecked(self.mode.postprocess)
@@ -79,18 +79,19 @@ async fn Evaluator::finish(
 ///|
 fn run_generated(
   options : InferenceOptions,
+  runners : Array[@base.Runner],
 ) -> (@mtc.DataLoaderCache, @mtc.RunResults) raise @mtc.InputError {
   // Sample generation needs the first model's metadata. Reuse its session
   // for the first inference and release it before opening the next model.
-  let (cache, first) = options.runners[0].with_session(r => {
+  let (cache, first) = runners[0].with_session(r => {
     let loader = options.generation.loader(r.input_metadata())
     let cache = @mtc.input_cache(loader.inputs())
     (cache, @base.run([r], cache, warm_up=options.warm_up))
   })
-  if options.runners.length() == 1 {
+  if runners.length() == 1 {
     return (cache, first)
   }
-  let rest = @base.run(options.runners[1:], cache, warm_up=options.warm_up)
+  let rest = @base.run(runners[1:], cache, warm_up=options.warm_up)
   (cache, @mtc.join_runs([first, rest]))
 }
 
@@ -99,11 +100,12 @@ async fn infer_cached(
   options : InferenceOptions,
   evaluator : Evaluator,
 ) -> Unit {
+  let runners = options.plan.build(options.generation, options.load_inputs)
   let (cache, runs) = if options.load_inputs.is_empty() {
-    run_generated(options)
+    run_generated(options, runners)
   } else {
     let cache = load_inputs(options.load_inputs)
-    (cache, @base.run(options.runners, cache, warm_up=options.warm_up))
+    (cache, @base.run(runners, cache, warm_up=options.warm_up))
   }
   let combined = append_saved_outputs(runs, options.load_outputs)
   options.capture.save_cached(cache, runs)
@@ -115,10 +117,11 @@ async fn infer_streaming(
   options : InferenceOptions,
   evaluator : Evaluator,
 ) -> Unit {
-  let group = @base.activate_all(options.runners)
+  let runners = options.plan.build(options.generation, options.load_inputs)
+  let group = @base.activate_all(runners)
   defer group.close()
   let generated = if options.load_inputs.is_empty() {
-    Some(options.generation.loader(options.runners[0].input_metadata()))
+    Some(options.generation.loader(runners[0].input_metadata()))
   } else {
     None
   }
@@ -195,10 +198,20 @@ async fn run_models(args : ArrayView[String]) -> Int32 {
     println(model_usage)
     return 0
   }
-  let options = parse_inference(args)
+  let (argv, script) = run_script_args(args)
+  let options = parse_inference(argv, script?)
   defer options.compare.close()
+  if script is Some(target) {
+    let source = @template.run_script(argv)
+    if target == "-" {
+      @stdio.stdout.text.write(source)
+    } else {
+      @fs.write_text(target, source, create_mode=CreateNew)
+    }
+    return 0
+  }
   let evaluator = options.evaluator()
-  if options.runners.is_empty() {
+  if options.plan.selected.is_empty() {
     compare_saved(options, evaluator)
   } else if options.streaming {
     infer_streaming(options, evaluator)

@@ -3,6 +3,7 @@
 """Capture the exact inputs used by an ONNX Runtime session."""
 
 import json
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -42,6 +43,33 @@ class Capture(unittest.TestCase):
             self.assertIn("error:", result.stderr)
             self.assertFalse(result.stdout)
         return result
+
+    def test_generated_script_replays_live_models_and_writes_only_on_execution(self):
+        args = [
+            self.model,
+            "--iterations",
+            "3",
+            "--seed",
+            "17",
+            "--stream",
+            "--validate",
+            "--compare",
+            "simple",
+            "l2",
+            "--json",
+        ]
+        expected = self.call(*args)
+        script = self.work / "live.py"
+        self.call(*args, "--save-input-blob", self.blobs, "--gen", script)
+        module = runpy.run_path(str(script))
+        self.assertFalse(self.blobs.exists())
+        result = module["run"](cli_support.CLI, cwd=self.work, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected.stdout)
+        self.assertEqual(len(blob_files(self.blobs)), 3)
+        repeated = module["run"](cli_support.CLI, cwd=self.work, capture_output=True)
+        self.assertEqual(repeated.returncode, 2)
+        self.assertIn("already exists", repeated.stderr)
 
     def test_raw_data_matches_numpy_and_polygraphy_for_both_runner_modes(self):
         data = {

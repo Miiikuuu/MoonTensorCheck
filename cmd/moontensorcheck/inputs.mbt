@@ -102,7 +102,11 @@ fn Generation::consume(
 ) -> Int32 raise @mtc.InputError {
   match args[i] {
     "--iterations" => {
-      self.iterations = Some(integer_option(args, i, self.iterations))
+      let count = integer_option(args, i, self.iterations)
+      guard count > 0 else {
+        raise @mtc.InvalidInput("--iterations must be positive")
+      }
+      self.iterations = Some(count)
       return i + 2
     }
     "--seed" if self.seed is None && i + 1 < args.length() => {

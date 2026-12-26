@@ -3,6 +3,7 @@
 """Run the CPU model walkthrough in an isolated directory."""
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -79,7 +80,11 @@ class ModelWalkthrough(unittest.TestCase):
     def test_template_walkthrough(self):
         results = self.run_guide("TEMPLATES")
         self.assertIn("foldable_updated.onnx", results[2])
-        self.assertIn("config.py", results[-1])
+        self.assertIn("config.py", results[5])
+        self.assertEqual(results[6], "")
+        combined = json.loads(results[-1])
+        self.assertTrue(combined["passed"])
+        self.assertEqual(combined["accuracy"]["criteria"], ["simple", "l2"])
 
     def test_debug_walkthrough(self):
         outputs = self.run_guide("DEBUG")
@@ -118,13 +123,19 @@ class ModelWalkthrough(unittest.TestCase):
                                 "python examples/shard/demo.py generate target/shard-demo",
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",
+                                "python target/templates-demo/replay.py",
                                 "python examples/plugins/generate.py target/pluginref-demo",
                                 "python examples/plugins/generate.py target/plugins-demo",
                             },
                         )
                         args = [sys.executable, *shlex.split(line)[1:]]
                     result = subprocess.run(
-                        args, cwd=work, capture_output=True, text=True, timeout=30
+                        args,
+                        cwd=work,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        env={**os.environ, "MTC_CLI": str(CLI)},
                     )
                     self.assertEqual(result.returncode, 0, line + result.stderr + result.stdout)
                     outputs.append(result.stdout)
