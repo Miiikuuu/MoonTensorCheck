@@ -354,6 +354,33 @@ class OnnxRuntime(unittest.TestCase):
             for result in report["comparisons"]:
                 self.assertEqual(result["pairs"][0]["matched"], 3)
 
+    def test_output_limits_around_live_paths_keep_both_models(self):
+        changed = self.work / "model:2.onnx"
+        changed.write_bytes(self.changed.read_bytes())
+        flags = [
+            "run",
+            "--abs-tol",
+            "0",
+            "y:0.13",
+            self.model,
+            "--rel-tol",
+            "0",
+            changed,
+            "--check-error-stat",
+            "max",
+            "sum:mean",
+            "--iters",
+            "2",
+            "--json",
+        ]
+        for mode in [[], ["--stream"], ["--use-subprocess"]]:
+            with self.subTest(mode=mode):
+                failed = json.loads(self.call(*flags, *mode, status=1))
+                self.assertEqual(failed["first_failure"], "sum")
+                self.assertEqual(failed["pairs"][0]["mismatched"], 2)
+                passed = json.loads(self.call(*flags, *mode, "--atol-for", "sum", "0.26"))
+                self.assertEqual(passed["pairs"][0]["matched"], 2)
+
     def test_multiple_criteria_agree_for_cached_streaming_and_output_replay(self):
         options = [
             "--json",

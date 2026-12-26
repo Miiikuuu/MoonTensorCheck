@@ -91,8 +91,12 @@ The comparison library runs independently. Each guide lists the optional depende
 Reuse the FP16 example with separate bounds for two outputs. This command exits with `0`. The global bounds still apply to `normalize`.
 
 ```sh
-moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 conv:0.006 --rtol 0 pool:0.0002 --json
 ```
+
+Use a default, named overrides or both. The final colon is the separator, so `--atol scores:0:0.01` sets the bound for `scores:0`. The same syntax works with `--check-error-stat`, `--error-quantile`, `--index-tolerance` and `--threshold`. For example, `--check-error-stat max scores:0:quantile --error-quantile scores:0:0.95` checks the 95th percentile for that output and the maximum for the rest.
+
+`--abs-tol`, `--rel-tol` and `--infinities-compare-equal` are aliases for `--atol`, `--rtol` and `--equal-inf`. **Operand order matters.** MoonTensorCheck divides relative errors by the first (reference) operand. Polygraphy's simple comparison uses the second. [Differential tests](tests/test_tolerances.py) pass the same reference to each.
 
 Repeat `--atol-for NAME N` or `--rtol-for NAME N` for different reference names. Each bound falls back independently. Names are exact and case-sensitive. Duplicate settings for the same bound and name, unknown names and negative or nonfinite tolerances are input errors (exit `2`). Only explicitly configured checks add the effective `atol` and `rtol` to the report.
 
@@ -253,7 +257,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.39.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.40.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -445,8 +449,12 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 沿用 FP16 示例，给两个输出分别设置容差。此命令退出码为 `0`，`normalize` 仍使用全局阈值。
 
 ```sh
-moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 conv:0.006 --rtol 0 pool:0.0002 --json
 ```
+
+可单独给默认值、单独指定输出，或将两者组合。按最后一个冒号拆分，因此 `--atol scores:0:0.01` 设置的是 `scores:0` 的容差。`--check-error-stat`、`--error-quantile`、`--index-tolerance` 和 `--threshold` 写法相同。例如 `--check-error-stat max scores:0:quantile --error-quantile scores:0:0.95` 对这个输出检查第 95 百分位数，其他输出检查最大值。
+
+`--abs-tol`、`--rel-tol`、`--infinities-compare-equal` 分别等价于 `--atol`、`--rtol`、`--equal-inf`。**注意输入顺序。** MoonTensorCheck 的相对误差以第一份输入为基准，Polygraphy 的简单比较以第二份为基准。[对照测试](tests/test_tolerances.py)让两者使用同一份基准数据。
 
 可重复使用 `--atol-for NAME N` 和 `--rtol-for NAME N` 指定不同基准张量，未指定的界限分别回退到全局值。名称精确匹配、区分大小写。未知名称、重复设置同一张量的同一界限、负数或非有限容差均返回 `2`。仅显式配置的检查项会在报告中附上实际生效的 `atol` 和 `rtol`。
 
@@ -607,7 +615,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.39.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.40.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

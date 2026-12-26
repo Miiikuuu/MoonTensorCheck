@@ -7,30 +7,12 @@
 ///|
 priv struct Criteria {
   names : Array[String]
-  bounds : Map[String, MetricBounds]
-}
-
-///|
-priv struct MetricBounds {
-  mut fallback : Double?
-  named : Map[String, Double]
+  bounds : Map[String, PerOutput[Double]]
 }
 
 ///|
 fn Criteria::new() -> Criteria {
   { names: [], bounds: Map([]), }
-}
-
-///|
-fn threshold_target(flag : String) -> String? {
-  match flag {
-    "--l2-threshold" => Some("l2")
-    "--cosine-similarity-threshold" => Some("cosine_similarity")
-    "--psnr-threshold" => Some("psnr")
-    "--snr-threshold" => Some("snr")
-    "--lpips-threshold" => Some("perceptual_metrics")
-    _ => None
-  }
 }
 
 ///|
@@ -50,9 +32,10 @@ fn comparison_group_end(
   i : Int32,
 ) -> Int32 raise @mtc.InputError {
   let flag = args[i]
-  guard is_postprocess(flag) ||
-    flag is ("--compare" | "--compare-func") ||
-    threshold_target(flag) is Some(_) else {
+  if output_option(flag) is Some(option) {
+    return option.end(args, i)
+  }
+  guard is_postprocess(flag) || flag is ("--compare" | "--compare-func") else {
     return i
   }
   let mut end = i + 1
@@ -83,65 +66,6 @@ fn Criteria::add(self : Criteria, name : String) -> Unit raise @mtc.InputError {
     if !self.names.contains(target) {
       self.names.push(target)
     }
-  }
-}
-
-///|
-fn MetricBounds::add(
-  self : MetricBounds,
-  target : String,
-  flag : String,
-  token : String,
-) -> Unit raise @mtc.InputError {
-  let (output, raw) = match token.rev_split_once(":") {
-    Some((name, value)) => {
-      guard !name.is_blank() else {
-        raise @mtc.InvalidInput("empty output name for \{flag}")
-      }
-      (Some(name.to_owned()), value.to_owned())
-    }
-    None => (None, token)
-  }
-  let bound = @string.parse_double(raw) catch {
-    _ => raise @mtc.InvalidInput("invalid threshold for \{flag}: \{token}")
-  }
-  @mtc.check_metric_bound(metric_name(target), bound)
-  match output {
-    Some(name) => {
-      guard !self.named.contains(name) else {
-        raise @mtc.InvalidInput("duplicate \{flag} for \{name}")
-      }
-      self.named[name] = bound
-    }
-    None => {
-      guard self.fallback is None else {
-        raise @mtc.InvalidInput("duplicate default for \{flag}")
-      }
-      self.fallback = Some(bound)
-    }
-  }
-}
-
-///|
-fn Criteria::consume(
-  self : Criteria,
-  flag : String,
-  values : ArrayView[String],
-) -> Unit raise @mtc.InputError {
-  match threshold_target(flag) {
-    Some(target) => {
-      let bounds = self.bounds.get_or_init(target, () => {
-        fallback: None,
-        named: Map([]),
-      })
-      for value in values {
-        bounds.add(target, flag, value)
-      }
-    }
-    None =>
-      for value in values {
-        self.add(value)
-      }
   }
 }
 

@@ -210,8 +210,9 @@ class Perceptual(unittest.TestCase):
             "accuracy",
             scores,
             *flags,
-            "--lpips-threshold",
-            "10",
+            "--lpips-tolerance",
+            "0",
+            "image:10",
             status=0,
         )
         self.assertTrue(updated["passed"])

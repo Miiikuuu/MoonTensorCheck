@@ -44,7 +44,8 @@ let usage =
   #|    distance_metrics = l2 + cosine_similarity, quality_metrics = psnr + snr
   #|  --l2-threshold N [NAME:N ...]  Default and/or per-output bounds for --compare
   #|    Also --cosine-similarity-threshold, --psnr-threshold, --snr-threshold,
-  #|    --lpips-threshold. Put paths before these variable-length options.
+  #|    --lpips-threshold. L2, PSNR, SNR and LPIPS also accept -tolerance.
+  #|    Put paths before variable-length options.
   #|  --pair I J       Compare runners I and J (zero-based, repeatable, default adjacent)
   #|  --fail-fast      Stop after the first failed pair or validation in a run
   #|  --check-average  Check mean scores across all iterations of a run
@@ -59,6 +60,7 @@ let usage =
   #|  --top-k K       Output stable top K indices or compare them on two files
   #|  --axis N        Top-K axis (default -1)
   #|  --indices       Compare precomputed index tensors along the final axis
+  #|  For tolerances and error statistics use [DEFAULT] [NAME:VALUE ...]
   #|  --index-tolerance N  Allow displacement by N ranks (default 0)
   #|  --index-tolerance-for NAME N   Set the allowed displacement for one output
   #|  --check-error-stat MODE   elemwise (default), max, mean, median or quantile
@@ -67,9 +69,9 @@ let usage =
   #|  --error-quantile-for NAME Q   Override Q for one output in quantile mode
   #|  --atol-for NAME N   Override absolute tolerance for one reference output
   #|  --rtol-for NAME N   Override relative tolerance for one reference output
-  #|  --atol N      Absolute tolerance (default 1e-5)
-  #|  --rtol N      Relative tolerance (default 1e-5)
-  #|  --equal-inf   Accept infinities with the same sign
+  #|  --atol, --abs-tol N  Absolute tolerance (default 1e-5)
+  #|  --rtol, --rel-tol N  Relative tolerance (default 1e-5)
+  #|  --equal-inf, --infinities-compare-equal   Accept infinities with the same sign
   #|  --match-output REF ACTUAL     Pair these names explicitly, repeatable
   #|  --match-outputs polygraphy    Try substrings and output order after exact names
   #|  --no-shape-check              Align equal-size tensors by transpose or reshape
@@ -118,25 +120,14 @@ fn parse_args(
   let mut indices = false
   let mut top_k = None
   let mut axis = None
-  let mut index_tolerance = None
-  let index_tolerance_by_name = Map([])
+  let limits = Tolerances::new()
   let criteria = Criteria::new()
   let mut postprocess = None
   let mut metric = None
   let mut lpips_model = None
-  let mut threshold = None
-  let threshold_by_name = Map([])
-  let mut stat = None
-  let mut error_quantile = None
-  let check_error_stat_by_name = Map([])
-  let error_quantile_by_name = Map([])
   let mut validate = false
   let mut check_inf = false
   let mut check_nan = true
-  let atol_by_name = Map([])
-  let rtol_by_name = Map([])
-  let mut atol = None
-  let mut rtol = None
   let mut equal_inf = false
   let aliases = Map([])
   let mut name_matching = None
@@ -153,8 +144,12 @@ fn parse_args(
           config.add(value)
         }
         postprocess = Some(config)
+      } else if output_option(arg) is Some(option) {
+        limits.consume(criteria, option, arg, values)
       } else {
-        criteria.consume(arg, values)
+        for value in values {
+          criteria.add(value)
+        }
       }
       continue next
     }
@@ -196,23 +191,6 @@ fn parse_args(
         axis = Some(integer_option(args, i, axis))
         continue i + 2
       }
-      "--index-tolerance" => {
-        index_tolerance = Some(integer_option(args, i, index_tolerance))
-        continue i + 2
-      }
-      "--index-tolerance-for" => {
-        guard i + 2 < args.length() else {
-          raise @mtc.InvalidInput("\{arg} needs NAME N")
-        }
-        let name = args[i + 1]
-        index_tolerance_by_name[name] = integer_option(
-          args,
-          i,
-          index_tolerance_by_name.get(name),
-          offset=2,
-        )
-        continue i + 3
-      }
       "--lpips-model" => {
         guard lpips_model is None &&
           i + 1 < args.length() &&
@@ -229,71 +207,10 @@ fn parse_args(
         metric = Some(args[i + 1])
         continue i + 2
       }
-      "--threshold" => {
-        guard threshold is None else {
-          raise @mtc.InvalidInput("duplicate --threshold")
-        }
-        threshold = Some(parse_bound(args, i + 1, arg))
-        continue i + 2
-      }
-      "--check-error-stat" => {
-        guard stat is None && i + 1 < args.length() else {
-          raise @mtc.InvalidInput("expected one --check-error-stat MODE")
-        }
-        stat = Some(args[i + 1])
-        continue i + 2
-      }
-      "--error-quantile" => {
-        guard error_quantile is None else {
-          raise @mtc.InvalidInput("duplicate --error-quantile")
-        }
-        error_quantile = Some(parse_bound(args, i + 1, arg))
-        continue i + 2
-      }
       "--validate" => validate = true
       "--check-inf" => check_inf = true
       "--no-check-nan" => check_nan = false
-      "--atol" | "--rtol" => {
-        let value = parse_bound(args, i + 1, arg)
-        if arg == "--atol" {
-          atol = Some(value)
-        } else {
-          rtol = Some(value)
-        }
-        continue i + 2
-      }
-      "--check-error-stat-for" => {
-        guard i + 2 < args.length() else {
-          raise @mtc.InvalidInput("\{arg} needs NAME MODE")
-        }
-        let name = args[i + 1]
-        guard !check_error_stat_by_name.contains(name) else {
-          raise @mtc.InvalidInput("duplicate \{arg} for \{name}")
-        }
-        check_error_stat_by_name[name] = args[i + 2]
-        continue i + 3
-      }
-      "--atol-for"
-      | "--rtol-for"
-      | "--error-quantile-for"
-      | "--threshold-for" => {
-        guard i + 2 < args.length() else {
-          raise @mtc.InvalidInput("\{arg} needs NAME N")
-        }
-        let name = args[i + 1]
-        let bounds = match arg {
-          "--atol-for" => atol_by_name
-          "--rtol-for" => rtol_by_name
-          "--threshold-for" => threshold_by_name
-          _ => error_quantile_by_name
-        }
-        guard !bounds.contains(name) else {
-          raise @mtc.InvalidInput("duplicate \{arg} for \{name}")
-        }
-        bounds[name] = parse_bound(args, i + 2, arg)
-        continue i + 3
-      }
-      "--equal-inf" => equal_inf = true
+      "--equal-inf" | "--infinities-compare-equal" => equal_inf = true
       "--match-output" => {
         guard i + 2 < args.length() &&
           !args[i + 1].has_prefix("-") &&
@@ -324,16 +241,24 @@ fn parse_args(
       _ => paths.push(arg)
     }
   }
-  let no_bounds = stat is None &&
-    error_quantile is None &&
-    check_error_stat_by_name.is_empty() &&
-    error_quantile_by_name.is_empty() &&
-    atol is None &&
-    rtol is None &&
-    !equal_inf &&
-    atol_by_name.is_empty() &&
-    rtol_by_name.is_empty()
-  let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  let atol = limits.atol.fallback
+  let atol_by_name = limits.atol.named
+  let rtol = limits.rtol.fallback
+  let rtol_by_name = limits.rtol.named
+  let threshold = limits.threshold.fallback
+  let threshold_by_name = limits.threshold.named
+  let stat = limits.stat.fallback
+  let check_error_stat_by_name = limits.stat.named
+  let error_quantile = limits.quantile.fallback
+  let error_quantile_by_name = limits.quantile.named
+  let index_tolerance = limits.index.fallback
+  let index_tolerance_by_name = limits.index.named
+  let no_bounds = !equal_inf &&
+    limits.stat.is_empty() &&
+    limits.quantile.is_empty() &&
+    limits.atol.is_empty() &&
+    limits.rtol.is_empty()
+  let no_thresholds = limits.threshold.is_empty()
   // Preserve the standalone validation report and its NaN-only default.
   // Explicit criteria opt into Polygraphy's combined finite-value check.
   let validation_only = validate && criteria.names.is_empty()
@@ -369,8 +294,7 @@ fn parse_args(
       fail_fast ||
       !pairs.is_empty() ||
       equal_inf ||
-      error_quantile is Some(_) ||
-      !error_quantile_by_name.is_empty() ||
+      !limits.quantile.is_empty() ||
       indices ||
       top_k is Some(_)
     ) {
@@ -468,7 +392,7 @@ fn parse_args(
       raise @mtc.InvalidInput("validation flags require --validate")
     }
     if !runs && top_k is Some(_) && paths.length() == 1 {
-      guard index_tolerance is None && index_tolerance_by_name.is_empty() else {
+      guard limits.index.is_empty() else {
         raise @mtc.InvalidInput("index tolerances require two inputs")
       }
     } else if !runs {
@@ -520,25 +444,4 @@ fn parse_args(
     equal_inf,
     json,
   })
-}
-
-///|
-fn parse_bound(
-  args : ArrayView[String],
-  index : Int32,
-  arg : String,
-) -> Double raise @mtc.InputError {
-  guard index < args.length() else {
-    raise @mtc.InvalidInput("\{arg} needs a number")
-  }
-  let value = @string.parse_double(args[index]) catch {
-    _ => raise @mtc.InvalidInput("invalid number for \{arg}: \{args[index]}")
-  }
-  guard value.is_finite() else {
-    raise @mtc.InvalidInput("\{arg} must be finite")
-  }
-  guard value >= 0 || arg is ("--threshold" | "--threshold-for") else {
-    raise @mtc.InvalidInput("\{arg} must be finite and non-negative")
-  }
-  value
 }

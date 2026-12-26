@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.40.0
+
+- Accept Polygraphy's `[DEFAULT] [NAME:VALUE ...]` syntax for absolute and relative tolerances, error statistics, quantiles and index displacement. Keep the existing `-for NAME VALUE` options. Split on the final colon to preserve tensor port names.
+- Accept `--abs-tol`, `--rel-tol`, `--infinities-compare-equal` and the L2, PSNR, SNR and LPIPS `-tolerance` aliases. Reject duplicate settings across spellings.
+- Exercise standalone files, live sessions, streamed and cached replay, and saved scores. Document the operand order used in [Polygraphy comparisons](docs/PORTING.md#compatibility-and-deliberate-differences).
+
 ## 0.39.0
 
 - Feed [trusted Python preprocessing functions](docs/INPUT_SCRIPTS.md#english) to `data generate`, `check lint`, `run` and `convert --int8` with `--data-loader-script FILE.py[:FUNC]`.

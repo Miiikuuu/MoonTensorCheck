@@ -70,6 +70,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [`SimpleCompareFunc`][criterion] and its [elementwise mask][mask] | [`compare.mbt`](../comparator/compare.mbt) | Absolute and relative errors, zero denominators, signed infinities and inclusive tolerances. |
 | [`comparator/util.py`][stats] | [`stats.mbt`](../comparator/stats.mbt) | One pass computes counts and maxima. Store the first ten failures with zero-based coordinates. |
 | [`SimpleThreshold.passed`][threshold] and [reductions][aggregates] | [`reduction.mbt`](../comparator/reduction.mbt) | Independent absolute and relative reductions select the verdict. Diagnostic samples always use the elementwise mask. |
+| [Comparison arguments][comparison-cli] | [`tolerances.mbt`](../cmd/moontensorcheck/tolerances.mbt) | Parse the last colon in `NAME:VALUE`. The native CLI rejects empty names and duplicate defaults or names, including duplicates across aliases. `--threshold` also accepts named values for `--metric`. [CLI tests](../tests/test_tolerances.py) cover both pass and fail boundaries. |
 | [`_per_output_options`][per-output] and [`value_or_from_dict`][bounds] | [`options.mbt`](../comparator/options.mbt), [`comparator.mbt`](../comparator/comparator.mbt) | Absolute and relative tolerances, modes and quantiles use exact reference names. Global arguments correspond to the upstream empty-string fallback. Unknown names are rejected to surface typos. |
 | [Scalar metric functions][scalar] | [`metric.mbt`](../comparator/metric.mbt) | L2, cosine similarity, PSNR and SNR with per-output thresholds. |
 | [`Comparator.validate`][validation] | [`validate.mbt`](../comparator/validate.mbt) | One set or a complete run matrix. Run validation supports early termination. Counts and bounded samples extend the upstream boolean verdict. |
@@ -386,6 +387,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [streaming-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/data_loader.py#L384-L417
 [multi-compare]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/comparator.py#L555-L831
 [multi-groups]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/comparator.py#L200-L218
+[comparison-cli]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/compare.py
 [multi-bounds]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/compare.py#L266-L455
 [postprocess-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/postprocess.py#L26-L133
 [saved-groups]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/comparator.py#L472-L550

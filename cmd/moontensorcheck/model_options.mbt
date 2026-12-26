@@ -232,6 +232,7 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--check-inf"
     | "--no-check-nan"
     | "--equal-inf"
+    | "--infinities-compare-equal"
     | "--no-shape-check"
     | "--fail-fast"
     | "--check-average"
@@ -239,23 +240,10 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     "--metric"
     | "--match-outputs"
     | "--lpips-model"
-    | "--threshold"
     | "--top-k"
     | "--axis"
-    | "--index-tolerance"
-    | "--atol"
-    | "--rtol"
-    | "--check-error-stat"
-    | "--error-quantile"
     | "--save-accuracy-results" => 1
-    "--pair"
-    | "--match-output"
-    | "--threshold-for"
-    | "--atol-for"
-    | "--rtol-for"
-    | "--check-error-stat-for"
-    | "--error-quantile-for"
-    | "--index-tolerance-for" => 2
+    "--pair" | "--match-output" => 2
     _ => raise @mtc.InvalidInput("unknown or incomplete run option: \{arg}")
   }
 }
