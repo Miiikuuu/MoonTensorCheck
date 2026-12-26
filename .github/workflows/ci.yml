@@ -104,6 +104,7 @@ jobs:
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
+          python benchmarks/fold_partitions.py --branches 2 --repeats 1
       - name: Probe a verified ONNX Runtime CANN build without an NPU
         env:
           PYTHONPATH: tests
