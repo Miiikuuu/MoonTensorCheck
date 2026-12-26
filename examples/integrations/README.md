@@ -42,6 +42,14 @@ for name in sklearn-onnx xgboost scipy-opencv; do
 done
 ```
 
+To [specialize the Iris pipeline](python/specialize_iris.py) to the saved 30-row batch, run the following from the same shell. MoonTensorCheck reads NPZ and Polygraphy reads JSON exported from the same features. Check every input, intermediate and output contract, then compare all 30 labels and 90 probabilities with the original model at zero tolerance. Keep the dynamic export for other batch sizes.
+
+```sh
+"$PY" -m pip install --only-binary=:all: onnx_graphsurgeon==0.6.1
+export MTC_ONNXRUNTIME_LIBRARY=$("$PY" tests/backends/find_runtime.py | cut -d= -f2-)
+"$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-static" --compare-polygraphy
+```
+
 The fourth case uses the [ONNX Runtime integration](onnxruntime-mnist/README.md#english). Its first run downloads pinned assets and verifies their hashes. Add `--offline` to the first command once the cache is populated. Use a fresh output directory for another capture.
 
 ```sh
@@ -123,6 +131,14 @@ PY="$WORK/venv/bin/python"
 for name in sklearn-onnx xgboost scipy-opencv; do
   "$PY" "$D/python/run.py" "$name" --mtc "$MTC" --output "$WORK/$name" --compare-polygraphy
 done
+```
+
+继续在同一个终端里运行以下命令，使用保存的 30 行特征[固定 Iris 模型的批量大小](python/specialize_iris.py)。MoonTensorCheck 读取 NPZ，Polygraphy 读取从同一批特征导出的 JSON。脚本核对输入、中间张量和输出的类型与形状，再以零容差对照原模型的 30 个标签和 90 个概率值。处理其他批量时请保留动态模型。
+
+```sh
+"$PY" -m pip install --only-binary=:all: onnx_graphsurgeon==0.6.1
+export MTC_ONNXRUNTIME_LIBRARY=$("$PY" tests/backends/find_runtime.py | cut -d= -f2-)
+"$PY" "$D/python/specialize_iris.py" "$WORK/sklearn-onnx" --mtc "$MTC" --output "$WORK/iris-static" --compare-polygraphy
 ```
 
 第四组复用 [ONNX Runtime 接入](onnxruntime-mnist/README.md#简体中文)的目录。首次执行会下载固定版本的文件并校验摘要。已有缓存后，可给第一条命令补上 `--offline`。重复采集请换一个新的输出目录。
