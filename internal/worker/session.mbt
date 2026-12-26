@@ -96,12 +96,14 @@ priv struct Response {
 }
 
 ///|
-fn Handle::output_ports(self : Handle) -> Response raise @mtc.InputError {
-  let doc = self.response()
+fn output_ports(
+  doc : Json,
+  allow_empty~ : Bool = false,
+) -> Response raise @mtc.InputError {
   let result : Response = @json.from_json(doc) catch {
     e => raise @mtc.InvalidInput("invalid framework output metadata: \{e}")
   }
-  guard !result.outputs.is_empty() &&
+  guard (allow_empty || !result.outputs.is_empty()) &&
     result.runtime.is_finite() &&
     result.runtime >= 0 else {
     raise @mtc.InvalidInput(
@@ -174,7 +176,35 @@ pub fn Session::infer(
       raise @mtc.InvalidInput("failed to send \{tensor.name}")
     }
   }
-  let result = handle.output_ports()
+  let result = output_ports(handle.response())
+  { outputs: handle.receive_tensors(result), runtime: Some(result.runtime), }
+}
+
+///|
+/// Request exactly one mapping from a data-loader adapter. A JSON null
+/// header signals exhaustion. An empty mapping is a valid input-free feed.
+pub fn Session::next_feed(
+  self : Session,
+) -> @mtc.Tensors? raise @mtc.InputError {
+  errdefer self.close()
+  self.handle.request({ "operation": "next_feed" })
+  let header = self.handle.response()
+  if header is Null {
+    return None
+  }
+  let ports = output_ports(header, allow_empty=true)
+  if ports.outputs.is_empty() {
+    return Some(@mtc.empty_feed())
+  }
+  Some(self.handle.receive_tensors(ports))
+}
+
+///|
+fn Handle::receive_tensors(
+  handle : Handle,
+  result : Response,
+) -> @mtc.Tensors raise @mtc.InputError {
+  let direct = native_le() != 0
   let outputs : Array[@mtc.Tensor] = []
   for port in result.outputs {
     let (dtype, shape, n) = port.layout()
@@ -190,7 +220,7 @@ pub fn Session::infer(
       )
     }
   }
-  { outputs: @mtc.from_tensors(outputs), runtime: Some(result.runtime), }
+  @mtc.from_tensors(outputs)
 }
 
 ///|
@@ -243,7 +273,7 @@ pub fn PackedSession::infer(
       raise @mtc.InvalidInput("failed to send \{item.name}")
     }
   }
-  let result = handle.output_ports()
+  let result = output_ports(handle.response())
   let outputs = []
   for port in result.outputs {
     let (dtype, shape, n) = port.layout()

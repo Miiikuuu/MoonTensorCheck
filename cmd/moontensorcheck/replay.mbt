@@ -114,11 +114,12 @@ async fn input_replay(
 }
 
 ///|
-// Live streaming and the first isolated runner both generate or load
-// exactly one feed at a time. Subsequent workers use the saved snapshots.
-priv struct FeedSource {
-  generated : @mtc.DataLoader?
-  inputs : Replay[@mtc.Tensors]
+// Later isolated runners always replay saved feeds, even when the first
+// runner received its inputs from a generator or a Python script.
+priv enum FeedSource {
+  Generated(@mtc.DataLoader)
+  Saved(Replay[@mtc.Tensors])
+  Scripted(ScriptRows)
 }
 
 ///|
@@ -127,12 +128,37 @@ async fn FeedSource::open(
   runner : @base.Runner,
   paths : ArrayView[String],
 ) -> FeedSource {
-  let generated = if paths.is_empty() {
-    Some(options.generation.loader(runner.input_metadata()))
+  FeedSource::create(
+    options.generation,
+    options.input_script,
+    runner.input_metadata(),
+    paths,
+  )
+}
+
+///|
+async fn FeedSource::create(
+  generation : Generation,
+  script : InputScript?,
+  metadata : @mtc.TensorMetadata,
+  paths : ArrayView[String],
+) -> FeedSource {
+  if !paths.is_empty() {
+    Saved(input_replay(paths))
+  } else if script is Some(spec) {
+    Scripted(ScriptRows::open(spec))
   } else {
-    None
+    Generated(generation.loader(metadata))
   }
-  { generated, inputs: input_replay(paths), }
+}
+
+///|
+fn FeedSource::close(self : FeedSource) -> Unit {
+  match self {
+    Generated(_) => ()
+    Saved(reader) => reader.close()
+    Scripted(rows) => rows.reader.close()
+  }
 }
 
 ///|
@@ -140,11 +166,12 @@ async fn FeedSource::next(
   self : FeedSource,
   index : Int32,
 ) -> (@mtc.Tensors, Bool) {
-  match self.generated {
-    Some(loader) => (loader.sample(index), index + 1 < loader.length())
-    None => {
-      let row = self.inputs.next()
-      (row, self.inputs.more())
+  match self {
+    Generated(loader) => (loader.sample(index), index + 1 < loader.length())
+    Scripted(rows) => rows.next()
+    Saved(reader) => {
+      let row = reader.next()
+      (row, reader.more())
     }
   }
 }

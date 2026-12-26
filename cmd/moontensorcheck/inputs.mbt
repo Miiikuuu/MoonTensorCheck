@@ -13,6 +13,7 @@ let generate_usage =
   #|  --dim SYMBOL N        Set a shared dynamic dimension
   #|  --shape NAME N,M,...  Set a complete input shape
   #|  --values NAME X,Y,... Use constant data, e.g. a shape tensor
+  #|  --data-loader-script FILE.py[:FUNC]  Validate and save inputs from a trusted loader
   #|  --stream              Write a JSON file per iteration in OUTPUT
   #|  --polygraphy          Write NumPy-backed Polygraphy input JSON
 
@@ -258,6 +259,7 @@ async fn generate_inputs(args : ArrayView[String]) -> Int32 {
   let mut destination = None
   let mut polygraphy = false
   let mut stream = false
+  let mut input_script = None
   let generation = Generation::new()
   for i = 0; i < args.length(); i = i + 1 {
     let next = generation.consume(args, i)
@@ -267,6 +269,10 @@ async fn generate_inputs(args : ArrayView[String]) -> Int32 {
     match args[i] {
       "--polygraphy" => polygraphy = true
       "--stream" => stream = true
+      "--data-loader-script" => {
+        input_script = Some(input_script_option(args, i, input_script))
+        continue i + 2
+      }
       "-o" | "--output" if destination is None && i + 1 < args.length() => {
         destination = Some(args[i + 1])
         continue i + 2
@@ -279,18 +285,30 @@ async fn generate_inputs(args : ArrayView[String]) -> Int32 {
   guard path is Some(file) && destination is Some(output) else {
     raise @mtc.InvalidInput(generate_usage)
   }
-  let loader = generation.loader(read_metadata(file))
+  guard input_script is None || generation.is_empty() else {
+    raise @mtc.InvalidInput(
+      "cannot combine a data loader script and input generation",
+    )
+  }
+  let metadata = read_metadata(file)
   if stream {
+    let feeds = FeedSource::create(generation, input_script, metadata, [])
+    defer feeds.close()
     prepare_directory(output)
-    for i in 0..<loader.length() {
-      save_data(
-        iteration_path(output, i),
-        Outputs(loader.sample(i)),
-        polygraphy,
-      )
+    for i = 0; ; i = i + 1 {
+      let (row, more) = feeds.next(i)
+      if input_script is Some(_) {
+        @mtc.check_inputs(metadata, row)
+      }
+      save_data(iteration_path(output, i), Outputs(row), polygraphy)
+      if !more {
+        break
+      }
     }
+  } else if input_script is Some(spec) {
+    save_data(output, spec.open().collect(metadata~).inputs(), polygraphy)
   } else {
-    save_data(output, loader.inputs(), polygraphy)
+    save_data(output, generation.loader(metadata).inputs(), polygraphy)
   }
   0
 }

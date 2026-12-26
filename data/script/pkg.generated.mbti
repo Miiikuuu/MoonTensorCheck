@@ -1,0 +1,23 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/data/script"
+
+import {
+  "Miiikuuu/moon_tensor_check",
+  "Miiikuuu/moon_tensor_check/common",
+  "Miiikuuu/moon_tensor_check/comparator",
+}
+
+// Values
+pub fn open(String, function? : String, interpreter? : String, timeout_ms? : Int32) -> Loader raise @moon_tensor_check.InputError
+
+// Errors
+
+// Types and methods
+type Loader
+pub fn Loader::close(Self) -> Unit
+pub fn Loader::collect(Self, metadata? : @common.TensorMetadata) -> @moon_tensor_check.DataLoaderCache raise @moon_tensor_check.InputError
+pub fn Loader::next(Self) -> @comparator.Tensors? raise @moon_tensor_check.InputError
+
+// Type aliases
+
+// Traits

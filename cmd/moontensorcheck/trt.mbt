@@ -25,6 +25,7 @@ async fn TrtArgs::build_engine(
   generation : Generation,
   destination : String?,
   inputs~ : ArrayView[String] = [],
+  input_script? : InputScript,
 ) -> @trt.BuildResult {
   let cache = self.values.get("--save-timing-cache")
   let tactics = self.values.get("--save-tactics")
@@ -48,7 +49,13 @@ async fn TrtArgs::build_engine(
   } else {
     None
   }
-  let calibration = self.calibrator(source, settings, generation, inputs)
+  let calibration = self.calibrator(
+    source,
+    settings,
+    generation,
+    inputs,
+    input_script?,
+  )
   let built = @trt.build(
     source,
     settings~,
@@ -101,6 +108,7 @@ async fn convert_trt(
   let mut json = tf_source is Some(source) && source.json
   let mut kind = None
   let generation = Generation::new()
+  let mut input_script = None
   let inputs = []
   for i = 0; i < args.length(); i = i + 1 {
     let next = trt.consume(args, i)
@@ -132,6 +140,10 @@ async fn convert_trt(
         inputs.push(args[i + 1])
         continue i + 2
       }
+      "--data-loader-script" => {
+        input_script = Some(input_script_option(args, i, input_script))
+        continue i + 2
+      }
       "--json" => json = true
       path if source is None && !path.has_prefix("-") => source = Some(path)
       arg => raise @mtc.InvalidInput("unexpected convert option: \{arg}")
@@ -149,6 +161,7 @@ async fn convert_trt(
   if snapshot {
     guard !trt.has_builder_args(allow_network=true) &&
       generation.is_empty() &&
+      input_script is None &&
       inputs.is_empty() else {
       raise @mtc.InvalidInput(
         "network visualization does not build an engine or accept calibration inputs",
@@ -175,7 +188,7 @@ async fn convert_trt(
       return files.save_network_view(target, network, json~)
     }
   } else {
-    require_calibration_options(trt, generation, inputs)
+    require_calibration_options(trt, generation, inputs, input_script?)
   }
   let settings = trt.settings(device)
   let model : @trt.Source = if tf_source is Some(source) {
@@ -200,6 +213,7 @@ async fn convert_trt(
     generation,
     Some(target),
     inputs~,
+    input_script?,
   )
   if json {
     println(built.metadata.stringify())

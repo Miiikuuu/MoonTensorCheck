@@ -4,6 +4,7 @@ extend-exclude = [".local", "_build", ".mooncakes"]
 
 [per-file-target-version]
 "internal/worker/*.py" = "py312"
+"data/script/*.py" = "py312"
 "backend/**/*.py" = "py312"
 "examples/frameworks/*.py" = "py312"
 "tests/frameworks/*.py" = "py312"

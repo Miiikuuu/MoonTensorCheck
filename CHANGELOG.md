@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0
+
+- Feed [trusted Python preprocessing functions](docs/INPUT_SCRIPTS.md#english) to `data generate`, `check lint`, `run` and `convert --int8` with `--data-loader-script FILE.py[:FUNC]`.
+- Import the optional native `data/script` package to pull one batch at a time or validate and cache all remaining inputs. Reuse one snapshot across isolated runners or shared INT8 calibration and inference.
+- Verify real NumPy batches, generator cleanup, replay, errors and script generation. Run the documented commands and compile the public example as a separate MoonBit project.
+
 ## 0.38.0
 
 - Generate [NumPy or PyTorch CPU sequences](docs/WORKFLOWS.md#generate-and-reuse-inputs) directly in MoonBit. Add the optional `backend` argument to `data_loader`, with `Numpy` as the default.

@@ -37,6 +37,7 @@ let trt_usage =
   #|  --preview-features [NAME...]       Enable only these mutable builder previews
   #|  --calibration-cache PATH           Read or create TensorRT INT8 scales
   #|  --calibration-data PATH            Input file or directory of batches
+  #|  --data-loader-script FILE.py[:FUNC]  Trusted input factory for convert --int8
   #|  --calibration-base-class NAME      Default IInt8EntropyCalibrator2
   #|  --quantile Q --regression-cutoff R Legacy calibration parameters
   #|  --precision-constraints prefer|obey --layer-precisions LAYER:DTYPE...

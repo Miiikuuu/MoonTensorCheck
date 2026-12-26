@@ -90,6 +90,16 @@ class ModelWalkthrough(unittest.TestCase):
         self.assertTrue(combined["passed"])
         self.assertEqual(combined["accuracy"]["criteria"], ["simple", "l2"])
 
+    def test_input_loader_walkthrough(self):
+        outputs = self.run_guide("INPUT_SCRIPTS")
+        self.assertEqual(outputs[1].strip(), "PASS inputs=2")
+        lint, validation, joint = [json.loads(line) for line in outputs[3:]]
+        self.assertTrue(lint["passed"])
+        self.assertEqual(len(validation["checks"]), 3)
+        self.assertTrue(joint["passed"])
+        for result in joint["accuracy"]["comparisons"]:
+            self.assertEqual(result["pairs"][0]["matched"], 3)
+
     def test_debug_walkthrough(self):
         outputs = self.run_guide("DEBUG")
         self.assertIn("passed=2 failed=1", outputs[1])

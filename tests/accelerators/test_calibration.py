@@ -67,6 +67,48 @@ class Int8Calibration(unittest.TestCase):
         )
         self.assertEqual(checked["pairs"][0]["matched"], 4)
 
+    def test_loader_script_reuses_the_calibration_batches_for_isolated_inference(self):
+        script = self.root / "calibration samples.py"
+        calls = self.root / "calls"
+        script.write_text("""
+from pathlib import Path
+import numpy as np
+def calibration():
+    with Path(__file__).with_name("calls").open("a") as out:
+        print("start", file=out)
+    for i in range(4):
+        yield {"x": np.random.RandomState(7+i).uniform(size=(4,64)).astype("f")}
+""")
+        loader = ["--data-loader-script", f"{script}:calibration"]
+        _, expected, calibration = self.build("scripted", *FORCE, *loader)
+        self.assertEqual(calibration["batches"], 4)
+        self.assertEqual(calls.read_text().splitlines(), ["start"])
+        feeds = self.root / "exported"
+        result = report(
+            "run",
+            *loader,
+            self.model,
+            "--trt",
+            "--int8",
+            *PROFILE,
+            *FORCE,
+            "--save-engine",
+            self.engine,
+            "--calibration-cache",
+            self.cache,
+            "--use-subprocess",
+            "--validate",
+            "--save-inputs",
+            feeds,
+        )
+        self.assertTrue(result["passed"])
+        self.assertEqual(len(result["checks"]), 4)
+        self.assertEqual(calls.read_text().splitlines(), ["start", "start"])
+        self.assertEqual(expected.read_bytes(), self.cache.read_bytes())
+        self.assertEqual(len(list(feeds.iterdir())), 4)
+        replay = report("run", self.engine, "--load-inputs", feeds, "--validate")
+        self.assertEqual(result, replay)
+
     def test_generate_and_exchange_four_calibrator_types(self):
         for base in (
             "EntropyCalibrator2",

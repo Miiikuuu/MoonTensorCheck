@@ -5,8 +5,20 @@ fn require_calibration_options(
   trt : TrtArgs,
   generation : Generation,
   inputs : ArrayView[String],
+  input_script? : InputScript,
 ) -> Unit raise @mtc.InputError {
   let generate = { ..generation, shapes: {}, }
+  guard input_script is None ||
+    (
+      inputs.is_empty() &&
+      generate.is_empty() &&
+      !trt.values.contains("--calibration-data") &&
+      trt.flags.contains("--int8")
+    ) else {
+    raise @mtc.InvalidInput(
+      "a calibration script needs --int8 and no other input source",
+    )
+  }
   guard trt.flags.contains("--int8") ||
     (inputs.is_empty() && generate.is_empty()) else {
     raise @mtc.InvalidInput(
@@ -43,11 +55,13 @@ async fn TrtArgs::calibrator(
   settings : @trt.Options,
   generation : Generation,
   inputs : ArrayView[String],
+  input_script? : InputScript,
 ) -> @trt.Calibration? {
-  let explicit = [
-    "--calibration-data", "--calibration-cache", "--calibration-base-class", "--quantile",
-    "--regression-cutoff",
-  ].any(key => self.values.contains(key))
+  let explicit = input_script is Some(_) ||
+    [
+      "--calibration-data", "--calibration-cache", "--calibration-base-class", "--quantile",
+      "--regression-cutoff",
+    ].any(key => self.values.contains(key))
   if !self.flags.contains("--int8") {
     guard !explicit else {
       raise @mtc.InvalidInput("calibration requires --int8")
@@ -75,6 +89,7 @@ async fn TrtArgs::calibrator(
   let regression_cutoff = self.calibration_number("--regression-cutoff")
   if self.values.get("--calibration-cache") is Some(path) && @fs.exists(path) {
     guard @fs.kind(path) is Regular &&
+      input_script is None &&
       !self.values.contains("--calibration-data") else {
       raise @mtc.InvalidInput(
         "an existing calibration cache must be a file and replaces calibration data",
@@ -95,7 +110,13 @@ async fn TrtArgs::calibrator(
   } else {
     inputs.to_owned()
   }
-  if paths.is_empty() {
+  if input_script is Some(spec) {
+    let source = spec.open()
+    defer source.close()
+    while source.next() is Some(row) {
+      feed.push(row)
+    }
+  } else if paths.is_empty() {
     let metadata = graph.input_metadata()
     let profiles = self.profiles(generation.shapes)
     let shapes = Map([])

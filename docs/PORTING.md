@@ -231,6 +231,8 @@ The [loader](../data/loader.mbt) follows [DataLoader and ArraySampler][loader] w
 
 The [Torch mode](../data/torch_sampler.mbt) reuses the same random stream and implements the conversion to PyTorch 2.16 CPU values in MoonBit. As in Polygraphy 0.53.6, floating inputs use the unit interval even with custom bounds. Half precision can round up to one, which the CPU sampler maps to zero. Integer sampling consumes one word for widths below 2^28 and two otherwise. [Framework tests](../tests/frameworks/test_sampler.py) compare supported combinations with Polygraphy and also check unsigned integers and booleans directly against PyTorch. This mode returns native CPU tensors. CUDA generator sequences are outside its scope.
 
+The [Polygraphy loader CLI][loader-cli] maps to [`--data-loader-script`](INPUT_SCRIPTS.md#english) and the optional native [`data/script`](../data/script/loader.mbt) package. The interpreter imports only explicitly selected, trusted Python code. The binary worker protocol distinguishes an empty input mapping from the end of a stream. The CLI looks ahead one sample to align streamed comparisons. `--load-inputs` continues to accept data files only.
+
 [Cached inputs](../data/cache.mbt) are immutable. `input_cache` accepts datasets and a runner index for run outputs. Calling `adapt` returns a new cache. Its `mapping` maps target names to source names. Every source must be used once. Permutations specify source axes in target order. Row-major reshaping preserves element count. A cast to an integer requires an integral, representable value. Finite float overflow is rejected. The CLI returns 1 for a mismatched feed and 2 for malformed input or options. [Workflow examples](WORKFLOWS.md#generate-and-reuse-inputs) and [cross-runtime tests](../tests/test_loader.py) cover generation, replay, shared dimensions and conversions.
 
 ## Saved accuracy
@@ -299,6 +301,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [mask]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py#L1022-L1027
 [stats]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/util.py
 [metadata]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/common/struct.py
+[loader-cli]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/comparator/data_loader.py
 [loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/data_loader.py
 [accuracy-tool]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/check/subtool/accuracy.py
 [serde]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/json/serde.py

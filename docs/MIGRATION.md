@@ -46,6 +46,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.36, validation performance | [Recognize finite values before classifying exceptions](../comparator/validate.mbt) | [Rotated in-memory trials and joint replay](../benchmarks/README.md#validation-with-four-criteria), [IEEE 754 edge cases](../ecosystem_test.mbt) |
 | v0.37, runner isolation | [Use a fresh process per runner](BACKENDS.md#isolate-model-processes), share the first runner's inputs and set an optional deadline | [Polygraphy comparison, timeouts and cleanup](../tests/backends/test_isolated.py) |
 | v0.38, input generation | [Match NumPy and PyTorch CPU sequences](WORKFLOWS.md#generate-and-reuse-inputs) with named value ranges | [Polygraphy CLI](../tests/backends/test_capture.py), [PyTorch CPU](../tests/frameworks/test_sampler.py) and [MoonBit tests](../loader_test.mbt) |
+| v0.39, Python inputs | [Load trusted scripts](INPUT_SCRIPTS.md#english) for generation, inference, lint and INT8 calibration | [Independent MoonBit client](../tests/test_script_api.py), [ONNX Runtime and Polygraphy](../tests/backends/test_loader_script.py) and [TensorRT](../tests/accelerators/test_calibration.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -94,6 +95,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.36，校验性能 | [先筛出有限数值再区分异常类型](../comparator/validate.mbt) | [内存与回放基准](../benchmarks/README.md#联合校验与比较)、[IEEE 754 边界测试](../ecosystem_test.mbt) |
 | v0.37，进程隔离 | [每个运行器使用独立进程](BACKENDS.md#隔离模型进程)，共享首个运行器的输入并可按进程限时 | [Polygraphy 对照、超时和清理测试](../tests/backends/test_isolated.py) |
 | v0.38，输入生成 | [按输入名设置范围，复现 NumPy 和 PyTorch CPU 的采样序列](WORKFLOWS.md#生成并复用输入) | [Polygraphy CLI](../tests/backends/test_capture.py)、[PyTorch CPU](../tests/frameworks/test_sampler.py) 和 [MoonBit 测试](../loader_test.mbt) |
+| v0.39，脚本输入 | [用可信 Python 脚本](INPUT_SCRIPTS.md#简体中文)生成输入、推理、检查模型和校准 INT8 | [独立 MoonBit 工程](../tests/test_script_api.py)、[ONNX Runtime 和 Polygraphy](../tests/backends/test_loader_script.py)、[TensorRT](../tests/accelerators/test_calibration.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

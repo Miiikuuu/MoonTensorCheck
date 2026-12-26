@@ -101,10 +101,14 @@ async fn infer_cached(
   evaluator : Evaluator,
 ) -> Unit {
   let runners = options.plan.build(options.generation, options.load_inputs)
-  let (cache, runs) = if options.load_inputs.is_empty() {
+  let (cache, runs) = if options.input_script is None &&
+    options.load_inputs.is_empty() {
     run_generated(options, runners)
   } else {
-    let cache = load_inputs(options.load_inputs)
+    let cache = match options.input_script {
+      Some(spec) => spec.open().collect()
+      None => load_inputs(options.load_inputs)
+    }
     (cache, @base.run(runners, cache, warm_up=options.warm_up))
   }
   let combined = load_results(options.load_outputs, live=runs)
@@ -121,7 +125,7 @@ async fn infer_streaming(
   let group = @base.activate_all(runners)
   defer group.close()
   let feeds = FeedSource::open(options, runners[0], options.load_inputs)
-  defer feeds.inputs.close()
+  defer feeds.close()
   let saved : Array[Replay[@mtc.RunResults]] = []
   defer (for reader in saved {
     reader.close()
@@ -138,7 +142,9 @@ async fn infer_streaming(
     options.capture.save_sample(index, feed, runs)
     let proceed = evaluator.consume(combined, options.compare.json, more)
     if !proceed {
-      feeds.inputs.validate_tail()
+      if feeds is Saved(reader) {
+        reader.validate_tail()
+      }
       for reader in saved {
         reader.validate_tail()
       }
@@ -199,6 +205,37 @@ async fn run_models(args : ArrayView[String]) -> Int32 {
     }
     return 0
   }
+  if options.input_script is Some(spec) &&
+    options.plan.trt.flags.contains("--int8") &&
+    !options.plan.trt.values.contains("--calibration-data") &&
+    options.plan.selected.any(s => s.kind is Trt && !engine_path(s.path)) {
+    let workspace = @fs.tmpdir(prefix="mtc-feeds")
+    defer @fs.remove(workspace, recursive=true, allow_missing=true)
+    spec.snapshot(workspace)
+    // --load-inputs accepts several paths. Keep it after the model paths
+    // even when the original user placed the script before the model.
+    let replay = []
+    for i = 0; i < argv.length(); i = i + 1 {
+      if argv[i] == "--data-loader-script" {
+        continue i + 2
+      }
+      replay.push(argv[i])
+    }
+    replay.push("--load-inputs")
+    replay.push(workspace)
+    return execute_plan(
+      { ..options, input_script: None, load_inputs: [workspace], },
+      replay,
+    )
+  }
+  execute_plan(options, argv)
+}
+
+///|
+async fn execute_plan(
+  options : InferenceOptions,
+  argv : ArrayView[String],
+) -> Int32 {
   let evaluator = options.evaluator()
   if options.plan.selected.is_empty() {
     compare_saved(options, evaluator)

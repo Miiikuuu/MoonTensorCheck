@@ -51,6 +51,7 @@ let model_usage =
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
   #|  --load-inputs PATH...          Replay feed files and directories in order
+  #|  --data-loader-script FILE.py[:FUNC]  Use a trusted Python input factory (default load_data)
   #|  --iters N --val-range [NAME:][LOW,HIGH]...   Generate inputs
   #|  --data-loader-backend-module numpy|torch    CPU sampling (torch floats in [0,1))
   #|  --load-outputs PATH...         Compare saved results side by side, optionally after live runners
@@ -211,6 +212,7 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
 priv struct InferenceOptions {
   plan : RunnerPlan
   generation : Generation
+  input_script : InputScript?
   load_inputs : Array[String]
   load_outputs : Array[String]
   capture : RunCapture
@@ -299,6 +301,7 @@ async fn parse_inference(
   let mut omitted = None
   let mut by_type = None
   let names = []
+  let mut input_script = None
   let load_inputs = []
   let load_outputs = []
   let mut save_inputs = None
@@ -381,6 +384,10 @@ async fn parse_inference(
         continue saved_paths(args, i, load_outputs)
       "--load-inputs" | "--load-input-data" =>
         continue saved_paths(args, i, load_inputs)
+      "--data-loader-script" => {
+        input_script = Some(input_script_option(args, i, input_script))
+        continue i + 2
+      }
       "--save-input-blob" => {
         guard save_blobs is None else {
           raise @mtc.InvalidInput("duplicate --save-input-blob")
@@ -459,6 +466,7 @@ async fn parse_inference(
   }
   if models.is_empty() {
     guard load_inputs.is_empty() &&
+      input_script is None &&
       generation.is_empty() &&
       warm is None &&
       save_inputs is None &&
@@ -473,6 +481,12 @@ async fn parse_inference(
   guard load_inputs.is_empty() || generation.is_empty() else {
     raise @mtc.InvalidInput(
       "--load-inputs cannot be combined with input generation",
+    )
+  }
+  guard input_script is None ||
+    (load_inputs.is_empty() && generation.is_empty()) else {
+    raise @mtc.InvalidInput(
+      "choose one of --data-loader-script, --load-inputs or input generation",
     )
   }
   let warm_up = warm.unwrap_or(0)
@@ -523,6 +537,11 @@ async fn parse_inference(
     blobs: save_blobs,
     polygraphy,
   }
+  let sources = if input_script is Some(loader) {
+    [loader.path]
+  } else {
+    load_inputs
+  }
   if script is Some(target) {
     // Check provider names and numeric ranges even when no runtime is loaded.
     for i, spec in selected {
@@ -532,7 +551,7 @@ async fn parse_inference(
     }
     if target != "-" {
       let output = @path.Path(target).resolve().to_string()
-      for path in [..models, ..load_inputs, ..load_outputs] {
+      for path in [..models, ..sources, ..load_outputs] {
         guard output != @path.Path(path).resolve().to_string() else {
           raise @mtc.InvalidInput(
             "script destination conflicts with a source: \{path}",
@@ -542,7 +561,7 @@ async fn parse_inference(
     }
   }
   capture.check_paths(
-    load_inputs,
+    sources,
     load_outputs,
     [
       if script == Some("-") {
@@ -614,6 +633,7 @@ async fn parse_inference(
   {
     plan,
     generation,
+    input_script,
     load_inputs,
     load_outputs,
     capture,

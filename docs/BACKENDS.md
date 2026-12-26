@@ -31,6 +31,8 @@ moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
 
+For existing preprocessing code, pass [`--data-loader-script FILE.py[:FUNC]`](INPUT_SCRIPTS.md#english). A trusted Python function supplies one mapping of input names to NumPy arrays per iteration. Use `--stream` to bound the number of pending inputs.
+
 ### Capture input bytes
 
 To reproduce an input in a device test harness, read `target/mtc-demo/blobs/0000000000/x.bin` from the preceding example as six little-endian float32 values in row-major order. Its shape is `[3, 2]` and it occupies 24 bytes. There are seven numbered directories. Warm-up calls produce no files.
@@ -116,6 +118,8 @@ moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --th
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --sequential-runners --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-input-blob target/mtc-demo/blobs --save-outputs target/mtc-demo/golden.json --polygraphy
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
+
+已有预处理代码时，可以用 [`--data-loader-script FILE.py[:FUNC]`](INPUT_SCRIPTS.md#简体中文) 指定可信的 Python 函数。每轮返回一个以输入名为键、NumPy 数组为值的字典。使用 `--stream` 可限制预读样本数。
 
 ### 导出原始输入字节
 

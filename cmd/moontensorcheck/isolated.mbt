@@ -46,7 +46,7 @@ async fn run_one_worker(
   let group = @base.activate_all(runners)
   defer group.close()
   let feeds = FeedSource::open(options, runners[0], paths)
-  defer feeds.inputs.close()
+  defer feeds.close()
   for i = 0; ; i = i + 1 {
     let (feed, more) = feeds.next(i)
     if i == 0 {
