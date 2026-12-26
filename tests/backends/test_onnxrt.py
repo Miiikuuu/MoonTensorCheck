@@ -219,6 +219,46 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual(json.loads(offline.stdout), online)
         self.assertEqual(invoke("check", "accuracy", report, "--threshold", "1").returncode, 0)
 
+    def test_multiple_criteria_agree_for_cached_streaming_and_output_replay(self):
+        options = [
+            "--json",
+            "--l2-threshold",
+            "0.01",
+            "--cosine-similarity-threshold",
+            "-1",
+            "--compare",
+            "distance_metrics",
+            "simple",
+        ]
+        args = ["run", self.model, self.changed, "--iterations", "3"]
+        expected = None
+        for stream in (False, True):
+            path = self.work / ("parts" if stream else "outputs.json")
+            online = json.loads(
+                self.call(
+                    *args,
+                    *(["--stream"] if stream else []),
+                    "--save-outputs",
+                    path,
+                    *options,
+                    status=1,
+                )
+            )
+            self.assertEqual(online["criteria"], ["l2", "cosine_similarity", "simple"])
+            self.assertEqual([r["passed"] for r in online["comparisons"]], [False, True, False])
+            self.assertEqual([r["pairs"][0]["total"] for r in online["comparisons"]], [3] * 3)
+            if expected is not None:
+                self.assertEqual(online, expected)
+            expected = online
+            replay = invoke("--runs", path, *options)
+            self.assertEqual(replay.returncode, 1, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout), online)
+            if stream:
+                self.assertEqual(len(list(path.glob("*.json"))), 3)
+            else:
+                runs = json.loads(path.read_text())["runners"]
+                self.assertEqual([len(r["iterations"]) for r in runs], [3, 3])
+
     def test_match_renamed_transpose_live_streamed_and_replayed(self):
         # Two real sessions expose the same image with different names
         # and memory layouts. Keep the original outputs in the run file.

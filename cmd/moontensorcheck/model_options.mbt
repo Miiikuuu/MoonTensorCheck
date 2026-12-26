@@ -55,6 +55,7 @@ let model_usage =
   #|  --stream                        Keep all models active and save to directories
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
+  #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
   #|Multiple runners accept --runs comparison options. Use --validate to check values.
 
 ///|
@@ -337,6 +338,13 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         continue i + 2
       }
       arg if arg.has_prefix("-") => {
+        let end = criterion_end(args, i)
+        if end != i {
+          for j in i..<end {
+            comparison.push(args[j])
+          }
+          continue end
+        }
         let count = comparison_arity(arg)
         guard i + count < args.length() else {
           raise @mtc.InvalidInput("missing arguments for \{arg}")
@@ -384,7 +392,8 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     )
   }
   let explicit = comparison.any(arg => arg != "--runs" && arg != "--json")
-  comparison.push(models[0])
+  // Keep the placeholder path outside trailing variable-length compare options.
+  comparison.insert(1, models[0])
   guard parse_args(comparison) is Some(compare) && compare.runs is Some(mode) else {
     raise @mtc.InvalidInput(model_usage)
   }

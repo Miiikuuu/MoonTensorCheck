@@ -164,6 +164,26 @@ Each cell reports **median peak RSS (MiB) / median wall time (ms)** across six f
 
 The [input index](../docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs) avoids keeping a full file of decoded feeds. Both layouts also benefit from decoding NumPy payloads directly from bytes. Peak RSS still varies with allocator behavior, active batch size and the requested report. These timings cover saved input inspection only.
 
+### Multiple criteria
+
+[One replay with four criteria](../docs/MULTI_COMPARE.md#english) evaluates L2, cosine similarity, PSNR and SNR for each sample. The [benchmark](multiple.py) uses a single Polygraphy run file with two runners, each returning one 100,000-element float64 vector per iteration. The candidate changes the first element by 1/16, 1/8, 1/4 or 1/2 in rotation. Every grouped report must equal its four separate native reports. Each output score and verdict is also checked against Polygraphy 0.53.6.
+
+```sh
+for n in 16 64
+do
+  taskset -c 6 python benchmarks/multiple.py --size 100000 --count "$n" --repeats 6 --csv "four-$n.csv"
+done
+```
+
+Using the [same host and CPU](#iteration-directories), each cell shows **median peak RSS (MiB) / median wall time (ms)** across six rotating trials. The separate column sums the durations of four sequential CLI processes and takes their largest RSS within each trial. The grouped and Polygraphy columns each use a single process. Raw trials cover [16 iterations](multiple-16.csv) and [64 iterations](multiple-64.csv).
+
+| Iterations | Four separate commands | One grouped command | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| 16 | 10.6 / 183.933 | 10.6 / 47.447 | 98.1 / 301.627 |
+| 64 | 10.7 / 695.453 | 10.8 / 182.719 | 293.6 / 874.006 |
+
+These measurements include process startup, imports, reading, comparison and writing JSON to stdout. The native commands emit full diagnostics and the Python reference emits the scores and verdicts. All measurements exclude generating the file, validating the reports and running a model. Reusing the same decoded outputs avoids reading the file four times. Each comparison still computes its own scores.
+
 ### Synthetic input generation
 
 `python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
@@ -445,6 +465,10 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 
 [输入生成](#synthetic-input-generation)用种子 1 生成 100 万个 float64 值。固定在 CPU 6，三种实现交替运行，每种取 4 组、每组 13 次。MoonTensorCheck 的中位耗时从 7.901 降至 5.667 毫秒，Polygraphy 为 6.504 毫秒。基准核对 17 个采样点，另用完整数组验证 12 种类型和多组种子。
 
+
+### 多指标比较
+
+[多指标基准](#multiple-criteria)用同一个文件计算 L2、余弦相似度、PSNR 和 SNR，逐项核对四次单指标命令的完整报告和 Polygraphy 的分数与判定。每轮每个运行器输出 10 万个 float64 数据。64 轮时，四次命令合计耗时中位数为 695.453 ms，单次多指标比较为 182.719 ms，Polygraphy 为 874.006 ms。峰值 RSS 中位数分别为 10.7、10.8 和 293.6 MiB。每组轮换执行 6 次，包含启动、导入、读文件、比较和输出 JSON 的时间。测量范围不含生成样本、验证报告和模型推理。详见 [16 轮](multiple-16.csv)和 [64 轮](multiple-64.csv)原始记录。
 
 ### 输出布局与分位数内存开销
 

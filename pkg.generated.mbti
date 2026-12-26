@@ -18,9 +18,13 @@ pub fn as_runs(@data.Dataset, String) -> @comparator.RunResults raise InputError
 
 pub fn check_inputs(@common.TensorMetadata, @comparator.Tensors) -> Unit raise InputError
 
+pub fn check_metric_bound(String, Double) -> Unit raise InputError
+
 pub fn check_packed_inputs(@common.TensorMetadata, ArrayView[PackedTensor]) -> Array[PackedTensor] raise InputError
 
 pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map[String, String], permutations? : Map[String, ReadOnlyArray[Int32]], cast? : Bool, reshape? : Bool) -> @comparator.Tensors raise InputError
+
+pub fn combine_accuracy(ArrayView[String], ArrayView[@comparator.AccuracyResult]) -> @comparator.AccuracyResults raise InputError
 
 pub fn compare(@comparator.Tensors, @comparator.Tensors, atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
@@ -29,6 +33,8 @@ pub fn compare_accuracy(@comparator.RunResults, compare_func? : (@comparator.Ten
 pub fn compare_indices(@comparator.Tensors, @comparator.Tensors, top_k? : Int32, axis? : Int32, index_tolerance? : Int32, index_tolerance_by_name? : Map[String, Int32], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
 
 pub fn compare_lpips(@comparator.Tensors, @comparator.Tensors, score~ : (@comparator.Tensor, @comparator.Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
+
+pub fn compare_many(@comparator.RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> @comparator.AccuracyResults raise InputError
 
 pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : @comparator.Matching) -> @comparator.Comparison raise InputError
 
@@ -75,6 +81,8 @@ pub fn matching(names? : @comparator.NameMatching, check_shapes? : Bool) -> @com
 pub fn merge_data(ArrayView[@data.Dataset], overwrite? : Bool) -> @data.Dataset raise InputError
 
 pub fn metadata(ArrayView[@common.TensorSpec]) -> @common.TensorMetadata raise InputError
+
+pub fn multi_accuracy_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[@comparator.AccuracyResults] raise InputError
 
 pub fn normal_sampler(seed? : UInt32) -> () -> Double
 
@@ -130,6 +138,11 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
+pub(all) struct CompareFunc {
+  name : String
+  evaluate : (@comparator.Tensors, @comparator.Tensors) -> @comparator.Comparison raise InputError
+}
+
 type DataInspector
 pub fn DataInspector::finish(Self) -> @data.DataSummary raise InputError
 pub fn DataInspector::push(Self, @data.Dataset) -> Unit raise InputError
@@ -161,6 +174,8 @@ pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool
 
 // Type aliases
 pub using @comparator {type AccuracyResult}
+
+pub using @comparator {type AccuracyResults}
 
 pub using @comparator {type AccuracySummary}
 

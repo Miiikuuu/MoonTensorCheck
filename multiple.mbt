@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+
+///|
+/// A group of reports in the order the functions were supplied.
+pub using @comparator {type AccuracyResults}
+
+///|
+/// A named comparison callback receiving the reference and actual outputs.
+pub(all) struct CompareFunc {
+  name : String
+  evaluate : (Tensors, Tensors) -> Comparison raise InputError
+}
+
+///|
+/// Group existing reports under unique names and recompute the group verdict.
+pub fn combine_accuracy(
+  criteria : ArrayView[String],
+  comparisons : ArrayView[AccuracyResult],
+) -> AccuracyResults raise InputError {
+  @comparator.combine_accuracy(criteria, comparisons) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Evaluate all functions on each runner pair before advancing the stream.
+/// With fail_fast, complete all functions on the first failed pair, then stop.
+pub fn multi_accuracy_stream(
+  functions : ArrayView[CompareFunc],
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast? : Bool,
+  check_average? : Bool,
+) -> RunStream[AccuracyResults] raise InputError {
+  let callbacks = functions.map(item => @comparator.CompareFunc::{
+    name: item.name,
+    evaluate: (a, b) => {
+      (item.evaluate)(a, b) catch {
+        InvalidInput(msg) => raise @comparator.InvalidInput(msg)
+      }
+    },
+  })
+  let inner = @comparator.multi_accuracy_stream(
+    callbacks,
+    comparisons?,
+    fail_fast?,
+    check_average?,
+  ) catch {
+    e => raise input_error(e)
+  }
+  { inner, }
+}
+
+///|
+/// Compare aligned runner outputs with a nonempty list of named functions.
+/// Each criterion has its own per-iteration or average verdict.
+pub fn compare_many(
+  results : RunResults,
+  functions : ArrayView[CompareFunc],
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast? : Bool,
+  check_average? : Bool,
+) -> AccuracyResults raise InputError {
+  let stream = multi_accuracy_stream(
+    functions,
+    comparisons?,
+    fail_fast?,
+    check_average?,
+  )
+  ignore(stream.push(results))
+  stream.finish()
+}
+
+///|
+/// Check the allowed threshold range before loading tensors or models.
+pub fn check_metric_bound(
+  metric : String,
+  threshold : Double,
+) -> Unit raise InputError {
+  @comparator.check_metric_bound(metric, threshold) catch {
+    e => raise input_error(e)
+  }
+}

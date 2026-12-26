@@ -179,6 +179,43 @@ class Perceptual(unittest.TestCase):
         expected.save(str(saved))
         self.assertEqual(self.report("check", "accuracy", saved)["passed"], bool(expected))
 
+    def test_lpips_and_l2_share_outputs_and_recheck_without_model(self):
+        images = self.rng.random((2, 1, 3, 64, 64), dtype=np.float32)
+        runs = RunResults()
+        runs.add([{"image": img} for img in images], runner_name="cpu")
+        runs.add([{"image": 1 - img} for img in images], runner_name="gpu")
+        source = self.work / "runs.json"
+        runs.save(str(source))
+        scores = self.work / "scores.json"
+        flags = ["--compare", "perceptual_metrics", "l2", "--l2-threshold", "1000"]
+        actual = self.report(
+            "--runs",
+            source,
+            *flags,
+            "--lpips-model",
+            self.model,
+            "--lpips-threshold",
+            "0",
+            "--save-accuracy-results",
+            scores,
+            status=1,
+        )
+        self.assertEqual([r["passed"] for r in actual["comparisons"]], [False, True])
+        single = self.report("--runs", source, *self.flags, "--threshold", "0")
+        self.assertEqual(actual["comparisons"][0], single)
+        self.assertEqual(len(AccuracyResults.load(str(scores))), 2)
+        os.environ.update(MTC_LPIPS_MODEL="missing.onnx", MTC_ONNXRUNTIME_LIBRARY="missing.so")
+        updated = self.report(
+            "check",
+            "accuracy",
+            scores,
+            *flags,
+            "--lpips-threshold",
+            "10",
+            status=0,
+        )
+        self.assertTrue(updated["passed"])
+
     def test_run_cached_and_streamed(self):
         paths = [self.work / "first.onnx", self.work / "second.onnx"]
         make_model(paths[0], "Identity")

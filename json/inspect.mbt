@@ -38,6 +38,10 @@ pub fn parse_inspection_bytes(
     if fields.get("polygraphy_class")
       is Some(String("AccuracyResult" | "AccuracyResults")) ||
       (
+        fields.get("criteria") is Some(Array(_)) &&
+        fields.get("comparisons") is Some(Array(_))
+      ) ||
+      (
         fields.get("pairs") is Some(Array(_)) &&
         fields.get("aggregation") is Some(String(_))
       ) {

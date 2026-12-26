@@ -63,6 +63,47 @@ class PyTorch(FrameworkCase):
         self.assertEqual(failed["first_failure"], "y")
         self.assertFalse(failed["passed"])
 
+    def test_multiple_criteria_do_not_repeat_inference(self):
+        calls = self.root / "calls.txt"
+        factory = self.root / "counted.py"
+        factory.write_text(
+            FACTORY.read_text()
+            + f"""
+from pathlib import Path
+
+def count_call(module, inputs, outputs):
+    with Path({str(calls)!r}).open("a") as log:
+        print("forward", file=log)
+
+def counted():
+    model = Positive()
+    model.register_forward_hook(count_call)
+    return model
+"""
+        )
+        for stream in (False, True):
+            calls.write_text("")
+            result = report(
+                "run",
+                self.reference,
+                "--pyt",
+                factory,
+                "--pyt-loader",
+                "counted",
+                "--iterations",
+                "3",
+                *(["--stream"] if stream else ["--warm-up", "1"]),
+                "--compare",
+                "simple",
+                "l2",
+                "quality_metrics",
+                *EXACT,
+            )
+            self.assertEqual(result["criteria"], ["simple", "l2", "psnr", "snr"])
+            for comparison in result["comparisons"]:
+                self.matched(comparison, 3)
+            self.assertEqual(calls.read_text().splitlines(), ["forward"] * (3 if stream else 4))
+
     def test_serialized_programs_use_explicit_signatures(self):
         model = self.root / "trace.pt"
         exported = self.root / "model.pt2"

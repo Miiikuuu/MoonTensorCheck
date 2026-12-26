@@ -222,7 +222,8 @@ fn ErrorSummary::validate(self : ErrorSummary) -> Unit raise InputError {
 }
 
 ///|
-fn check_metric_bound(
+/// Validate one metric-specific threshold without comparing tensors.
+pub fn check_metric_bound(
   metric : String,
   threshold : Double,
 ) -> Unit raise InputError {

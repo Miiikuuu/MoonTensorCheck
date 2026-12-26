@@ -36,7 +36,7 @@ moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat me
 
 One iteration now exceeds 0.1, but the average of about 0.0833 passes. Use `--per-sample` to switch back. The last two commands save elementwise results and recheck the median for `scores`. The overlay keeps the previous settings for other outputs.
 
-`--save-accuracy-results` creates a Polygraphy `AccuracyResults` file. `check accuracy` also reads the native `--runs ... --json` report. Use `--metric` or `--check-error-stat` to select a comparison from a multi-metric file. Raw outputs are still required to change quantile levels, rerank predictions or recover elementwise mismatches. See the [format notes](PORTING.md#saved-accuracy).
+`--save-accuracy-results` creates a Polygraphy `AccuracyResults` file. `check accuracy` also reads the native `--runs ... --json` report. Use `--metric` or `--check-error-stat` for one comparison. Use [`--compare`](MULTI_COMPARE.md#english) to save or recheck multiple criteria in a single command. Raw outputs are still required to change quantile levels, rerank predictions or recover elementwise mismatches. See the [format notes](PORTING.md#saved-accuracy).
 
 ### Generate and reuse inputs
 
@@ -110,7 +110,7 @@ moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat me
 
 现在有一轮超过 0.1，平均 L2 约为 0.0833，仍然通过。用 `--per-sample` 可以切回逐轮判定。最后两条命令先保存逐元素比较结果，再按中位数复查并单独调整 `scores` 的绝对容差。其他输出沿用原有容差。
 
-`--save-accuracy-results` 创建 Polygraphy 的 `AccuracyResults` 文件。`check accuracy` 也能读取 `--runs ... --json` 输出的原生报告。多指标文件用 `--metric` 或 `--check-error-stat` 选择其中一种。更换分位点、重新排序或重算逐元素超差情况时需要原始张量。详见[格式说明](PORTING.md#saved-accuracy)。
+`--save-accuracy-results` 创建 Polygraphy 的 `AccuracyResults` 文件。`check accuracy` 也能读取 `--runs ... --json` 输出的原生报告。多指标文件可用 `--metric` 或 `--check-error-stat` 选择一种，也可以用 [`--compare`](MULTI_COMPARE.md#简体中文) 一次保存或复查多项。更换分位点、重新排序或重算逐元素超差情况时需要原始张量。详见[格式说明](PORTING.md#saved-accuracy)。
 
 ### 生成并复用输入
 

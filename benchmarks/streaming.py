@@ -82,6 +82,11 @@ def measure(path, executable, inputs):
         command = [executable, "inspect", "data", path, "--all", "--json"]
     else:
         command = [executable, "--runs", path, "--metric", "l2", "--check-average", "--json"]
+    return measure_json(command, rss)
+
+
+def measure_json(command, rss):
+    """Time a fresh process through stdout capture, then decode its JSON report."""
     start = perf_counter_ns()
     output = subprocess.check_output(
         ["/usr/bin/time", "-f", "%M", "-o", rss, *command], encoding="utf8"

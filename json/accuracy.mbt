@@ -241,6 +241,24 @@ fn decode_accuracy(
       results.map(parse_poly_accuracy)
     }
     Some(String("AccuracyResult")) => [parse_poly_accuracy(value)]
+    None if fields.contains("criteria") || fields.contains("comparisons") => {
+      let group : @comparator.AccuracyResults = @core_json.from_json(value) catch {
+        e =>
+          raise @comparator.InvalidInput(
+            "invalid native accuracy reports: \{e}",
+          )
+      }
+      guard !group.stopped_early else {
+        raise @comparator.InvalidInput(
+          "cannot reuse incomplete accuracy reports",
+        )
+      }
+      let checked = @comparator.combine_accuracy(
+        group.criteria,
+        group.comparisons,
+      )
+      checked.comparisons.map(@comparator.saved_accuracy)
+    }
     None => {
       let report : @comparator.AccuracyResult = @core_json.from_json(value) catch {
         e =>

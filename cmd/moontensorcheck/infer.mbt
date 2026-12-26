@@ -4,7 +4,7 @@
 priv enum Evaluator {
   Unchecked
   Validation(@mtc.RunStream[@mtc.RunValidation])
-  Accuracy(@mtc.RunStream[@mtc.AccuracyResult])
+  Accuracy(@mtc.RunStream[@mtc.AccuracyResults])
 }
 
 ///|

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- [Apply multiple comparison criteria](docs/MULTI_COMPARE.md#english) to the same runner outputs in cached, streamed and saved runs. Expand ordered distance and quality groups and support separate per-output thresholds. Complete the current pair before stopping on a failure.
+- Add `compare_many`, `multi_accuracy_stream` and named callbacks. Export all criteria in one Polygraphy `AccuracyResults` file and inspect or recheck native and upstream reports.
+- Verify the number of model calls with a PyTorch forward hook. Check ONNX Runtime replay, model-free LPIPS rechecks and [four-metric performance](benchmarks/README.md#multiple-criteria).
+
 ## 0.29.0
 
 - [Read large input lists in batches](docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs) for inspection, metadata checks, splitting, sample extraction, calibration input loading and model replay. Support native `inputs` arrays, Polygraphy feed dictionaries and models without inputs.

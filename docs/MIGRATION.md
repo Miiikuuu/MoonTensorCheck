@@ -37,6 +37,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.27, run files | [Seekable iteration reads and streamed summaries](INDEXED_RUNS.md#english) for single JSON files and directories | [Differential tests](../tests/test_indexed_runs.py), [model replay](../tests/backends/test_onnxrt.py) and [time and memory](../benchmarks/README.md#iteration-directories) |
 | v0.28, data inspection | [Read input directories and saved accuracy reports](WORKFLOWS.md#inspect-inputs-and-saved-scores), including multiple criteria and original thresholds | [Polygraphy CLI, streaming inputs and per-output scores](../tests/test_inspect_data.py) |
 | v0.29, saved inputs | [Index input lists and replay individual feeds](INDEXED_RUNS.md#replay-a-single-file-of-inputs) in native and Polygraphy JSON | [Cross-format checks](../tests/test_indexed_feeds.py), [ONNX Runtime](../tests/backends/test_onnxrt.py) and [input benchmarks](../benchmarks/README.md#input-lists) |
+| v0.30, multiple criteria | [Compare and recheck several metrics together](MULTI_COMPARE.md#english), preserving iteration order, criteria and per-output thresholds | [Polygraphy parity](../tests/test_multiple.py), [forward-call counts](../tests/frameworks/test_pyt.py) and [replay benchmark](../benchmarks/README.md#multiple-criteria) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -76,6 +77,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.27 分轮读取 | [按位置读取单个 JSON 中的多轮结果](INDEXED_RUNS.md#简体中文)，汇总文件及目录的统计 | [两种格式和目录对照](../tests/test_indexed_runs.py)、[模型回放](../tests/backends/test_onnxrt.py)与[时间和峰值内存](../benchmarks/README.md#iteration-directories) |
 | v0.28，数据查看 | [查看输入目录和精度报告](WORKFLOWS.md#查看输入和已保存的精度报告)，保留多种比较方法和原有阈值 | [对照 Polygraphy 命令行、逐轮输入和各输出的分数](../tests/test_inspect_data.py) |
 | v0.29，输入文件 | [为输入列表建立索引并按轮回放](INDEXED_RUNS.md#回放单个输入文件)，兼容原生与 Polygraphy JSON | [跨格式验证](../tests/test_indexed_feeds.py)、[ONNX Runtime](../tests/backends/test_onnxrt.py) 和[输入基准](../benchmarks/README.md#input-lists) |
+| v0.30，多指标比较 | [同时比较和复查多项指标](MULTI_COMPARE.md#简体中文)，保留轮次、指标顺序和各输出的阈值 | [Polygraphy 对照](../tests/test_multiple.py)、[模型调用计数](../tests/frameworks/test_pyt.py)和[回放基准](../benchmarks/README.md#multiple-criteria) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

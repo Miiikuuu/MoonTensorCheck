@@ -160,6 +160,45 @@ class NativeTensorRT(EngineTest):
         self.assertEqual(result["first_failure"], "y")
         self.assertEqual(result["pairs"][0]["mismatched"], 3)
 
+    def test_shared_criteria_on_live_tensor_rt_and_onnx_outputs(self):
+        scores = self.root / "multi.json"
+        flags = ["--compare", "distance_metrics", "--cosine-similarity-threshold", "-1"]
+        live = report(
+            "run",
+            self.changed,
+            self.engine,
+            "--stream",
+            "--threads",
+            "1",
+            "--shape",
+            "x",
+            "8,2",
+            "--iterations",
+            "3",
+            *flags,
+            "--l2-threshold",
+            "0",
+            "--save-accuracy-results",
+            scores,
+            status=1,
+        )
+        self.assertEqual(live["criteria"], ["l2", "cosine_similarity"])
+        l2, cosine = live["comparisons"]
+        self.assertEqual(l2["first_failure"], "y")
+        self.assertEqual([r["pairs"][0]["matched"] for r in (l2, cosine)], [0, 3])
+        revised = report("check", "accuracy", scores, *flags, "--l2-threshold", "10")
+        self.assertTrue(revised["passed"])
+        for report_before, report_after in zip(
+            live["comparisons"], revised["comparisons"], strict=True
+        ):
+            before = report_before["pairs"][0]["iterations"]
+            after = report_after["pairs"][0]["iterations"]
+            for a, b in zip(before, after, strict=True):
+                self.assertEqual(
+                    [c["metric"]["value"] for c in a["checks"]],
+                    [c["metric"]["value"] for c in b["checks"]],
+                )
+
     def test_multiple_profiles_bounds_and_timing_cache(self):
         engine = self.root / "multi.plan"
         cache = self.root / "new.cache"
