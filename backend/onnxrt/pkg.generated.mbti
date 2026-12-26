@@ -6,10 +6,13 @@ import {
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/common",
+  "Miiikuuu/moon_tensor_check/comparator",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn fallback_inference(@onnx.Model, @comparator.Tensors, outputs? : Array[String], settings? : Options) -> @onnx.Model raise @moon_tensor_check.InputError
+
 pub fn fold_constants(@onnx.Model, settings? : Options, fold_shapes? : Bool, size_threshold? : Int32, partitioning? : @onnx.FoldPartitioning, on_failure? : (ReadOnlyArray[String], String) -> Unit) -> @onnx.Model raise @moon_tensor_check.InputError
 
 pub fn infer_shapes(@onnx.Model, settings? : Options) -> @onnx.Model raise @moon_tensor_check.InputError

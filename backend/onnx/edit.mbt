@@ -274,12 +274,19 @@ pub fn Model::mark_outputs(
 }
 
 ///|
-/// Build a temporary inference graph with untyped outputs for all layers.
+/// Build a temporary inference graph with untyped outputs for selected
+/// tensors, defaulting to the output of every top-level layer.
 /// Discard old output and intermediate declarations only in this probe,
 /// so a change to an input shape can propagate even across fixed axes.
-pub fn Model::shape_probe(self : Model) -> Model raise @mtc.InputError {
-  let names = self.layer_outputs()
+pub fn Model::shape_probe(
+  self : Model,
+  outputs? : Array[String],
+) -> Model raise @mtc.InputError {
+  let names = outputs.unwrap_or_else(() => self.layer_outputs())
+  guard !names.is_empty() else {
+    raise @mtc.InvalidInput("no shape probe outputs selected")
+  }
   ensure_known(names, self.names())
-  let outputs = select_ports(names, Map([]), allow_untyped=true)
-  self.edit_graph(self.graph.replacing(12, outputs).replacing(13, []))
+  let ports = select_ports(names, Map([]), allow_untyped=true)
+  self.edit_graph(self.graph.replacing(12, ports).replacing(13, []))
 }

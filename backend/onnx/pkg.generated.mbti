@@ -139,7 +139,7 @@ pub fn Model::rewrite(Self, ArrayView[NodeSpec], remove? : ArrayView[Int32], ren
 pub fn Model::select_outputs(Self, names? : Array[String], types? : Array[String], exclude? : Array[String]) -> Array[String] raise @moon_tensor_check.InputError
 pub fn Model::serialize(Self) -> Bytes
 pub fn Model::set_upper_bound(Self, Map[String, Int64]) -> Self raise @moon_tensor_check.InputError
-pub fn Model::shape_probe(Self) -> Self raise @moon_tensor_check.InputError
+pub fn Model::shape_probe(Self, outputs? : Array[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::sparsity(Self) -> SparsityReport raise @moon_tensor_check.InputError
 pub fn Model::strip_weights(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::stripped_weights(Self) -> Array[String] raise @moon_tensor_check.InputError
