@@ -19,7 +19,7 @@ mkdir -p target
 bash examples/ascend/smoke.sh "$MTC" Ascend910B4 target/ascend-smoke 0
 ```
 
-Check `soc` and `device_count` before running the last line. With a single visible device, use `--device 0` even if the physical card has another number. Each run needs a new output directory. The [script](../examples/ascend/smoke.sh) compiles a tiny [ONNX graph](../examples/ascend/changed.onnx), runs batches **1 → 2 → 4 → 1 → 2** and checks both `Relu(x) + 0.125` and its row sums against [saved values](../examples/ascend/expected.json). The 910B4 matched all 30 values exactly. Check `report.json` for the comparison and `model.json` for the model contract.
+Check `soc` and `device_count` before running the last line. With a single visible device, use `--device 0` even if the physical card has another number. Each run needs a new output directory. The [script](../examples/ascend/smoke.sh) compiles a tiny [ONNX graph](../examples/ascend/changed.onnx), runs batches **1 → 2 → 4 → 1 → 2** and checks both `Relu(x) + 0.125` and its row sums against [saved values](../examples/ascend/expected.json). Both the 910B4 and the 950PR matched all 30 values exactly. Check `report.json` for the comparison and `model.json` for the model contract.
 
 For a precompiled OM you only need the runtime. Set `MTC_ASCENDCL_LIBRARY` to the absolute path of `libascendcl.so` if the loader cannot find it. For conversion you need ATC and its Python dependencies. Use `MTC_ATC` to select the executable. Conversion stages a standalone file in a private directory next to the destination. An existing destination is refused. ATC diagnostics go to stderr.
 
@@ -62,10 +62,10 @@ mkdir -p target
 | --- | --- | --- |
 | `Ascend910B4` | 9.2.2 | Live device. Five dynamic batches and 11 MNIST cases in two modes |
 | `Ascend910_9381` (A3) | 9.2.1 | Four offline builds, target read back from each OM |
-| `Ascend950PR_9579` | 9.2.1 | Four offline builds and target checks. A physical board reported Critical, so the live run stopped before inference |
+| `Ascend950PR_9579` | 9.2.1 / 9.2.2 | Four offline builds on 9.2.1. Five dynamic batches and 11 MNIST cases in three modes on a live device with 9.2.2 |
 | `Ascend950DT_9581` | 9.2.1 | Four offline builds, target read back from each OM |
 
-The four builds cover the dynamic graph above and MNIST-12 with `origin`, `fp16` and `mixed_bfloat16`. We checked each embedded target, precision option and input shape using [ATC JSON export](https://www.hiascend.com/developer/techArticles/20230321-2). Inference accuracy and throughput on A3 and 950 remain unmeasured.
+The four builds cover the dynamic graph above and MNIST-12 with `origin`, `fp16` and `mixed_bfloat16`. We checked each embedded target, precision option and input shape using [ATC JSON export](https://www.hiascend.com/developer/techArticles/20230321-2). A3 and 950DT still need live inference tests.
 
 With `$RUN` pointing to the [MNIST integration directory](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64), compile and verify all three MNIST modes for one SoC.
 
@@ -75,7 +75,7 @@ python3 examples/ascend/verify_mnist.py --cli "$MTC" \
   --with-bf16 --out "target/mnist-$SOC"
 ```
 
-`compilation.json` records byte sizes, SHA-256 digests and OM metadata. It carries no accuracy verdict. To run the same modes, add `--with-bf16` to the live command below and select a healthy board. The optional fourth runner uses mixed BF16. Each candidate is compared directly with the CPU reference.
+`compilation.json` records byte sizes, SHA-256 digests and OM metadata. It carries no accuracy verdict. The [950PR capture command](#capture-new-mnist-outputs) includes mixed BF16 with `--with-bf16`. Each candidate is compared directly with the CPU reference.
 
 ### Compare a model with the original ONNX
 
@@ -100,32 +100,51 @@ The first runner supplies the reference. To use a CPU baseline from another mach
 
 ### Replay MNIST without an NPU
 
-The [recording](../examples/ascend/mnist-910b4.json) contains only public example logits, with timings removed. The first ten cases come from the ONNX Runtime digits and the last from the ONNX model test data. Use a native CLI built from this revision and Python 3.10 or newer. No model, CANN or ONNX Runtime installation is needed for replay.
+Choose the [950PR recording](../examples/ascend/mnist-950pr.json) or set `board=910b4` for the [910B4 recording](../examples/ascend/mnist-910b4.json). Each contains the public example logits and its own CPU reference, with timings removed. The first ten cases come from the ONNX Runtime digits and the last from the ONNX model test data.
+
+From the repository root, build the native CLI with `moon build --release -j 1 cmd/moontensorcheck` or point `MTC` to an existing build. Use Python 3.10 or newer and a fresh report directory. Replay works without the original model, CANN or ONNX Runtime.
 
 ```sh
+MTC=${MTC:-"$PWD/_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe"}
+board=950pr
+recording="examples/ascend/mnist-$board.json"
+report="target/ascend-mnist-$board"
 status=0
 python3 examples/ascend/verify_mnist.py --cli "$MTC" \
-  --replay examples/ascend/mnist-910b4.json --out target/ascend-mnist || status=$?
+  --replay "$recording" --out "$report" || status=$?
 test "$status" = 1
-cat target/ascend-mnist/summary.json
 ```
 
-**Exit 1 is expected for this capture.** Exit 0 requires both the score and Top-1 checks to pass. The reference is ONNX Runtime 1.32.0 on CPU with one thread. ATC and the Ascend runtime used CANN 9.2.2 on a 910B4. Both runs returned finite outputs. The table uses `atol=1e-4` and `rtol=1e-5`. A score fails if it exceeds both limits, with relative error measured against the reference.
+**Both recordings return 1 at the default tolerances.** The script prints the result and saves it to `$report/summary.json`. All Top-1 predictions agree, but some scores exceed both `atol=1e-4` and `rtol=1e-5`. Relative error uses the CPU score as the reference. Exit 0 requires both checks to pass.
 
-| ATC mode | Top-1 agrees with CPU | Scores outside tolerance | Maximum absolute error |
-| --- | ---: | ---: | ---: |
-| `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
-| `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+Each host ran ONNX Runtime 1.32.0 on one CPU thread and CANN 9.2.2 on the NPU. The 910B4 host used ARM64 and the 950PR host used x86-64. All outputs were finite.
+
+| Device | ATC mode | Top-1 agrees with CPU | Scores outside tolerance | Maximum absolute error |
+| --- | --- | ---: | ---: | ---: |
+| 910B4 | `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
+| 910B4 | `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+| 950PR | `origin` | 11 / 11 | 101 / 110 | 0.04324341 |
+| 950PR | `fp16` | 11 / 11 | 110 / 110 | 0.03709793 |
+| 950PR | `mixed_bfloat16` | 11 / 11 | 110 / 110 | 0.42733002 |
 
 Top-1 agreement measures consistency with the CPU prediction. It does not establish dataset accuracy or score equivalence. Choose a precision policy for the intended model and workload. See [ATC precision modes](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md).
 
-To independently verify all 22 comparisons, use an environment with [Polygraphy and NumPy](../tests/requirements.txt). To capture a fresh run, copy the `digits/` and `mnist-12/` directories from a completed [ONNX Runtime integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64) into `$RUN` on a device host with ATC and ONNX Runtime. The second command uses a physical health check before opening the runtime. Adapt the physical selector and logical device to your host. Omit the physical selector only if you have checked the device separately. In that case the script takes the target from [logical device 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html).
+Use [Polygraphy and NumPy](../tests/requirements.txt) to verify all comparisons in the selected report (33 for 950PR or 22 for 910B4).
 
 ```sh
-python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
-python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
-  --npu-id 0 --device 0 --out target/ascend-live
+python3 examples/ascend/check_polygraphy.py "$recording" "$report"
 ```
+
+### Capture new MNIST outputs
+
+Copy `digits/` and `mnist-12/` from a completed [ONNX Runtime integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64) into `$RUN` on a device host with ATC and ONNX Runtime. This 950PR example checks the board before opening the runtime and again after compilation. Adjust the physical selector and logical device to your host. For the two-mode 910B4 run, omit `--with-bf16`.
+
+```sh
+python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
+  --npu-id 0 --device 0 --with-bf16 --out target/ascend-live
+```
+
+Omit the physical selector only if you have checked the device separately. In that case the script takes the target from [logical device 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html).
 
 ### Embed in MoonBit
 
@@ -156,7 +175,7 @@ mkdir -p target
 bash examples/ascend/smoke.sh "$MTC" Ascend910B4 target/ascend-smoke 0
 ```
 
-运行最后一行前，先检查 `soc` 和 `device_count`。如果只看到一张卡，即使物理卡号是 1，也应传 `--device 0`。每次测试都要指定新的输出目录。[示例脚本](../examples/ascend/smoke.sh)会编译一个[小型 ONNX 模型](../examples/ascend/changed.onnx)，按 **1 → 2 → 4 → 1 → 2** 切换批量大小，分别核对 `Relu(x) + 0.125` 及每行之和。910B4 上的 30 个数值与[预期结果](../examples/ascend/expected.json)完全一致。比较详情在 `report.json`，模型信息在 `model.json`。
+运行最后一行前，先检查 `soc` 和 `device_count`。如果只看到一张卡，即使物理卡号是 1，也应传 `--device 0`。每次测试都要指定新的输出目录。[示例脚本](../examples/ascend/smoke.sh)会编译一个[小型 ONNX 模型](../examples/ascend/changed.onnx)，按 **1 → 2 → 4 → 1 → 2** 切换批量大小，分别核对 `Relu(x) + 0.125` 及每行之和。910B4 和 950PR 上的 30 个数值均与[预期结果](../examples/ascend/expected.json)完全一致。比较详情在 `report.json`，模型信息在 `model.json`。
 
 运行已有的 OM 只需要运行时。找不到 `libascendcl.so` 时，可用 `MTC_ASCENDCL_LIBRARY` 指定绝对路径。转模型还需要 ATC 及其 Python 依赖，可用 `MTC_ATC` 指定可执行文件。编译时，CLI 在输出文件旁创建私有临时目录，成功后才移出独立的 OM 文件。如果目标文件已存在，转换会终止。ATC 诊断信息写到标准错误流。
 
@@ -199,10 +218,10 @@ mkdir -p target
 | --- | --- | --- |
 | `Ascend910B4` | 9.2.2 | 真机推理，五轮动态批量、两种精度模式下的 11 例 MNIST |
 | `Ascend910_9381`（A3） | 9.2.1 | 离线编译四份 OM，逐份核对目标 |
-| `Ascend950PR_9579` | 9.2.1 | 离线编译四份 OM 并核对目标。测试实例报告 Critical，实测流程在推理前停止 |
+| `Ascend950PR_9579` | 9.2.1 / 9.2.2 | 9.2.1 离线编译四份 OM。9.2.2 真机运行五轮动态批量、三种精度模式下的 11 例 MNIST |
 | `Ascend950DT_9581` | 9.2.1 | 离线编译四份 OM，逐份核对目标 |
 
-每组四份 OM 包括上面的动态批量模型，以及 MNIST-12 的 `origin`、`fp16` 和 `mixed_bfloat16` 三种模式。我们通过 [ATC 导出 JSON](https://www.hiascend.com/developer/techArticles/20230321-2) 逐份核对了目标、精度选项和输入形状。A3、950 的上卡精度和吞吐量仍待实测。
+每组四份 OM 包括上面的动态批量模型，以及 MNIST-12 的 `origin`、`fp16` 和 `mixed_bfloat16` 三种模式。我们通过 [ATC 导出 JSON](https://www.hiascend.com/developer/techArticles/20230321-2) 逐份核对了目标、精度选项和输入形状。A3 和 950DT 仍待真机推理验证。
 
 将 `$RUN` 指向 [MNIST 接入目录](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，就可以为同一型号编译并核验三种模式。
 
@@ -212,7 +231,7 @@ python3 examples/ascend/verify_mnist.py --cli "$MTC" \
   --with-bf16 --out "target/mnist-$SOC"
 ```
 
-`compilation.json` 记录字节数、SHA-256 摘要和 OM 元数据，不含精度结论。真机测试时请选健康的板卡，在下方采集命令中加入 `--with-bf16` 即可增加混合 BF16。每种精度的输出都直接与 CPU 基准比较。
+`compilation.json` 记录字节数、SHA-256 摘要和 OM 元数据，不含精度结论。[950PR 采集命令](#重新采集-mnist-输出)通过 `--with-bf16` 启用混合 BF16。每种精度的输出都直接与 CPU 基准比较。
 
 ### 与原始 ONNX 模型对照
 
@@ -237,32 +256,51 @@ python3 examples/ascend/verify_mnist.py --cli "$MTC" \
 
 ### 在没有 NPU 的机器上回放 MNIST
 
-[实测记录](../examples/ascend/mnist-910b4.json)只保留公开样例的模型输出分数，已移除耗时。前十例来自 ONNX Runtime 的数字样例，最后一例来自 ONNX 模型自带的测试数据。使用本版本的原生 CLI 和 Python 3.10 或更新版本就能复核，无需原始模型、CANN 或 ONNX Runtime。
+下面回放 [950PR 记录](../examples/ascend/mnist-950pr.json)。将 `board=950pr` 改成 `board=910b4` 可回放 [910B4 记录](../examples/ascend/mnist-910b4.json)。两份记录各自包含同机 CPU 基准和 NPU 输出分数，已移除耗时。前十例来自 ONNX Runtime 的数字样例，最后一例来自 ONNX 模型自带的测试数据。
+
+在仓库根目录运行 `moon build --release -j 1 cmd/moontensorcheck`，也可将 `MTC` 指向已构建的原生 CLI。准备 Python 3.10 或更新版本，指定新的报告目录。回放无需原始模型、CANN 或 ONNX Runtime。
 
 ```sh
+MTC=${MTC:-"$PWD/_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe"}
+board=950pr
+recording="examples/ascend/mnist-$board.json"
+report="target/ascend-mnist-$board"
 status=0
 python3 examples/ascend/verify_mnist.py --cli "$MTC" \
-  --replay examples/ascend/mnist-910b4.json --out target/ascend-mnist || status=$?
+  --replay "$recording" --out "$report" || status=$?
 test "$status" = 1
-cat target/ascend-mnist/summary.json
 ```
 
-**这份记录预期返回 1。** 逐值比较和 Top-1 比较都通过才会返回 0。基准使用单线程 ONNX Runtime 1.32.0 CPU，昇腾侧使用 CANN 9.2.2 和 910B4。两种模式的输出均无 NaN 或 Inf。下表采用 `atol=1e-4`、`rtol=1e-5`。只有绝对误差和以 CPU 为基准的相对误差同时超限时，才将该分数记为超差。
+**两份记录在默认容差下都返回 1。** 脚本会打印结果并保存到 `$report/summary.json`。 Top-1 全部一致，但部分分数的绝对误差和以 CPU 为基准的相对误差同时超过了 `atol=1e-4` 和 `rtol=1e-5`。逐值比较和 Top-1 都通过才返回 0。
 
-| ATC 模式 | Top-1 与 CPU 一致 | 超差分数 | 最大绝对误差 |
-| --- | ---: | ---: | ---: |
-| `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
-| `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+两台主机都使用单线程 ONNX Runtime 1.32.0 CPU 和 CANN 9.2.2。910B4 的主机为 ARM64，950PR 的主机为 x86-64。所有输出均无 NaN 或 Inf。
+
+| 设备 | ATC 模式 | Top-1 与 CPU 一致 | 超差分数 | 最大绝对误差 |
+| --- | --- | ---: | ---: | ---: |
+| 910B4 | `origin` | 11 / 11 | 97 / 110 | 0.01272583 |
+| 910B4 | `fp16` | 11 / 11 | 107 / 110 | 0.04594803 |
+| 950PR | `origin` | 11 / 11 | 101 / 110 | 0.04324341 |
+| 950PR | `fp16` | 11 / 11 | 110 / 110 | 0.03709793 |
+| 950PR | `mixed_bfloat16` | 11 / 11 | 110 / 110 | 0.42733002 |
 
 Top-1 只衡量首选类别与 CPU 的一致性，不能据此推断整个数据集上的分类准确率，也不能说明所有分数均满足精度要求。请按模型和业务需要确定阈值与[ATC 精度模式](https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/devaids/atctool/docs/en/user_guides/atc_tools/CLI_options/--precision_mode_v2.md)。
 
-第一条命令用 [Polygraphy 和 NumPy](../tests/requirements.txt) 独立核对 22 组比较。要重新采集，请先完成 [ONNX Runtime 实际项目接入](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，将生成的 `digits/` 和 `mnist-12/` 两个目录复制到昇腾机器的 `$RUN` 下，配置 ATC 和 ONNX Runtime，再运行第二条命令。第二条命令在加载运行时前检查物理卡健康状态。请按实机调整物理编号和逻辑设备号。仅在已独立检查设备的情况下省略物理编号，此时脚本从[逻辑设备 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html) 读取目标型号。
+用 [Polygraphy 和 NumPy](../tests/requirements.txt) 独立核对所选报告的全部比较结果，950PR 共 33 组，910B4 共 22 组。
 
 ```sh
-python3 examples/ascend/check_polygraphy.py examples/ascend/mnist-910b4.json target/ascend-mnist
-python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
-  --npu-id 0 --device 0 --out target/ascend-live
+python3 examples/ascend/check_polygraphy.py "$recording" "$report"
 ```
+
+### 重新采集 MNIST 输出
+
+先完成 [ONNX Runtime 实际项目接入](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64)，将生成的 `digits/` 和 `mnist-12/` 两个目录复制到昇腾机器的 `$RUN` 下，配置 ATC 和 ONNX Runtime。下面的 950PR 示例在打开运行时前和编译完成后各检查一次板卡健康状态。请按实机调整物理编号和逻辑设备号。要复现 910B4 的两种模式，去掉 `--with-bf16`。
+
+```sh
+python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
+  --npu-id 0 --device 0 --with-bf16 --out target/ascend-live
+```
+
+仅在已独立检查设备的情况下省略物理编号，此时脚本从[逻辑设备 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html) 读取目标型号。
 
 ### 在 MoonBit 项目中接入
 
