@@ -18,8 +18,13 @@ let surgeon_usage =
   #|  --attrs KEY=VALUE...          Insert string, integer, float or homogeneous list attributes
   #|  --name NAME --domain DOMAIN   Name the inserted node and select an imported domain
   #|  --shape NAME DIMS             Change an input shape, e.g. 1,3,224,224
+  #|  --override-input-shapes X:[3,2] ...    Set graph input shapes in sanitize
+  #|  --model-input-shapes X:[3,2] ...       Set generated sample shapes in extract
   #|  --shape-inference             Refresh shape metadata with ONNX Runtime (--do-shape-inference)
   #|  --no-shape-inference          Require declared or explicit cut-point metadata
+  #|  --force-fallback-shape-inference   Specialize extract or sanitize to one sample
+  #|  Choose generated inputs (--dim, --values, --seed), --load-inputs PATH
+  #|  or a trusted --data-loader-script FILE.py[:FUNC]. Dynamic axes become static.
   #|  --trim-inputs                 Drop unused inputs during extraction or cleanup
   #|  --fold-constants              Evaluate pure constant regions in sanitize
   #|  --partitioning basic|recursive  Isolate failures or retry upstream constant producers
@@ -53,6 +58,7 @@ priv struct GraphEdit {
   cleanup : Bool
   trim_inputs : Bool
   infer : Bool?
+  fallback : ShapeSample?
   fold : FoldOptions?
   bounds : Map[String, Int64]
   half : Bool
@@ -116,6 +122,10 @@ fn parse_graph_edit(
   let mut cleanup = false
   let mut trim_inputs = false
   let mut infer = None
+  let mut fallback = false
+  let mut saved = None
+  let mut script = None
+  let generation = Generation::new()
   let mut verify = false
   let mut fold = false
   let mut partitioning : @onnx.FoldPartitioning? = None
@@ -127,6 +137,12 @@ fn parse_graph_edit(
   let shapes = Map([])
   for i = 0; i < args.length(); i = i + 1 {
     let option = args[i]
+    if option != "--shape" && option != "--input-shapes" {
+      let next = generation.consume(args, i)
+      if next != i {
+        continue next
+      }
+    }
     match option {
       "--toposort" => topological = true
       "--cleanup" => cleanup = true
@@ -162,6 +178,35 @@ fn parse_graph_edit(
       "--shape-inference" | "--do-shape-inference" if infer is None =>
         infer = Some(true)
       "--no-shape-inference" if infer is None => infer = Some(false)
+      "--force-fallback-shape-inference" if infer is None => {
+        infer = Some(false)
+        fallback = true
+      }
+      "--data-loader-script" => {
+        script = Some(input_script_option(args, i, script))
+        continue i + 2
+      }
+      "--load-inputs" | "--load-input-data" if saved is None => {
+        let end = list_end(args, i + 1)
+        guard end > i + 1 &&
+          args[i + 1:end].all(path => !path.has_prefix("-") && !path.is_blank()) else {
+          raise @mtc.InvalidInput("expected input paths for \{option}")
+        }
+        saved = Some(args[i + 1:end].to_owned())
+        continue end
+      }
+      "--model-input-shapes" | "--model-inputs" | "--input-shapes" if command ==
+        "extract" => {
+        let end = list_end(args, i + 1)
+        named_shapes(args[i + 1:end], generation.shapes)
+        continue end
+      }
+      "--override-input-shapes" | "--override-inputs" | "--input-shapes" if command ==
+        "sanitize" => {
+        let end = list_end(args, i + 1)
+        parse_graph_shapes(args[i + 1:end], shapes)
+        continue end
+      }
       "--shape" if i + 2 < args.length() => {
         let key = args[i + 1]
         guard !shapes.contains(key) else {
@@ -223,6 +268,7 @@ fn parse_graph_edit(
   guard source is Some(path) && target is Some(destination) else {
     raise @mtc.InvalidInput(surgeon_usage)
   }
+  let sample = shape_sample(command, fallback, generation, saved, script)
   guard !fold || command == "sanitize" else {
     raise @mtc.InvalidInput("--fold-constants requires surgeon sanitize")
   }
@@ -277,6 +323,7 @@ fn parse_graph_edit(
     cleanup,
     trim_inputs,
     infer,
+    fallback: sample,
     half,
     fold: if fold {
       Some({
@@ -315,10 +362,10 @@ fn half_graph(
 }
 
 ///|
-fn GraphEdit::select(
+async fn GraphEdit::select(
   self : GraphEdit,
   graph : @onnx.Model,
-) -> @onnx.Model raise @mtc.InputError {
+) -> @onnx.Model {
   let known = Map([])
   for item in graph.info().inputs {
     known[item.name] = true
@@ -359,7 +406,18 @@ fn GraphEdit::select(
     !(declared.get(option.name) is Some({ shape: Some(_), .. })) &&
     !(option.shape is Some(_) && option.dtype is Some(_))
   })
-  let mut model = if needs_types && self.infer != Some(false) {
+  let mut model = if self.fallback is Some(sample) {
+    let targets = if self.command == "extract" {
+      let wanted = Map([])
+      for port in ports {
+        wanted[port.name] = true
+      }
+      Some(graph.layer_outputs().filter(name => wanted.contains(name)))
+    } else {
+      None
+    }
+    sample.specialize(graph, targets)
+  } else if needs_types && self.infer != Some(false) {
     infer_graph(graph)
   } else {
     graph

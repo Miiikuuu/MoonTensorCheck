@@ -50,7 +50,10 @@ fn[T] Replay::close(self : Replay[T]) -> Unit {
 }
 
 ///|
-async fn[T] Replay::read_batch(self : Replay[T]) -> @mtc.Dataset {
+async fn[T] Replay::read_batch(
+  self : Replay[T],
+  max_iterations~ : Int32 = 128,
+) -> @mtc.Dataset {
   if self.index is None {
     guard self.cursor < self.files.length() else {
       raise @mtc.InvalidInput("no more samples")
@@ -67,7 +70,7 @@ async fn[T] Replay::read_batch(self : Replay[T]) -> @mtc.Dataset {
   guard self.index is Some(reader) else {
     return load_data(path, feed=self.feeds)
   }
-  let batch = reader.read(self.position, max_iterations=128) catch {
+  let batch = reader.read(self.position, max_iterations~) catch {
     @mtc.InvalidInput(reason) => raise @mtc.InvalidInput("\{path}: \{reason}")
     e => raise @mtc.InvalidInput("\{path}: \{e}")
   }
@@ -88,10 +91,10 @@ async fn[T] Replay::validate_tail(self : Replay[T]) -> Unit {
 }
 
 ///|
-async fn[T] Replay::next(self : Replay[T]) -> T {
+async fn[T] Replay::next(self : Replay[T], max_iterations~ : Int32 = 128) -> T {
   if self.remaining == 0 {
     self.current = Iter::empty()
-    let (length, items) = (self.unpack)(self.read_batch())
+    let (length, items) = (self.unpack)(self.read_batch(max_iterations~))
     self.remaining = length
     self.current = items
   }
