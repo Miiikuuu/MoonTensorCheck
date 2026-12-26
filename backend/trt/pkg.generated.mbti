@@ -45,6 +45,8 @@ pub fn select_outputs(names? : ArrayView[String], layer_types? : ArrayView[Strin
 
 pub fn shape_range(ReadOnlyArray[Int32], min? : ReadOnlyArray[Int32], max? : ReadOnlyArray[Int32]) -> ShapeRange raise @moon_tensor_check.InputError
 
+pub fn visualize(@json.Json) -> String raise @moon_tensor_check.InputError
+
 // Errors
 
 // Types and methods

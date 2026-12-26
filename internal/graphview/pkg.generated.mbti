@@ -1,0 +1,22 @@
+// Generated file, DON'T EDIT IT
+package "Miiikuuu/moon_tensor_check/internal/graphview"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn render(@json.Json, Kind) -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum Kind {
+  Onnx
+  Network
+  Engine
+}
+
+// Type aliases
+
+// Traits

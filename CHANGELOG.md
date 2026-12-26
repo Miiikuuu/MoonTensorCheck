@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0
+
+- Export a [standalone graph viewer](docs/TRT_VIEWER.md#english) for parsed TensorRT networks and detailed optimized engines, including saved JSON. Follow tensors between layers, inspect profile bounds and compare declared layouts with recorded values.
+- Share the offline renderer with ONNX. Add keyboard navigation, filters for missing and nonfinite measurements, and checks for ambiguous connections. Verify the controls in headless Chromium when available.
+
 ## 0.25.0
 
 - Match recorded [tensor measurements](docs/TRT_TENSOR_INFO.md#english) to detailed TensorRT layer inputs and outputs with `inspect model --combine-tensor-info`. Report unmatched names and keep actual sample shapes alongside engine dimensions.

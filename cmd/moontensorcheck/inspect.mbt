@@ -4,8 +4,9 @@
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--num-items N] [--json]
   #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx] [--json]
-  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--json]
+  #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--save-visual FILE.html] [--json]
   #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
+  #|       moontensorcheck inspect model MODEL.onnx|REPORT.json --trt --save-visual FILE.html [--json]
   #|       moontensorcheck inspect tactics REPLAY.json [--json]
   #|       moontensorcheck inspect diff-tactics --good PATH --bad PATH [--json]
   #|       moontensorcheck inspect capability MODEL.onnx [--json]

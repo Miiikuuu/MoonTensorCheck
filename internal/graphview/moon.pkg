@@ -1,0 +1,14 @@
+options(
+  "pre-build": [
+    {
+      "input": "viewer.html",
+      "output": "html.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name viewer_html",
+    },
+    {
+      "input": "viewer.js",
+      "output": "script.generated.mbt",
+      "command": "moon tool embed --text -i $input -o $output --name viewer_script",
+    },
+  ],
+)

@@ -21,7 +21,10 @@ async fn save_trt_inspection(
   report : Json,
   metadata : String?,
   dump : String?,
+  visual : String?,
 ) -> Unit {
+  // Validate the whole view before creating any of the requested outputs.
+  let html = visual.map(_ => @trt.visualize(report))
   let created = []
   errdefer (for path in created {
     @fs.remove(path, allow_missing=true)
@@ -40,13 +43,17 @@ async fn save_trt_inspection(
       raise @mtc.InvalidInput("missing TensorRT layer inspector")
     }
     @fs.write_text(path, info.stringify(indent=2) + "\n", create_mode=CreateNew)
+    created.push(path)
+  }
+  if visual is Some(path) && html is Some(text) {
+    @fs.write_text(path, text, create_mode=CreateNew)
   }
 }
 
 ///|
 // Accept the layer-only --save-layer-info document or an earlier full report.
 // Do not send saved JSON through the engine loader.
-async fn read_trt_inspector(path : String) -> Json {
+async fn read_trt_inspector(path : String, allow_network~ : Bool) -> Json {
   let doc = @json.parse(
     @fs.read_text(path),
     preserve_number_repr=true,
@@ -57,7 +64,16 @@ async fn read_trt_inspector(path : String) -> Json {
   guard doc is Object(fields) else {
     raise @mtc.InvalidInput("expected a TensorRT inspector object")
   }
-  if fields.contains("Layers") && !fields.contains("inspector") {
+  if fields.contains("layers") {
+    guard allow_network &&
+      !fields.contains("Layers") &&
+      !fields.contains("inspector") else {
+      raise @mtc.InvalidInput(
+        "expected a detailed engine inspector, found network layers",
+      )
+    }
+    doc
+  } else if fields.contains("Layers") && !fields.contains("inspector") {
     { "inspector": doc }
   } else if fields.contains("inspector") && !fields.contains("Layers") {
     doc

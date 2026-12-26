@@ -16,6 +16,7 @@ cmd/moontensorcheck → root library → comparator → datatype
 - The [JSON reader](../json/serde.mbt) decodes documents and special float strings. Both the reader and in-memory callers use [the same validator](../comparator/tensor.mbt) to build an ordered set of tensors.
 - The [comparator](../comparator) operates on immutable shapes and samples. It has no dependency on the JSON reader, filesystem or CLI. The report types derive `ToJson` for consumers.
 - [Common metadata](../common) checks input shapes and types. [Data utilities](../data) generate and adapt inputs, assemble runs and compute summaries. The [NumPy package](../numpy) implements file interchange using the shared [datatype definitions](../datatype).
+- The [shared offline renderer](../internal/graphview) embeds a graph as escaped JSON. The ONNX and TensorRT adapters prepare display data. Opening the HTML needs no runtime or web server.
 - The [native CLI](../cmd/moontensorcheck) handles arguments, file access, output formatting and exit codes. A future input adapter can call `from_tensors` without changing the numerical code.
 
 ## Source map
@@ -41,6 +42,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [Vectorized I/O][trt-vector] and [TrtRunner][trt-vector-run] | [Layout conversion](../backend/trt/native/layout.hpp), [CUDA staging](../backend/trt/native/layout.cpp) and [example](../examples/trt/layout) | Preserve logical tensor order. Read the engine format and check actual strides before executing dense channel layouts. [Hardware scope](TRT_IO.md#run-channel-layouts) |
 | [MarkDebug][trt-mark-debug], [SetDecomposableAttentions][trt-decompose] and [TrtRunner debug callbacks][trt-debug-listener] | [Network options](../backend/trt/diagnostics.mbt), [layer edits](../backend/trt/native/diagnostics.cpp) and [callback](../backend/trt/native/debug_capture.cpp) | Append intermediate outputs by name. Keep regular bindings on name collisions. [Raw byte budget](TRT_DIAGNOSTICS.md#limit-memory) and per-inference lifetime |
 | [TensorInfo][trt-stats], [inspector port matching][trt-stats-match] and [CLI option][trt-stats-option] | [Layer statistics](../backend/trt/tensor_info.mbt) and [offline replay](TRT_TENSOR_INFO.md#english) | First sample, exact names and JSON measurements with coverage counts. CPU replay of a detailed inspector dump. |
+| [TensorRT graph extraction][trt-graph] and [graph data][viewer-data] | [Engine and network views](../backend/trt/viewer.mbt) and [shared renderer](../internal/graphview) | Standalone HTML with engine profiles, port layouts and measurements. Keep the complete inspector layer list on TensorRT 10, including engines with multiple profiles. |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -354,5 +356,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [trt-stats]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/trt/util.py#L729-L767
 [trt-stats-match]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/extractors/_trt.py#L237-L270
 [trt-stats-option]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/model.py#L98-L106
+[trt-graph]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/extractors/_trt.py#L57-L345
+[viewer-data]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/graph_data.py#L22-L108
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

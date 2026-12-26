@@ -223,6 +223,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let mut metadata = None
   let mut dump = None
   let mut combine = None
+  let mut visual = None
   for i = 0; i < args.length(); i = i + 1 {
     let next = trt.consume(args, i)
     if next != i {
@@ -255,6 +256,14 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
         layers = true
         continue i + 2
       }
+      "--save-visual" if command == "model" &&
+        visual is None &&
+        i + 1 < args.length() &&
+        !args[i + 1].has_prefix("-") => {
+        visual = Some(args[i + 1])
+        layers = true
+        continue i + 2
+      }
       "--combine-tensor-info" if command == "model" &&
         combine is None &&
         i + 1 < args.length() &&
@@ -272,7 +281,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
     path.to_lower().has_suffix(".onnx")
   guard combine is None || (layers && !parsed_network && source is Some(_)) else {
     raise @mtc.InvalidInput(
-      "--combine-tensor-info requires a TensorRT engine or saved inspector and --show layers or --save-layer-info",
+      "--combine-tensor-info requires a TensorRT engine or saved inspector and --show layers, --save-layer-info or --save-visual",
     )
   }
   guard !trt.values.contains("--debug-tensor-limit") else {
@@ -286,8 +295,8 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
       "TensorRT allocation and weight budgets require an engine",
     )
   }
-  check_inspector_paths([metadata, dump])
-  let report = if combine is Some(_) &&
+  check_inspector_paths([metadata, dump, visual])
+  let report = if command == "model" &&
     source is Some(path) &&
     path.to_lower().has_suffix(".json") {
     trt.flags.remove("--trt")
@@ -296,7 +305,12 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
         "saved TensorRT layer information cannot use engine options or --save-input-metadata",
       )
     }
-    read_trt_inspector(path)
+    guard combine is Some(_) || visual is Some(_) else {
+      raise @mtc.InvalidInput(
+        "saved TensorRT JSON requires --save-visual or --combine-tensor-info",
+      )
+    }
+    read_trt_inspector(path, allow_network=combine is None && dump is None)
   } else {
     let settings = trt.settings(device)
     match (command, source) {
@@ -317,7 +331,7 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
     let first = iteration_files([file], arrays=true)[0]
     fields["inspector"] = @trt.combine_tensor_info(inspector, load_data(first))
   }
-  save_trt_inspection(report, metadata, dump)
+  save_trt_inspection(report, metadata, dump, visual)
   if json {
     println(report.stringify())
   } else {

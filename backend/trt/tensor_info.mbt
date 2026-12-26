@@ -66,10 +66,10 @@ pub fn combine_tensor_info(
   inspector : Json,
   data : @mtc.Dataset,
 ) -> Json raise @mtc.InputError {
-  guard inspector is Object(document) &&
-    document.get("Layers") is Some(Array(layers)) else {
-    raise @mtc.InvalidInput("expected a TensorRT inspector Layers array")
+  guard inspector is Object(document) else {
+    raise @mtc.InvalidInput("expected a TensorRT inspector object")
   }
+  let layers = detailed_layers(document)
   let (tensors, runner) : (@mtc.Tensors, Json) = match data {
     Runs(runs) => {
       // RunResults is a validated, nonempty matrix.
@@ -96,49 +96,32 @@ pub fn combine_tensor_info(
   guard prior || !document.contains("TensorInfo") else {
     raise @mtc.InvalidInput("inspector already contains unrelated TensorInfo")
   }
-  for i, layer in layers {
-    guard layer is Object(fields) else {
-      raise @mtc.InvalidInput(
-        "expected detailed layer \{i}, build with --profiling-verbosity detailed",
-      )
-    }
-    let copy = fields.copy()
-    for key in ["Inputs", "Outputs"] {
-      match fields.get(key) {
-        None | Some(Null) => ()
-        Some(Array(items)) => {
-          let updated = []
-          for entry in items {
-            guard entry is Object(port) &&
-              port.get("Name") is Some(String(name)) &&
-              !name.is_blank() &&
-              !name.contains("\u0000") else {
-              raise @mtc.InvalidInput("invalid layer \{i} \{key} tensor")
-            }
-            guard prior || !port.contains("TensorStatistics") else {
-              raise @mtc.InvalidInput("existing tensor statistics for \{name}")
-            }
-            ports += 1
-            let annotated_port = port.copy()
-            annotated_port.remove("TensorStatistics")
-            if stats.get(name) is Some(summary) {
-              matched_ports += 1
-              seen[name] = true
-              annotated_port["TensorStatistics"] = summary
-            }
-            updated.push(Json::object(annotated_port))
-          }
-          copy[key] = Json::array(updated)
-        }
-        _ => raise @mtc.InvalidInput("invalid layer \{i} \{key} list")
+  for layer in layers {
+    let copy = layer.fields.copy()
+    for (key, items) in [("Inputs", layer.inputs), ("Outputs", layer.outputs)] {
+      // Keep null, empty, and absent lists distinct in the saved document.
+      if items.is_empty() {
+        continue
       }
+      let updated = []
+      for port in items {
+        let name = port.name
+        guard prior || !port.fields.contains("TensorStatistics") else {
+          raise @mtc.InvalidInput("existing tensor statistics for \{name}")
+        }
+        ports += 1
+        let annotated_port = port.fields.copy()
+        annotated_port.remove("TensorStatistics")
+        if stats.get(name) is Some(summary) {
+          matched_ports += 1
+          seen[name] = true
+          annotated_port["TensorStatistics"] = summary
+        }
+        updated.push(Json::object(annotated_port))
+      }
+      copy[key] = Json::array(updated)
     }
     annotated.push(Json::object(copy))
-  }
-  guard ports > 0 else {
-    raise @mtc.InvalidInput(
-      "missing layer ports, build with --profiling-verbosity detailed",
-    )
   }
   let unmatched = values.filter(t => !seen.contains(t.name)).map(t => t.name)
   let result = document.copy()

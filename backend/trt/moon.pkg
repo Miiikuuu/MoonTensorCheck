@@ -3,6 +3,7 @@ import {
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/backend/trt/tactics",
+  "Miiikuuu/moon_tensor_check/internal/graphview",
   "Miiikuuu/moon_tensor_check/internal/worker",
   "moonbitlang/core/bench",
   "moonbitlang/core/encoding/utf8",

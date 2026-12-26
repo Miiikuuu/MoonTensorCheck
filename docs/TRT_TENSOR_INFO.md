@@ -30,6 +30,8 @@ $cli inspect model target/observed/layers.json --trt --show layers --combine-ten
 
 The fourth command inspects the live engine and saves just the annotated layers. The last command replays those layers and the saved outputs without opening the engine. The `inspector` objects should match. Both an inspector dump and the full inspection report work as JSON inputs. Use a new output path for each save.
 
+To navigate the measured graph offline, [export the inspector as HTML](TRT_VIEWER.md#english).
+
 ### Interpret the report
 
 - Build with `--profiling-verbosity detailed`. Use `--show layers`, `--show all` or `--save-layer-info FILE`. [Debug callbacks](TRT_DIAGNOSTICS.md#english) can expose intermediate tensors. Fusion and optimization can change names. Only exact, case-sensitive matches receive statistics. Check `TensorInfo.unmatched_tensors` before drawing conclusions.
@@ -64,6 +66,8 @@ $cli inspect model target/observed/layers.json --trt --show layers --combine-ten
 ```
 
 第四条命令检查实际引擎，只将标注后的层信息保存到文件。最后一条命令读取层信息和运行结果，无需加载引擎。两次输出的 `inspector` 对象应一致。离线检查接受单独的层信息或完整检查报告，保存时请选用新路径。
+
+可以[将检查结果导出为 HTML](TRT_VIEWER.md#简体中文)，离线追踪各端口的实测数据。
 
 ### 解读报告
 
