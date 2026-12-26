@@ -3,14 +3,22 @@ package "Miiikuuu/moon_tensor_check/json/reader"
 
 import {
   "Miiikuuu/moon_tensor_check/comparator",
+  "Miiikuuu/moon_tensor_check/data",
 }
 
 // Values
+pub async fn open_data_index(String, min_bytes? : Int64) -> DataReader?
+
 pub async fn open_index(String, min_bytes? : Int64) -> Reader?
 
 // Errors
 
 // Types and methods
+type DataReader
+pub fn DataReader::close(Self) -> Unit
+pub fn DataReader::iteration_count(Self) -> Int32
+pub async fn DataReader::read(Self, Int32, max_iterations? : Int32) -> @data.Dataset
+
 type Reader
 pub fn Reader::close(Self) -> Unit
 pub fn Reader::iteration_count(Self) -> Int32

@@ -226,22 +226,21 @@ async fn check_inputs(args : ArrayView[String]) -> Int32 {
   }
   let metadata = read_metadata(args[0])
   let mut count = 0
-  for path in iteration_files(args[1:]) {
-    guard @fs.kind(path) == Regular else {
-      raise @mtc.InvalidInput("expected a regular input file: \{path}")
-    }
-    let samples = @mtc.samples(load_data(path))
-    for sample in samples {
-      @mtc.check_inputs(metadata, sample) catch {
-        @mtc.InvalidInput(msg) => {
-          println(
-            "FAIL input=\{count} file=\{@json.to_json(path).stringify()} \{msg}",
-          )
-          return 1
-        }
+  let reader = input_replay(args[1:], arrays=false)
+  defer reader.close()
+  while reader.more() {
+    let sample = reader.next()
+    let path = reader.files[reader.cursor - 1]
+    @mtc.check_inputs(metadata, sample) catch {
+      @mtc.InvalidInput(msg) => {
+        reader.validate_tail()
+        println(
+          "FAIL input=\{count} file=\{@json.to_json(path).stringify()} \{msg}",
+        )
+        return 1
       }
-      count += 1
     }
+    count += 1
   }
   println("PASS inputs=\{count}")
   0

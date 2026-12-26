@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/int",
+  "moonbitlang/core/lexbuf",
   "moonbitlang/core/json",
 }
 

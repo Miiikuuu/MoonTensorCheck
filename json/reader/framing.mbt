@@ -4,6 +4,7 @@
 // The two run formats have the same object depth for a single iteration:
 //   {runners: [{name: ..., iterations: [{...}]}]}
 //   {lst: [[name, [{...}]]], polygraphy_class: "RunResults"}
+// Input lists use depth 1 in a top-level array and depth 2 in {"inputs":[...]}.
 // Replace each object at that depth with {}. Index construction succeeds
 // only if every row is a placeholder and every span belongs to such a row.
 // The normal JSON decoders validate the envelope and each original object.
@@ -14,6 +15,7 @@ priv struct Span {
 
 ///|
 priv struct Framer {
+  depth : Int32
   stack : Array[Byte]
   metadata : @buffer.Buffer
   spans : Array[Span]
@@ -24,8 +26,9 @@ priv struct Framer {
 }
 
 ///|
-fn Framer::new() -> Framer {
+fn Framer::new(depth~ : Int32 = 4) -> Framer {
   {
+    depth,
     stack: [],
     metadata: @buffer.Buffer(),
     spans: [],
@@ -82,7 +85,9 @@ fn Framer::feed(self : Framer, chunk : BytesView) -> Unit raise @mtc.InputError 
     match byte {
       b'"' => self.quoted = true
       b'{' | b'[' => {
-        if byte == b'{' && self.stack.length() == 4 && self.stack[3] == b'[' {
+        if byte == b'{' &&
+          self.stack.length() == self.depth &&
+          self.stack[self.depth - 1] == b'[' {
           self.metadata.write_bytesview(chunk[copy_from:cursor + 1])
           self.start = self.offset + cursor.to_int64()
         }
@@ -93,7 +98,7 @@ fn Framer::feed(self : Framer, chunk : BytesView) -> Unit raise @mtc.InputError 
         guard self.stack.pop() == Some(opening) else {
           raise @mtc.InvalidInput("mismatched JSON delimiter")
         }
-        if self.stack.length() == 4 && self.start >= 0L {
+        if self.stack.length() == self.depth && self.start >= 0L {
           let length = self.offset + cursor.to_int64() + 1L - self.start
           guard length <= @int.MAX_VALUE.to_int64() else {
             raise @mtc.InvalidInput("iteration exceeds the byte limit")

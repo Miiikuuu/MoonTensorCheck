@@ -48,6 +48,9 @@ pub fn parse_data_bytes(
     packed_bytes(input) is Some(runs) {
     return Runs(runs)
   }
+  if packed_feed(input) is Some(row) {
+    return Outputs(row)
+  }
   let text = @utf8.decode(input) catch {
     _ => raise @comparator.InvalidInput("expected UTF-8 dataset")
   }

@@ -24,7 +24,7 @@ test "every input split preserves original iteration offsets and UTF-8" {
       f.feed(bytes[middle:])
       let layout = f.finish().unwrap()
       assert_true(layout.count == 2 && layout.names == ["中"])
-      assert_true(layout.polygraphy == polygraphy)
+      assert_true((layout.kind is PolygraphyRuns) == polygraphy)
       for i, expected in [first, second] {
         let span = layout.spans[i]
         let offset = span.offset.to_int()
@@ -115,4 +115,85 @@ async test "read out of order, detect changed files and keep decoded arrays" {
   assert_true(
     last.runners[0].iterations[0].outputs.get("x").unwrap().data == [2.0],
   )
+}
+
+///|
+test "all split points preserve the offsets of feed mappings" {
+  let a =
+    #|{"name":{"metadata":"本地/{}[]\"\\","array":"QQ=="}}
+  let b =
+    #|{"tensors":[{"dtype":"float32","data":[1,2]}]}
+  for
+    (depth, text) in [
+      (1, " \n[ \{a}, {}, \{b} ]"),
+      (2, " {\"inputs\" \t : \n[ \{a}, {}, \{b} ] }"),
+    ] {
+    let bytes = @utf8.encode(text)
+    assert_true(frame_depth(bytes, true) == Some(depth))
+    assert_true(frame_depth(bytes, false) is None)
+    for middle in 0..<=bytes.length() {
+      let f = Framer::new(depth~)
+      f.feed(bytes[:middle])
+      f.feed(bytes[middle:])
+      let layout = f.finish().unwrap()
+      assert_true(layout.kind is Feeds && layout.count == 3)
+      for i, expected in [a, "{}", b] {
+        let span = layout.spans[i]
+        let offset = span.offset.to_int()
+        assert_eq(@utf8.decode(bytes[offset:offset + span.size]), expected)
+      }
+    }
+  }
+}
+
+///|
+test "malformed feed rows are rejected and metadata cannot shift offsets" {
+  for text in [b"[]", b"[{},1]", b"[null]", b"[[]]", b"[{},{}]x"] {
+    ignore(
+      @test.expect_error(() => {
+        let frame = Framer::new(depth=1)
+        frame.feed(text)
+        frame.finish()
+      }),
+    )
+  }
+  for
+    text in [
+      b"{\"inputs\":[{}],\"other\":[{}]}", b"{\"inputs\":[{}],\"runners\":[{}]}",
+    ] {
+    let frame = Framer::new(depth=2)
+    frame.feed(text)
+    assert_true(frame.finish() is None)
+  }
+}
+
+///|
+async test "reading one feed leaves other tensors untouched and validates on demand" {
+  let dir = @fs.tmpdir(prefix="mtc-feeds")
+  defer @fs.remove(dir, recursive=true)
+  let path = dir + "/feeds.json"
+  let text =
+    #|[{},{"tensors":[{"name":"a","shape":[1],"dtype":"float64","data":[42]}]},{"bad":123}]
+  @fs.write_text(path, text, create_mode=CreateNew)
+  assert_true(open_index(path) is None)
+  assert_true(open_data_index(path, min_bytes=1000L) is None)
+  let reader = open_data_index(path).unwrap()
+  defer reader.close()
+  assert_eq(reader.iteration_count(), 3)
+  let first = reader.read(0, max_iterations=2)
+  assert_eq(first.iteration_count(), 2)
+  let rows = @mtc.samples(first)
+  assert_true(rows[0].is_empty())
+  let second = @mtc.samples(reader.read(1))[0]
+  assert_true(second.get("a").unwrap().data == [42.0])
+  let bad = try {
+    ignore(reader.read(2))
+    false
+  } catch {
+    @mtc.InvalidInput(msg) => msg.contains("input iteration 2")
+    _ => false
+  }
+  assert_true(bad)
+  reader.close()
+  assert_true(rows[1].get("a").unwrap().data == [42.0])
 }

@@ -177,7 +177,7 @@ moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.
 moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
 ```
 
-Use `inspect data` to [review input batches or saved accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without running a model. Add `--all` to see which iterations missed their thresholds.
+Use `inspect data` to [review input batches or saved accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without running a model. Add `--all` to see which iterations missed their thresholds. For [large input lists](docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs), the native CLI reads batches directly from the original file.
 
 Use `data concat` to append iterations, `data join` to put runners side by side and `data merge` to combine named tensors within each iteration. See the [data commands](docs/PORTING.md#data-commands) for input formats and collision handling.
 
@@ -239,7 +239,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.28.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.29.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -515,7 +515,7 @@ moon run cmd/moontensorcheck -- --runs saved.json --metric cosine --threshold 0.
 moon run cmd/moontensorcheck -- data convert saved.json --runner 1 --iteration 1 -o sample.npz
 ```
 
-用 `inspect data` 可以直接[查看输入批次和已保存的精度报告](docs/WORKFLOWS.md#查看输入和已保存的精度报告)，无需运行模型。加上 `--all` 可以定位哪些轮次超过了阈值。
+用 `inspect data` 可以直接[查看输入批次和已保存的精度报告](docs/WORKFLOWS.md#查看输入和已保存的精度报告)，无需运行模型。加上 `--all` 可以定位哪些轮次超过了阈值。处理[大型输入列表](docs/INDEXED_RUNS.md#回放单个输入文件)时，原生命令行直接从原文件分批读取。
 
 `data concat` 追加轮次，`data join` 并列运行器，`data merge` 合并每轮的具名张量。输入格式和重名处理参见[数据命令](docs/PORTING.md#data-commands)。
 
@@ -577,7 +577,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.28.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.29.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

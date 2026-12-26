@@ -20,6 +20,9 @@ pub fn parse_inspection_bytes(
     packed_bytes(input) is Some(runs) {
     return Data(Runs(runs))
   }
+  if packed_feed(input) is Some(row) {
+    return Data(if feed { Inputs([row]) } else { Outputs(row) })
+  }
   let text = @utf8.decode(input) catch {
     _ => raise @comparator.InvalidInput("expected UTF-8 inspection data")
   }

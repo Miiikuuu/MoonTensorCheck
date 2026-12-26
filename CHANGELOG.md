@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.0
+
+- [Read large input lists in batches](docs/INDEXED_RUNS.md#replay-a-single-file-of-inputs) for inspection, metadata checks, splitting, sample extraction, calibration input loading and model replay. Support native `inputs` arrays, Polygraphy feed dictionaries and models without inputs.
+- Add native `open_data_index` and `DataReader` APIs alongside the run-only reader. Reuse direct NumPy payload decoding for individual feed files. Extend the [benchmark](benchmarks/README.md#input-lists) and [runnable example](examples/runs/read/main.mbt) to inputs.
+
 ## 0.28.0
 
 - [Inspect saved feeds and accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without runners or raw model outputs. Count every iteration, keep original thresholds and display all saved criteria, including elementwise and boolean verdicts.

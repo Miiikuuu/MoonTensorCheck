@@ -55,6 +55,7 @@ pub(all) enum Dataset {
   Runs(@comparator.RunResults)
 }
 pub fn Dataset::as_runs(Self, String) -> @comparator.RunResults raise @comparator.InputError
+pub fn Dataset::iteration_count(Self) -> Int32
 pub fn Dataset::samples(Self, runner? : Int32) -> ReadOnlyArray[@comparator.Tensors] raise @comparator.InputError
 
 type Inspector

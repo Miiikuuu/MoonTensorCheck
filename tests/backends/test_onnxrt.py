@@ -357,6 +357,35 @@ class OnnxRuntime(unittest.TestCase):
         self.assertIn("iteration 3", reason)
         self.assertIn("outputs.json", reason)
 
+    def test_feed_list_replay_keeps_order_and_validates_the_active_file(self):
+        model = self.work / "identity-feeds.onnx"
+        identities(model, [("x", TensorProto.FLOAT, ["n"])])
+        arrays = [np.arange(17000 + i, dtype=np.float32) + i for i in range(5)]
+        save_json([{"x": values} for values in arrays], str(self.inputs))
+        save_json([{"x_out": values} for values in arrays], str(self.outputs))
+        native = self.work / "native-feeds.json"
+        converted = invoke("data", "convert", self.inputs, "-o", native)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        flags = ["run", model, "--name", "current", "--load-outputs", self.outputs, "--json"]
+        for feeds in (self.inputs, native):
+            self.assertGreater(feeds.stat().st_size, 262144)
+            args = [*flags, "--load-inputs", feeds]
+            expected = json.loads(self.call(*args))
+            self.assertEqual(expected["pairs"][0]["matched"], 5)
+            self.assertEqual(json.loads(self.call(*args, "--stream")), expected)
+        changed = json.loads(self.outputs.read_text())
+        changed[0] = changed[1]
+        self.outputs.write_text(json.dumps(changed))
+        args = [*flags, "--load-inputs", self.inputs, "--stream", "--fail-fast"]
+        early = json.loads(self.call(*args, status=1))
+        self.assertTrue(early["stopped_early"])
+        broken = json.loads(self.inputs.read_text())
+        broken[-1]["x"]["array"] = "!"
+        self.inputs.write_text(json.dumps(broken))
+        error = self.call(*args, status=2)
+        self.assertIn("input iteration 4", error)
+        self.assertIn(self.inputs.name, error)
+
     def test_fail_fast_never_opens_a_late_broken_sample(self):
         feeds = self.work / "feeds"
         feeds.mkdir()

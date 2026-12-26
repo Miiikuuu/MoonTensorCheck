@@ -5,9 +5,10 @@
 // to find out whether a stream has more samples.
 priv struct Replay[T] {
   files : Array[String]
+  feeds : Bool
   mut cursor : Int32
   mut remaining : Int32
-  mut index : @runfile.Reader?
+  mut index : @runfile.DataReader?
   mut position : Int32
   mut current : Iter[T]
   unpack : (@mtc.Dataset) -> (Int32, Iter[T]) raise @mtc.InputError
@@ -16,11 +17,14 @@ priv struct Replay[T] {
 ///|
 async fn[T] replay(
   paths : ArrayView[String],
+  arrays~ : Bool = true,
+  feeds~ : Bool = false,
   unpack : (@mtc.Dataset) -> (Int32, Iter[T]) raise @mtc.InputError,
 ) -> Replay[T] {
-  let files = iteration_files(paths, arrays=true)
+  let files = iteration_files(paths, arrays~)
   {
     files,
+    feeds,
     cursor: 0,
     remaining: 0,
     index: None,
@@ -56,11 +60,13 @@ async fn[T] Replay::read_batch(self : Replay[T]) -> @mtc.Dataset {
       raise @mtc.InvalidInput("expected a regular input file: \{path}")
     }
     self.cursor += 1
-    self.index = index_run_file(path, part=self.files.length() > 1)
+    self.index = index_data_file(path, part=self.files.length() > 1)
     self.position = 0
   }
   let path = self.files[self.cursor - 1]
-  guard self.index is Some(reader) else { return load_data(path) }
+  guard self.index is Some(reader) else {
+    return load_data(path, feed=self.feeds)
+  }
   let batch = reader.read(self.position, max_iterations=128) catch {
     @mtc.InvalidInput(reason) => raise @mtc.InvalidInput("\{path}: \{reason}")
     e => raise @mtc.InvalidInput("\{path}: \{e}")
@@ -69,7 +75,7 @@ async fn[T] Replay::read_batch(self : Replay[T]) -> @mtc.Dataset {
   if self.position == reader.iteration_count() {
     self.close()
   }
-  Runs(batch)
+  batch
 }
 
 ///|
@@ -97,8 +103,11 @@ async fn[T] Replay::next(self : Replay[T]) -> T {
 }
 
 ///|
-async fn input_replay(paths : ArrayView[String]) -> Replay[@mtc.Tensors] {
-  replay(paths, d => {
+async fn input_replay(
+  paths : ArrayView[String],
+  arrays~ : Bool = true,
+) -> Replay[@mtc.Tensors] {
+  replay(paths, arrays~, feeds=true, d => {
     let samples = @mtc.samples(d)
     (samples.length(), samples.iter())
   })

@@ -29,12 +29,12 @@ async fn inspect_file(
       let lower = file.to_lower()
       if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
         inspector.push(Outputs(load(file)))
-      } else if index_run_file(file, part=files.length() > 1) is Some(reader) {
+      } else if index_data_file(file, part=files.length() > 1) is Some(reader) {
         defer reader.close()
         let mut cursor = 0
         while cursor < reader.iteration_count() {
           let batch = reader.read(cursor, max_iterations=128)
-          inspector.push(Runs(batch))
+          inspector.push(batch)
           cursor += batch.iteration_count()
         }
       } else {

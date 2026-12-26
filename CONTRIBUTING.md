@@ -13,6 +13,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Public API and error handling | `lib.mbt` | `moon test .` |
 | Name matching, shapes, tolerance rules and statistics | `comparator/` | `moon test comparator` |
 | Document decoding and special values | `json/` | `moon test json` |
+| Seekable input and run files | `json/reader/`, `cmd/moontensorcheck/indexed.mbt` | `moon test json/reader` and [batch tests](tests/test_indexed_feeds.py) |
 | Input contracts, packed storage and data loading | `common/`, `data/`, `storage.mbt` | `moon test .` |
 | Runner lifecycle and optional model execution | `backend/base/`, `backend/onnxrt/` | [Backend tests](docs/BACKENDS.md#english) |
 | Native CUDA buffers and transfers | `cuda/`, `examples/cuda/`, `tests/native/` | [CPU and device checks](docs/CUDA.md#verify) |
@@ -76,7 +77,7 @@ Open a focused pull request describing the observed problem, the change, verific
 
 - 模型运行库按需加载，原生资源由对应后端负责释放。修改第三方头文件时更新[来源记录](vendor/onnxruntime)，并运行[后端测试](docs/BACKENDS.md#简体中文)。
 - PyTorch 和 TensorFlow 使用[独立测试环境](docs/FRAMEWORKS.md#简体中文)。修改解释器通信时应同时检查共享内存和套接字路径。
-- 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，文件和进程操作放在 `cmd/moontensorcheck/`。
+- 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，原生文件索引放在 `json/reader/`，命令行文件和进程操作放在 `cmd/moontensorcheck/`。
 - 使用 `moon fmt` 格式化，公开接口应说明参数含义、顺序及错误条件。使用 `moon info` 生成并检查 `.mbti`，同步更新中英文 README 和示例。
 - 优先在 `*_test.mbt` 中验证公共行为，需要访问私有实现时使用 `*_wbtest.mbt`。修复问题时补回归测试。修改数值规则时加入手算用例和适用的上游对照，说明有意保留的差异，并保留上游许可声明。
 - 优化性能时按[基准指南](benchmarks/README.md#简体中文)在同一台机器上比较改动前后的版本，记录输入规模、重复次数、耗时和可用的峰值内存。

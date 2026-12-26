@@ -20,6 +20,8 @@ pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise @comparator.InputError
 
+pub fn parse_feed_bytes(BytesView) -> @comparator.Tensors raise @comparator.InputError
+
 pub fn parse_inspection_bytes(BytesView, feed? : Bool) -> InspectionSource raise @comparator.InputError
 
 pub fn parse_iteration_bytes(BytesView, String, polygraphy? : Bool) -> @comparator.IterationResult raise @comparator.InputError
