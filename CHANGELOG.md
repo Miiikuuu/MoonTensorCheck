@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.52.0
+
+- Enable [static ONNX shape inference](docs/GRAPH.md#infer-shapes-with-onnx) for graph editing, ONNX conversion and subgraph reduction with `--no-onnxruntime-shape-inference`. The optional Python `onnx` package handles inference without running the model.
+- Keep symbolic dimensions and tensor descriptions when changing input shapes. Test with an unavailable native runtime, external weights, FP16 conversion and a numerical reduction.
+- Add `--keep-dynamic` to the [Iris integration](examples/integrations/python/specialize_iris.py) and check predictions for 1, 7 and 30 rows across three exports.
+- [Compare CLI latency](benchmarks/README.md#static-and-sampled-shapes) for static inference, a full sample and a subgraph cut. Validate each export with ONNX checker and CPU predictions.
+
 ## 0.51.0
 
 - Add [sample-based shape inference](docs/GRAPH.md#infer-shapes-from-one-sample) to `surgeon sanitize` and `surgeon extract`. Accept a generated, saved or scripted sample. Explicit cut metadata takes priority.

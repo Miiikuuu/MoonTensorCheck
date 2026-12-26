@@ -65,6 +65,10 @@ class ModelWalkthrough(unittest.TestCase):
 
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")
+        (cut,) = [i + 1 for i, out in enumerate(results) if "symbolic.onnx nodes=" in out]
+        (positive,) = json.loads(results[cut])["inputs"]
+        self.assertEqual(positive["name"], "positive")
+        self.assertEqual(positive["shape"], ["batch", 2])
         (sample,) = [i + 1 for i, out in enumerate(results) if "range5.onnx nodes=" in out]
         graph = json.loads(results[sample])
         self.assertEqual(graph["inputs"][0]["shape"], [])

@@ -42,6 +42,19 @@ moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx
 - Use `--no-shape-inference` with explicit input metadata such as `--inputs 'positive:[batch,2]:float32'` for offline cuts. When metadata is missing, the default probes a temporary model with ONNX Runtime. Use `--shape-inference` after changing an operator's output type or shape. `--verify` opens the edited model before writing. Check numerical equivalence separately.
 - `--cleanup` removes unreachable producers. Add `--trim-inputs` to remove unused inputs. Dependencies from nested graphs are preserved. Insertion rejects rewiring a capture that would require rewriting the nested graph. `--attrs alpha=0.25` supplies a float attribute. Integers, text and homogeneous lists are supported.
 
+### Infer shapes with ONNX
+
+Use `--no-onnxruntime-shape-inference` to run the schema-based shape inference in the Python `onnx` package. It preserves symbolic axes where the operator rules allow it. For example, the following cut exposes `positive` as a float32 input with shape `[batch,2]`. The same subgraph can still accept different batch sizes.
+
+```sh
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --no-onnxruntime-shape-inference --inputs positive:auto:auto -o target/graph-demo/symbolic.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/symbolic.onnx --graph --json
+```
+
+Select a Python environment with `onnx` installed using `MTC_PYTHON`. The default is `python`. The CLI runs the interpreter in isolated mode and removes its temporary models after use. Reserve disk space for the original and inferred graph with embedded weights. Static inference requires no model execution. It can leave data-dependent extents unresolved. The [Iris walkthrough](../examples/integrations/README.md#english) compares three batch sizes with Polygraphy and the original export.
+
+This option works with `surgeon sanitize`, `extract`, `insert`, ONNX output in `convert` and [`debug reduce`](DEBUG.md#english). Use `--no-shape-inference` when existing annotations are sufficient. Verification and constant evaluation still use ONNX Runtime. See the [static inference tests](../tests/backends/test_static_shapes.py) for coverage with the native runtime unavailable.
+
 ### Infer shapes from one sample
 
 When an output length depends on input values, use `--force-fallback-shape-inference` with `surgeon sanitize` or `surgeon extract`. The [Range example](../examples/onnxrt/limits.py) below takes the scalar `requested` and emits that many indices. The saved model declares an output of shape `[5]`. The comparison checks all five values against the original graph.
@@ -208,6 +221,19 @@ moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/baseline.onnx
 - 用 `--onnx-outputs-by-type Relu` 只查看激活值，或用带引号的通配符 `--onnx-outputs '*' --onnx-exclude-outputs 's*'` 筛选。全选跳过 Constant 和省略的可选输出，仅暴露顶层图中的张量。
 - 离线提取时用 `--no-shape-inference` 和 `--inputs 'positive:[batch,2]:float32'` 显式指定输入。默认在元数据缺失时用 ONNX Runtime 探测临时图。算子输出类型或形状改变后可加 `--shape-inference`。`--verify` 会在写文件前尝试打开模型，数值一致性仍需另行比较。
 - `--cleanup` 移除不影响输出的节点，配合 `--trim-inputs` 可以去掉未使用的输入。工具保留嵌套子图对外层张量的依赖。插入算子时，若需同时改写子图里的捕获变量，会明确报错。`--attrs alpha=0.25` 传递浮点属性，也可使用整数、字符串和同类元素列表。
+
+### 用 ONNX 静态推断形状
+
+添加 `--no-onnxruntime-shape-inference` 后，Python 的 `onnx` 包会根据算子定义推断形状。算子规则允许时，符号维度会保留。下面的子图以 `positive` 为输入，类型为 float32，形状为 `[batch,2]`，可继续处理不同的批量大小。
+
+```sh
+moon run cmd/moontensorcheck -- surgeon extract target/graph-demo/baseline.onnx --no-onnxruntime-shape-inference --inputs positive:auto:auto -o target/graph-demo/symbolic.onnx
+moon run cmd/moontensorcheck -- inspect model target/graph-demo/symbolic.onnx --graph --json
+```
+
+用 `MTC_PYTHON` 指向装有 `onnx` 的 Python 解释器，默认命令为 `python`。CLI 以隔离模式启动解释器，结束后清理临时模型。请为推断前后两份嵌入权重的模型预留磁盘空间。静态分析无需执行模型，部分依赖输入值的维度可能仍然未知。[Iris 示例](../examples/integrations/README.md#简体中文)用三种批量大小对照 Polygraphy 和原模型。
+
+此选项支持 `surgeon sanitize`、`extract`、`insert`、`convert` 输出 ONNX 模型和 [`debug reduce`](DEBUG.md#简体中文)。如果现有标注足够，可用 `--no-shape-inference` 跳过推断。模型验证和常量求值仍使用 ONNX Runtime。[静态推断测试](../tests/backends/test_static_shapes.py)覆盖了原生运行库不可用的环境。
 
 ### 用一组样本推断形状
 

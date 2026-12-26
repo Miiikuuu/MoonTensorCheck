@@ -136,6 +136,12 @@ The external data reader and writer share the graph codec. The reader uses bound
 
 The [ONNX save and load flags][onnx-file-args] select one external file, numbered files or structure-only input. [The layout planner](../backend/onnx/external.mbt) uses an explicit prefix and a stable index for separate files, avoiding filesystem paths derived from model-supplied tensor names. [The writer](../cmd/moontensorcheck/graph_files.mbt) opens files exclusively and removes new outputs on failure. Existing destinations are preserved. Structure-only edits keep relative locations and disable implicit runtime shape inference. [Interoperability tests](../tests/backends/test_external_layout.py) cover both directions of exchange.
 
+### ONNX shape inference
+
+Polygraphy's [ONNX shape loader][shape-loader] allows ONNX schema inference even when its runtime-specific inference path is unavailable. The [CLI adapter](../cmd/moontensorcheck/graph_inference.mbt) runs `onnx.shape_inference.infer_shapes_path` in isolated Python only on request. It passes temporary filenames as separate arguments and reports failures to the caller. Native probing stays the default. `--no-shape-inference` skips inference entirely.
+
+Changing graph inputs can invalidate declarations elsewhere. [The portable editor](../backend/onnx/edit.mbt) clears derived dimensions while preserving input aliases, dense initializer shapes, types and descriptions. [Regression tests](../tests/backends/test_static_shapes.py) cover stale annotations, external weights and missing runtimes. [The benchmark](../benchmarks/shape_inference.py) compares static inference with execution-based probing on the same graph.
+
 ### Runtime shape specialization
 
 Polygraphy's [fallback inference][shape-fallback] executes feed zero. [Sanitize][sanitize] collects layer metadata and [extract][extract] requests boundary tensors, giving explicit user metadata priority. MoonTensorCheck keeps execution opt-in with `--force-fallback-shape-inference`. The [sample reader](../cmd/moontensorcheck/shape_sample.mbt) accepts generated inputs, saved samples or a trusted loader. It skips script lookahead and requests one row from indexed files.
@@ -359,6 +365,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [ort-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnxrt/loader.py#L37-L55
 [ort-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/loader.py
 [ort-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnxrt/runner.py
+[shape-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/onnx/loader.py#L573-L717
 [shape-fallback]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnx/loader.py#L166-L221
 [onnx-file-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/args/backend/onnx/loader.py#L295-L479
 [fold-args]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/surgeon/subtool/sanitize.py#L37-L156
