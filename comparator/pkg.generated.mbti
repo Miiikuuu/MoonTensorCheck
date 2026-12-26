@@ -20,7 +20,7 @@ pub fn compare_indices(Tensors, Tensors, top_k? : Int32, axis? : Int32, index_to
 
 pub fn compare_lpips(Tensors, Tensors, score~ : (Tensor, Tensor) -> Double raise InputError, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
 
-pub fn compare_many(RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResults raise InputError
+pub fn compare_many(RunResults, ArrayView[CompareFunc], iteration_functions? : ArrayView[IterationCompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> AccuracyResults raise InputError
 
 pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, threshold_by_name? : Map[String, Double], matching? : Matching) -> Comparison raise InputError
 
@@ -34,23 +34,27 @@ pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
 pub fn empty_feed() -> Tensors
 
-pub fn evaluate_runs(RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunEvaluation raise InputError
+pub fn evaluate_runs(RunResults, ArrayView[CompareFunc], iteration_functions? : ArrayView[IterationCompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunEvaluation raise InputError
 
-pub fn evaluation_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[RunEvaluation] raise InputError
+pub fn evaluation_stream(ArrayView[CompareFunc], iteration_functions? : ArrayView[IterationCompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[RunEvaluation] raise InputError
 
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
 
+pub fn from_verdicts(Map[String, Bool]) -> Comparison raise InputError
+
 pub fn inspect_accuracy(SavedAccuracy, all? : Bool) -> AccuracySummary raise InputError
 
 pub fn matching(names? : NameMatching, check_shapes? : Bool) -> Matching
 
-pub fn multi_accuracy_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResults] raise InputError
+pub fn multi_accuracy_stream(ArrayView[CompareFunc], iteration_functions? : ArrayView[IterationCompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool) -> RunStream[AccuracyResults] raise InputError
 
 pub fn[T] new_stream((RunResults, Int32, Bool) -> Bool raise InputError, () -> T raise InputError) -> RunStream[T]
 
 pub fn postprocess(RunResults, (Tensors) -> Tensors raise InputError) -> RunResults raise InputError
+
+pub fn postprocess_iterations(RunResults, (String, IterationResult) -> Tensors raise InputError) -> RunResults raise InputError
 
 pub fn reevaluate(ArrayView[SavedAccuracy], metric? : String, threshold? : Double, threshold_by_name? : Map[String, Double], check_error_stat? : String, check_error_stat_by_name? : Map[String, String], atol? : Double, rtol? : Double, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], check_average? : Bool) -> AccuracyResult raise InputError
 
@@ -212,6 +216,11 @@ pub struct InvalidValue {
   value : Double
 }
 
+pub(all) struct IterationCompareFunc {
+  name : String
+  evaluate : (String, IterationResult, String, IterationResult) -> Comparison raise InputError
+}
+
 #derive(@json.ToJson)
 pub(all) struct IterationResult {
   outputs : Tensors
@@ -302,6 +311,7 @@ pub fn RunResults::split(Self) -> Iter[Self]
 type RunStream[T]
 pub fn[T] RunStream::finish(Self[T]) -> T raise InputError
 pub fn[T] RunStream::push(Self[T], RunResults, more? : Bool) -> Bool raise InputError
+pub fn[T] RunStream::with_iteration_postprocess(Self[T], (String, IterationResult) -> Tensors raise InputError) -> Self[T]
 pub fn[T] RunStream::with_postprocess(Self[T], (Tensors) -> Tensors raise InputError) -> Self[T]
 
 #derive(@json.ToJson)

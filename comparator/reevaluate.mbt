@@ -132,19 +132,7 @@ fn Recheck::evaluate(
   name : String,
   score : SavedScore,
 ) -> Check raise InputError {
-  let base : Check = {
-    name,
-    status: PASS,
-    reference: None,
-    actual: None,
-    alignment: None,
-    stats: None,
-    summary: None,
-    metric: None,
-    indices: None,
-    atol: None,
-    rtol: None,
-  }
+  let base = named_check(name, true)
   match score {
     Verdict(_) =>
       raise InvalidInput(

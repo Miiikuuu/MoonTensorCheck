@@ -49,8 +49,18 @@ pub fn postprocess(
   results : RunResults,
   transform : (Tensors) -> Tensors raise InputError,
 ) -> RunResults raise InputError {
-  @comparator.postprocess(results, x => {
-    transform(x) catch {
+  postprocess_iterations(results, (_, row) => transform(row.outputs))
+}
+
+///|
+/// Transform outputs in runner order with access to each runner's name
+/// and elapsed time. The returned runs retain the original metadata.
+pub fn postprocess_iterations(
+  results : RunResults,
+  transform : (String, IterationResult) -> Tensors raise InputError,
+) -> RunResults raise InputError {
+  @comparator.postprocess_iterations(results, (name, row) => {
+    transform(name, row) catch {
       InvalidInput(msg) => raise @comparator.InvalidInput(msg)
     }
   }) catch {
@@ -106,8 +116,18 @@ pub fn[T] RunStream::with_postprocess(
   self : RunStream[T],
   transform : (Tensors) -> Tensors raise InputError,
 ) -> RunStream[T] {
-  let inner = self.inner.with_postprocess(outputs => {
-    transform(outputs) catch {
+  self.with_iteration_postprocess((_, row) => transform(row.outputs))
+}
+
+///|
+/// Transform each visited runner once per sample, retaining the original
+/// runner names and runtimes for validation and comparison.
+pub fn[T] RunStream::with_iteration_postprocess(
+  self : RunStream[T],
+  transform : (String, IterationResult) -> Tensors raise InputError,
+) -> RunStream[T] {
+  let inner = self.inner.with_iteration_postprocess((name, row) => {
+    transform(name, row) catch {
       InvalidInput(msg) => raise @comparator.InvalidInput(msg)
     }
   })

@@ -54,8 +54,8 @@ jobs:
       - name: Check Python examples and tests
         run: |
           python -m pip install -r tests/requirements.txt
-          ruff check benchmarks examples tests backend internal data
-          ruff format --check benchmarks examples tests backend internal data
+          ruff check benchmarks examples tests backend internal data comparator/script
+          ruff format --check benchmarks examples tests backend internal data comparator/script
       - name: Reproduce fixtures and compare with Polygraphy
         run: |
           python examples/generate.py
@@ -72,6 +72,7 @@ jobs:
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1 --split-runners
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1 --split-runners --validate
+          python benchmarks/output_scripts.py --cycles 1 --repeats 1
 
   onnxruntime:
     runs-on: ubuntu-latest

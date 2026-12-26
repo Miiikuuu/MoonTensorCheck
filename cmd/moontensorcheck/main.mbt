@@ -108,6 +108,9 @@ async fn run(args : ArrayView[String]) -> Int32 {
 
 ///|
 fn Options::close(self : Options) -> Unit {
+  if self.runs is Some(mode) {
+    mode.scripts.close()
+  }
   if self.perceptual is Some(scorer) {
     scorer.close()
   }

@@ -11,6 +11,7 @@ priv enum RunChecks {
 priv struct RunOptions {
   sources : Array[String]
   postprocess : Postprocess?
+  scripts : OutputScripts
   checks : RunChecks
   pairs : Array[(Int32, Int32)]
   fail_fast : Bool
@@ -108,6 +109,7 @@ async fn[T] read_runs(
 
 ///|
 async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
+  mode.scripts.warn()
   if mode.checks is ValidateOnly {
     let stream = new_validation_stream(options, mode)
     let report = read_runs(mode.sources, stream, plots?=options.plots)
@@ -235,6 +237,7 @@ fn new_accuracy_stream(
   mode.prepare(
     @mtc.multi_accuracy_stream(
       options.functions(),
+      iteration_functions=mode.scripts.functions(),
       comparisons?,
       fail_fast=mode.fail_fast,
       check_average?=mode.check_average,
@@ -251,6 +254,7 @@ fn new_evaluation_stream(
   mode.prepare(
     @mtc.evaluation_stream(
       options.functions(),
+      iteration_functions=mode.scripts.functions(),
       comparisons?,
       fail_fast=mode.fail_fast,
       check_average?=mode.check_average,

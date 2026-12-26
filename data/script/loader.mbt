@@ -23,7 +23,7 @@ pub fn open(
     !function.is_blank() else {
     raise @mtc.InvalidInput("expected a .py input script and function name")
   }
-  let session = @worker.start(
+  let session = @worker.start_script(
     adapter_code,
     { "path": @json.to_json(path), "function": @json.to_json(function) },
     interpreter?,

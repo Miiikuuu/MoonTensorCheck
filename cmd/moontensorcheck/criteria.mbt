@@ -167,6 +167,9 @@ fn Options::for_criterion(self : Options, name : String) -> Options {
 
 ///|
 fn Options::functions(self : Options) -> Array[@mtc.CompareFunc] {
+  if self.runs is Some(mode) && mode.scripts.compare is Some(_) {
+    return []
+  }
   if self.criteria.names.is_empty() {
     return [
       { name: "default", evaluate: (a, b) => self.compare_outputs(a, b), },

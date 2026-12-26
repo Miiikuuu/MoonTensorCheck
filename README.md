@@ -77,6 +77,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | --- | --- |
 | Exchange ONNX test data | [Single tensors](docs/TENSORPROTO.md#english), [import](docs/TENSORPROTO.md#import-a-model-test-directory), [export](docs/TENSORPROTO.md#export-an-onnx-test-directory) and [MNIST results](docs/TENSORPROTO.md#verify-the-mnist-run) |
 | Use an existing preprocessing script | [`--data-loader-script FILE.py[:FUNC]` and the MoonBit loader](docs/INPUT_SCRIPTS.md#english) |
+| Check a prediction and its confidence with the same script as Polygraphy | [Python callbacks for live or saved outputs](docs/OUTPUT_SCRIPTS.md#english) |
 | Locate a numerical error | [Explore heatmaps and error scatter plots](docs/ERROR_PLOTS.md#english) · [MNIST example](docs/ERROR_PLOTS.md#inspect-the-mnist-regression) |
 | Check a real model regression | [Apply a local patch to ONNX Runtime and check all ten MNIST scores](examples/integrations/onnxruntime-mnist/README.md#english) |
 | Check a library migration | [scikit-learn, XGBoost, SciPy, OpenCV DNN and Luna Flow](examples/integrations/README.md#english) |
@@ -263,7 +264,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.46.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.47.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -441,6 +442,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | --- | --- |
 | 交换 ONNX 测试数据 | [单个张量](docs/TENSORPROTO.md#简体中文)、[导入](docs/TENSORPROTO.md#导入模型测试目录)、[导出](docs/TENSORPROTO.md#导出-onnx-测试目录)与 [MNIST 接入结果](docs/TENSORPROTO.md#复核-mnist-接入结果) |
 | 复用已有的预处理脚本 | [`--data-loader-script FILE.py[:FUNC]` 与 MoonBit 接口](docs/INPUT_SCRIPTS.md#简体中文) |
+| 与 Polygraphy 共用脚本检查预测类别和置信度 | [处理实时推理或已保存结果的 Python 回调](docs/OUTPUT_SCRIPTS.md#简体中文) |
 | 定位误差 | [生成热力图和误差散点图](docs/ERROR_PLOTS.md#简体中文) · [MNIST 示例](docs/ERROR_PLOTS.md#查看-mnist-回归样本) |
 | 接入真实模型回归测试 | [在 ONNX Runtime 本地副本中核对 MNIST 的十个分类分数](examples/integrations/onnxruntime-mnist/README.md#简体中文) |
 | 验证库迁移 | [scikit-learn、XGBoost、SciPy、OpenCV DNN 与 Luna Flow](examples/integrations/README.md#简体中文) |
@@ -627,7 +629,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.46.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.47.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

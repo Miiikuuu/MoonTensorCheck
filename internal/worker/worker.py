@@ -195,6 +195,28 @@ def write_outputs(channel, values, elapsed, np, shared, window=None):
             send(channel, buf)
 
 
+def process_iterations(channel, request, session, np, shared):
+    # The two sides can share every output name. Index frames by position
+    # and consume both sides in one pass over the shared input window.
+    groups = request["iterations"]
+    items = (item for row in groups for item in row["outputs"])
+    indexed = (dict(item, name=i) for i, item in enumerate(items))
+    frames, _ = read_feed(channel, indexed, np, shared, False)
+    values = iter(frames.values())
+    rows = [
+        session.iteration(
+            {item["name"]: next(values) for item in row["outputs"]},
+            row["runner_name"],
+            row["runtime"],
+        )
+        for row in groups
+    ]
+    if request["operation"] == "postprocess":
+        write_outputs(channel, session.postprocess(*rows), 0.0, np, shared)
+    else:
+        document(channel, {"verdicts": session.compare(*rows)})
+
+
 def activate(channel, shared, np, create_session):
     config = json.loads(receive(channel, CONTROL_LIMIT))
     if "__mtc_blobs__" not in config:
@@ -260,6 +282,12 @@ def serve(create_session):
                 if isinstance(entries, dict) and entries == {"operation": "describe"}:
                     describe = getattr(session, "describe", None)
                     document(channel, describe() if describe else session.info)
+                    continue
+                if isinstance(entries, dict) and entries.get("operation") in (
+                    "postprocess",
+                    "compare",
+                ):
+                    process_iterations(channel, entries, session, np, shared)
                     continue
                 feed, size = read_feed(channel, entries, np, shared, borrow)
                 window = None

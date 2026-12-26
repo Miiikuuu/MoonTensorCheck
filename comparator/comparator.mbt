@@ -203,6 +203,42 @@ fn run_comparison(
 }
 
 ///|
+fn named_check(name : String, passed : Bool) -> Check {
+  {
+    name,
+    status: verdict(passed),
+    reference: None,
+    actual: None,
+    alignment: None,
+    stats: None,
+    summary: None,
+    metric: None,
+    indices: None,
+    atol: None,
+    rtol: None,
+  }
+}
+
+///|
+/// Build a comparison from ordered, named decisions. A decision can refer
+/// to multiple outputs, so it carries no tensor metadata or numeric score.
+pub fn from_verdicts(
+  verdicts : Map[String, Bool],
+) -> Comparison raise InputError {
+  guard !verdicts.is_empty() else {
+    raise InvalidInput("expected at least one comparison verdict")
+  }
+  let checks = []
+  for name, passed in verdicts {
+    guard !name.is_blank() else {
+      raise InvalidInput("comparison verdict names must be nonblank")
+    }
+    checks.push(named_check(name, passed))
+  }
+  comparison_from_checks(checks)
+}
+
+///|
 fn comparison_from_checks(checks : Array[Check]) -> Comparison {
   let first_failure = for c in checks {
     if c.status != PASS {

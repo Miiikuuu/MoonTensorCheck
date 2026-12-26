@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0
+
+- Run [trusted Python postprocessors and comparators](docs/OUTPUT_SCRIPTS.md#english) with `--postprocess-func-script` and `--compare-func-script`. Keep raw captures and timing, reuse one interpreter for output callbacks and export named boolean verdicts.
+- Use [iteration-aware MoonBit callbacks](iteration_test.mbt) with runner names and timings. Combine them with existing criteria, validation and fail-fast streaming.
+- Replay [MNIST predictions and confidences](examples/ascend/mnist_outputs.py) from Ascend 910B4, A3 9382 and 950PR. Compare the same callbacks with Polygraphy and exercise cached, streamed and isolated ONNX Runtime runs.
+
 ## 0.46.0
 
 - Add [downstream library checks](examples/integrations/README.md#english) for a scikit-learn ONNX export, a reloaded XGBoost booster, SciPy to OpenCV Sobel filters, OpenCV DNN on MNIST and a native Luna Flow matrix consumer. Save replayable NPZ pairs and verify the expected regressions against NumPy and Polygraphy.

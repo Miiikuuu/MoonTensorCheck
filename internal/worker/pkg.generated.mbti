@@ -15,6 +15,8 @@ pub fn runner(String, String, @json.Json, interpreter? : String, timeout_ms? : I
 
 pub fn start(String, @json.Json, interpreter? : String, timeout_ms? : Int32, attachments? : ArrayView[Bytes]) -> Session raise @moon_tensor_check.InputError
 
+pub fn start_script(String, @json.Json, interpreter? : String, timeout_ms? : Int32) -> Session raise @moon_tensor_check.InputError
+
 // Errors
 
 // Types and methods
@@ -25,11 +27,13 @@ pub fn PackedSession::info(Self) -> @json.Json
 
 type Session
 pub fn Session::close(Self) -> Unit
+pub fn Session::compare(Self, String, @comparator.IterationResult, String, @comparator.IterationResult) -> @comparator.Comparison raise @moon_tensor_check.InputError
 pub fn Session::describe(Self) -> @json.Json raise @moon_tensor_check.InputError
 pub fn Session::infer(Self, @comparator.Tensors) -> @comparator.IterationResult raise @moon_tensor_check.InputError
 pub fn Session::info(Self) -> @json.Json
 pub fn Session::next_feed(Self) -> @comparator.Tensors? raise @moon_tensor_check.InputError
 pub fn Session::packed(Self) -> PackedSession
+pub fn Session::postprocess(Self, String, @comparator.IterationResult) -> @comparator.Tensors raise @moon_tensor_check.InputError
 
 // Type aliases
 
