@@ -27,9 +27,17 @@ Generate the two regression models and two graph surgery examples in a **new** d
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
 moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
-moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --sequential-runners --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-input-blob target/mtc-demo/blobs --save-outputs target/mtc-demo/golden.json --polygraphy
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
+
+### Capture input bytes
+
+To reproduce an input in a device test harness, read `target/mtc-demo/blobs/0000000000/x.bin` from the preceding example as six little-endian float32 values in row-major order. Its shape is `[3, 2]` and it occupies 24 bytes. There are seven numbered directories. Warm-up calls produce no files.
+
+- `--save-input-blob [DIR]` writes `DIR/0000000000/NAME.bin` and increments the ten-digit index per sample. Omit `DIR` to use the current directory. Each numbered directory must be new. Input names must be single filename components. Keep `--save-inputs` alongside the raw files to retain dtype and shape, including dynamic shapes.
+- `--load-inputs A B` reads all samples in A, then B. Each path can be a file or an iteration directory. Put model paths first. Use distinct source and output locations.
+- `--sequential-runners` makes the default cached mode explicit. Give `--save-inputs` or `--save-outputs` a new `.json` file or an extensionless directory for one file per iteration. With `--stream` both paths always denote directories, even when they end in `.json`. A streamed early exit saves through the failing iteration.
 
 ### Reproduce a real change
 
@@ -93,9 +101,17 @@ moon run examples/onnxrt -- --packed
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
 moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
-moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --sequential-runners --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-input-blob target/mtc-demo/blobs --save-outputs target/mtc-demo/golden.json --polygraphy
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
+
+### 导出原始输入字节
+
+要在设备测试程序里重现同一份输入，可以读取上例的 `target/mtc-demo/blobs/0000000000/x.bin`。它包含六个按行优先排列的小端 float32 元素，形状为 `[3, 2]`，共 24 字节。七轮推理生成七个编号目录，预热不写文件。
+
+- `--save-input-blob [DIR]` 从 `DIR/0000000000/NAME.bin` 开始逐轮递增十位编号。省略 `DIR` 时使用当前目录。编号目录必须尚未存在，输入名应为单个文件名。二进制文件没有头部，建议同时用 `--save-inputs` 保存每轮的数据类型和实际形状。
+- `--load-inputs A B` 先读完 A 再读 B，两者均可为单个文件或分轮目录。请将模型路径放在前面，分开指定读写位置。
+- `--sequential-runners` 显式选择默认的顺序运行模式。`--save-inputs` 和 `--save-outputs` 可以指定新建的 `.json` 文件，也可以指定无扩展名的目录来逐轮写文件。使用 `--stream` 时两个路径都表示目录，即使以 `.json` 结尾也是如此。流式提前退出时会保存到失败的那一轮。
 
 ### 复现一次真实的模型变更
 

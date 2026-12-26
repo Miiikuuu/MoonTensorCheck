@@ -41,6 +41,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.31, postprocessing | [Apply Top-K rules once per output](MULTI_COMPARE.md#postprocess-runner-outputs) before validation or comparison, retaining raw model results | [Polygraphy pipeline](../tests/test_postprocess.py), [stream callbacks](../runs_test.mbt) and [live replay](../tests/backends/test_onnxrt.py) |
 | v0.32, saved runners | [Compare independent result files](WORKFLOWS.md#compare-separate-result-files) with or without a live model, aligning samples across uneven batch boundaries | [Upstream CLI and data checks](../tests/test_saved_runners.py), [ONNX Runtime](../tests/backends/test_onnxrt.py) and [resource use](../benchmarks/README.md#multiple-criteria) |
 | v0.33, joint checks | [Validate values and compare accuracy](MULTI_COMPARE.md#check-finite-values-and-accuracy-together) on the same samples | [Polygraphy exit codes](../tests/test_evaluation.py), [stream callbacks](../evaluation_test.mbt) and [CPU inference](../tests/backends/test_onnxrt.py) |
+| v0.34, input capture | [Export raw input tensors](BACKENDS.md#capture-input-bytes) and replay multiple input files and directories in order | [Byte parity with NumPy and Polygraphy](../tests/backends/test_capture.py) for cached and streamed inference |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -84,6 +85,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.31，后处理 | [按输出设置 Top-K 和轴](MULTI_COMPARE.md#运行器输出后处理)，校验或比较前只处理一次，保留推理原始值 | [Polygraphy 对照](../tests/test_postprocess.py)、[流式回调](../runs_test.mbt)和[推理回放](../tests/backends/test_onnxrt.py) |
 | v0.32，已保存的运行器 | [对齐独立结果文件](WORKFLOWS.md#对齐独立结果文件)，支持不同分批方式和可选的实时模型 | [上游 CLI 与数据检查](../tests/test_saved_runners.py)、[ONNX Runtime](../tests/backends/test_onnxrt.py)和[资源用量](../benchmarks/README.md#multiple-criteria) |
 | v0.33，联合检查 | [同时检查有限值和精度](MULTI_COMPARE.md#同时检查有限值和精度)，共享同一轮输出 | [Polygraphy 退出码](../tests/test_evaluation.py)、[流式回调](../evaluation_test.mbt)和 [CPU 推理](../tests/backends/test_onnxrt.py) |
+| v0.34，推理输入 | [导出原始输入字节](BACKENDS.md#导出原始输入字节)，按顺序回放多个文件和目录 | [与 NumPy 和 Polygraphy 逐字节对照](../tests/backends/test_capture.py)，覆盖缓存和流式推理 |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

@@ -36,6 +36,12 @@ class ModelWalkthrough(unittest.TestCase):
                     args, cwd=work, capture_output=True, text=True, timeout=20
                 )
                 self.assertEqual(proc.returncode, 1 if i == 4 else 0, line + proc.stderr)
+                if i == 2:
+                    blobs = sorted(Path(work, "target/mtc-demo/blobs").glob("*/x.bin"))
+                    self.assertEqual(len(blobs), 7)
+                    for index, blob in enumerate(blobs):
+                        self.assertEqual(blob.parent.name, f"{index:010}")
+                        self.assertEqual(blob.stat().st_size, 24)
                 if i >= 3:
                     report = json.loads(proc.stdout)
                     self.assertEqual(report["passed"], i != 4)

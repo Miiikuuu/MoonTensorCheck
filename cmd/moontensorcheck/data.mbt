@@ -90,9 +90,14 @@ async fn prepare_directory(path : String) -> Unit {
 }
 
 ///|
-fn iteration_path(path : String, index : Int32) -> String {
+fn iteration_stem(path : String, index : Int32) -> String {
   let name = index.to_string().pad_start(10, '0')
-  "\{path}/\{name}.json"
+  "\{path}/\{name}"
+}
+
+///|
+fn iteration_path(path : String, index : Int32) -> String {
+  iteration_stem(path, index) + ".json"
 }
 
 ///|

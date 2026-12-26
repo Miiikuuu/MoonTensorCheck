@@ -48,13 +48,15 @@ let model_usage =
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
-  #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
+  #|  --load-inputs PATH...          Replay feed files and directories in order
   #|  --load-outputs PATH...         Compare saved results side by side, optionally after live runners
   #|  --load-results PATH...         Alias for --load-outputs. Place model paths first.
   #|  --load-input-data, --save-input-data, --save-results are accepted aliases.
   #|  --warm-up N                    Unrecorded calls using the first input
-  #|  --save-inputs FILE --save-outputs FILE   Create new JSON documents
+  #|  --save-inputs PATH --save-outputs PATH   New .json file or extensionless directory
+  #|  --save-input-blob [DIR]         Write <iteration>/<name>.bin, default current directory
   #|  --polygraphy                    Write NumPy-backed inputs and outputs
+  #|  --sequential-runners            Run each model on cached feeds in turn (default)
   #|  --stream                        Keep all models active and save to directories
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
@@ -205,9 +207,7 @@ priv struct InferenceOptions {
   generation : Generation
   load_inputs : Array[String]
   load_outputs : Array[String]
-  save_inputs : String?
-  save_outputs : String?
-  polygraphy : Bool
+  capture : RunCapture
   streaming : Bool
   warm_up : Int32
   compare : Options
@@ -251,8 +251,8 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
 }
 
 ///|
-// Saved sources are separate runner columns. Keep the previous option-first
-// spelling for live models with recognized ONNX and engine extensions.
+// Saved inputs extend the sample sequence. Saved outputs add runners.
+// Also accept a trailing model path after the first file.
 fn saved_paths(
   args : ArrayView[String],
   i : Int32,
@@ -260,12 +260,12 @@ fn saved_paths(
 ) -> Int32 raise @mtc.InputError {
   let end = list_end(args, i + 1)
   guard end > i + 1 else {
-    raise @mtc.InvalidInput("\{args[i]} expects saved results")
+    raise @mtc.InvalidInput("\{args[i]} expects at least one path")
   }
   for j in (i + 1)..<end {
     let path = args[j]
     guard !path.is_blank() && !path.has_prefix("-") else {
-      raise @mtc.InvalidInput("invalid saved output path for \{args[i]}")
+      raise @mtc.InvalidInput("invalid path for \{args[i]}")
     }
     if j > i + 1 && (path.to_lower().has_suffix(".onnx") || engine_path(path)) {
       return j
@@ -292,8 +292,10 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let load_outputs = []
   let mut save_inputs = None
   let mut save_outputs = None
+  let mut save_blobs = None
   let mut polygraphy = false
   let mut streaming = false
+  let mut sequential = false
   let mut warm = None
   let backend = BackendOptions::new()
   let trt = TrtArgs::new()
@@ -346,15 +348,29 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "--pluginref" if !pluginref => pluginref = true
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
+      "--sequential-runners" => sequential = true
       "--warm-up" => {
         warm = Some(integer_option(args, i, warm))
         continue i + 2
       }
       "--load-outputs" | "--load-results" =>
         continue saved_paths(args, i, load_outputs)
+      "--load-inputs" | "--load-input-data" =>
+        continue saved_paths(args, i, load_inputs)
+      "--save-input-blob" => {
+        guard save_blobs is None else {
+          raise @mtc.InvalidInput("duplicate --save-input-blob")
+        }
+        if i + 1 < args.length() && !args[i + 1].has_prefix("-") {
+          guard !args[i + 1].is_blank() else {
+            raise @mtc.InvalidInput("empty --save-input-blob directory")
+          }
+          save_blobs = Some(args[i + 1])
+          continue i + 2
+        }
+        save_blobs = Some(".")
+      }
       "--name"
-      | "--load-inputs"
-      | "--load-input-data"
       | "--save-inputs"
       | "--save-input-data"
       | "--save-results"
@@ -365,7 +381,6 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         match args[i] {
           "--name" => names.push(value)
-          "--load-inputs" | "--load-input-data" => load_inputs.push(value)
           "--save-inputs" | "--save-input-data" if save_inputs is None =>
             save_inputs = Some(value)
           "--save-outputs" | "--save-results" if save_outputs is None =>
@@ -424,6 +439,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       warm is None &&
       save_inputs is None &&
       save_outputs is None &&
+      save_blobs is None &&
       !polygraphy else {
       raise @mtc.InvalidInput(
         "input, warm-up and raw save options require a live runner",
@@ -436,6 +452,9 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     )
   }
   let warm_up = warm.unwrap_or(0)
+  guard !(streaming && sequential) else {
+    raise @mtc.InvalidInput("choose either --stream or --sequential-runners")
+  }
   guard warm_up >= 0 && !(streaming && warm_up > 0) else {
     raise @mtc.InvalidInput(
       "warm-up must be non-negative and is unavailable while streaming",
@@ -466,26 +485,25 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "accuracy comparison requires two runners or --load-outputs",
     )
   }
-  let destinations = Map([])
-  for
-    option in [
-      save_inputs,
-      save_outputs,
+  let capture = RunCapture::{
+    inputs: save_inputs,
+    outputs: save_outputs,
+    blobs: save_blobs,
+    polygraphy,
+  }
+  capture.check_paths(
+    load_inputs,
+    load_outputs,
+    [
       mode.save_accuracy,
       trt.values.get("--save-engine"),
       rtx.values.get("--save-runtime-cache"),
       trt.values.get("--save-timing-cache"),
       trt.values.get("--calibration-cache"),
       trt.values.get("--save-tactics"),
-    ] {
-    if option is Some(path) {
-      let resolved = @path.Path(path).resolve().to_string()
-      guard !destinations.contains(resolved) else {
-        raise @mtc.InvalidInput("duplicate output destination: \{path}")
-      }
-      destinations[resolved] = true
-    }
-  }
+    ],
+    streaming,
+  )
   // In a mixed run each parser has its own output namespace. An ONNX
   // intermediate may have no declared type until ORT infers it. Keep
   // those extra ports out of the graph parsed by TensorRT, while still
@@ -599,9 +617,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
     generation,
     load_inputs,
     load_outputs,
-    save_inputs,
-    save_outputs,
-    polygraphy,
+    capture,
     streaming,
     warm_up,
     compare,

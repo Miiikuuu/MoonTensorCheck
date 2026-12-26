@@ -217,6 +217,7 @@ class SavedRunners(unittest.TestCase):
             ["--warm-up", "1"],
             ["--name", "new"],
             ["--save-input-data", self.out],
+            ["--save-input-blob", self.out],
             ["--save-results", self.out],
             ["--onnxrt"],
             ["--trt"],

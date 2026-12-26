@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+- Write each input as a [raw binary tensor](docs/BACKENDS.md#capture-input-bytes) with `run --save-input-blob [DIR]`. Reuse the tensor serializer and skip warm-up calls. Reject unsafe names and existing iteration directories.
+- Accept several paths after `--load-inputs` or `--load-input-data`. Support `--sequential-runners` and extensionless input and output directories for cached inference. Keep the existing directory semantics of `--stream`.
+- Check for conflicting save paths before model execution. Verify little-endian bytes against NumPy and both Polygraphy runner modes.
+
 ## 0.33.0
 
 - Combine [finite-value validation and accuracy](docs/MULTI_COMPARE.md#check-finite-values-and-accuracy-together) with `--validate --compare NAME...`. Check every runner, including those outside selected pairs. Retain separate diagnostics and the original validation-only defaults.

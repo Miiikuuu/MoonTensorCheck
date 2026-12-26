@@ -106,12 +106,7 @@ async fn infer_cached(
     (cache, @base.run(options.runners, cache, warm_up=options.warm_up))
   }
   let combined = append_saved_outputs(runs, options.load_outputs)
-  if options.save_inputs is Some(path) {
-    save_data(path, cache.inputs(), options.polygraphy)
-  }
-  if options.save_outputs is Some(path) {
-    save_data(path, Runs(runs), options.polygraphy)
-  }
+  options.capture.save_cached(cache, runs)
   ignore(evaluator.consume(combined, options.compare.json, false))
 }
 
@@ -136,11 +131,7 @@ async fn infer_streaming(
   for path in options.load_outputs {
     saved.push(output_replay(path))
   }
-  for destination in [options.save_inputs, options.save_outputs] {
-    if destination is Some(path) {
-      prepare_directory(path)
-    }
-  }
+  options.capture.open_stream()
   let mut index = 0
   while true {
     let (feed, more) = match generated {
@@ -152,12 +143,7 @@ async fn infer_streaming(
     }
     let runs = group.step(feed)
     let (combined, _) = aligned_outputs(saved, index, live=(runs, more))
-    if options.save_inputs is Some(path) {
-      save_data(iteration_path(path, index), Outputs(feed), options.polygraphy)
-    }
-    if options.save_outputs is Some(path) {
-      save_data(iteration_path(path, index), Runs(runs), options.polygraphy)
-    }
+    options.capture.save_sample(index, feed, runs)
     let proceed = evaluator.consume(combined, options.compare.json, more)
     if !proceed {
       inputs.validate_tail()
