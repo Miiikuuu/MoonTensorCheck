@@ -98,6 +98,7 @@ jobs:
         run: |
           moon build --release --deny-warn
           python -m unittest discover -s tests/backends -v
+          python benchmarks/onnx_cases.py --size 1024 --counts 2 8 --repeats 1
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
@@ -117,6 +118,7 @@ jobs:
           cmp "$work"/run-*/reports/summary.json
           run=$(sed -n '1s/^Run directory: //p' "$work/offline.log")
           python "$(dirname "$example")/verify_native.py" --mtc "$cli" --run "$run" --output "$work/native"
+          python -I -B "$(dirname "$example")/verify_roundtrip.py" --mtc "$cli" --run "$run" --compare-polygraphy
 
   frameworks:
     runs-on: ubuntu-latest

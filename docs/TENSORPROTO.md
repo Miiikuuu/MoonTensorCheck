@@ -43,6 +43,20 @@ moon run cmd/moontensorcheck -- run target/case/model.onnx --threads 1 --stream 
 
 [Tests with ONNX 1.24.0](../tests/backends/test_onnx_cases.py) read 17 numeric model suites back through Polygraphy. Of those, 15 also run with ONNX Runtime 1.32.0 on CPU. The other two need a preview training operator. Six additional string suites exercise rejection.
 
+### Export an ONNX test directory
+
+Use the two directories from the previous example. `target/restored` must be new. Its `model.onnx` and `test_data_set_0/input_0.pb`, `test_data_set_0/output_0.pb`, … can be used with ONNX Runtime’s own [test helper](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/tools/python/ort_test_dir_utils.py#L194-L270).
+
+```sh
+moon run cmd/moontensorcheck -- data export-onnx target/replay/inputs --expected target/replay/expected --model target/case/model.onnx --copy-model -o target/restored
+```
+
+- Feed an input file or iteration directory. Add `--expected FILE_OR_DIR` for aligned reference outputs. To select one column of a multi-runner result add `--runner I` (zero-based). A zero-input model needs reference outputs. Feed and result counts must match, even when the files have different batch boundaries.
+- Port numbers follow model order with `--model`, otherwise the stored order. Tensor names stay inside the protobuf. Cases get consecutive numbers starting at zero. The interchange preserves tensor values in the declared storage type. It omits runner names, runtimes and original case numbers.
+- `--model` checks the contract without copying weights. Only `--copy-model` includes the supplied file as `model.onnx`. The model must be self-contained to copy. No external weights are opened. A failed export leaves the source and any existing destination intact.
+
+[Conversion benchmarks](../benchmarks/README.md#onnx-test-directory-conversion) measure import and export latency and peak process memory with fixed-size inputs and growing case counts.
+
 ### Verify the MNIST run
 
 Finish the [original integration](../examples/integrations/onnxruntime-mnist/README.md#run-on-linux-x86-64), keep the absolute `RUN` path and return to this checkout. Use Python 3.11 or newer for this [offline verification script](../examples/integrations/onnxruntime-mnist/verify_native.py) and configure the native ONNX Runtime library. The published v0.23.0 CLI can create the original reports. The replay commands require the development version with `data import-onnx`.
@@ -54,6 +68,14 @@ python3 examples/integrations/onnxruntime-mnist/verify_native.py --mtc "$CLI" --
 ```
 
 Each reference must match its saved NPZ file exactly. Live CPU inference must pass all 110 logits at the original tolerance. Compare per-case errors in `summary.json`. CPU and runtime differences can affect the last digits. A successful verification also requires exit 1 for the deliberately changed logit at `[0,3]`. Inspect both SVGs and the failing report in `control/`.
+
+To check compatibility with the unmodified upstream helper, keep the integration's `PY` interpreter and its verified cache next to `RUN`. The [round-trip check](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) uses only that cache, the existing run and the development CLI. It verifies the original Python files and model by SHA-256, restores each suite through both JSON formats in a temporary directory and invokes the original `run_test_dir()`. Each route should report 11 passes and 22 byte-identical tensors.
+
+```sh
+"$PY" -I -B examples/integrations/onnxruntime-mnist/verify_roundtrip.py --mtc "$CLI" --run "$RUN"
+```
+
+With `polygraphy==0.53.6` also installed, append `--compare-polygraphy` to verify the streamed references against the saved NPZ files and run all cases through Polygraphy’s CPU runner. Each `matches_recording` field reports whether the live scores equal the original candidate bytes. The numerical check uses the same absolute tolerance of 0.0001.
 
 ### Keep integer bits in MoonBit
 
@@ -116,6 +138,20 @@ moon run cmd/moontensorcheck -- run target/case/model.onnx --threads 1 --stream 
 
 [ONNX 1.24.0 自带用例测试](../tests/backends/test_onnx_cases.py)中，17 组数值数据通过 Polygraphy 读回校验，其中 15 组在 ONNX Runtime 1.32.0 CPU 上完成推理对比。其余两组依赖预览版训练算子。另有 6 组字符串数据用于验证不支持的类型会被明确拒绝。
 
+### 导出 ONNX 测试目录
+
+复用上一节生成的两个目录。目标 `target/restored` 必须尚未存在。导出的 `model.onnx` 和 `test_data_set_0/input_0.pb`、`test_data_set_0/output_0.pb` 等文件可直接交给 ONNX Runtime 的[测试工具](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/tools/python/ort_test_dir_utils.py#L194-L270)。
+
+```sh
+moon run cmd/moontensorcheck -- data export-onnx target/replay/inputs --expected target/replay/expected --model target/case/model.onnx --copy-model -o target/restored
+```
+
+- 输入可以是一个文件或一个迭代目录。使用 `--expected 文件或目录` 提供逐轮对应的参考输出。多运行器结果用 `--runner I` 选择从零开始的列号。无输入模型需要参考输出。两侧文件分批方式可以不同，总轮数必须一致。
+- 指定 `--model` 时按模型端口顺序编号，否则保留文件内顺序。张量名只写入 protobuf 内部。用例从零开始连续编号。导出时按声明的存储类型保留张量数值，省略运行器名、耗时和原用例编号。
+- `--model` 校验接口，不复制权重。只有指定 `--copy-model` 才会将模型文件原样复制为 `model.onnx`，且仅接受权重内嵌的模型。导出不会打开引用的外置权重文件。失败时源数据和已有的目标目录保持不变。
+
+[转换基准](../benchmarks/README.md#onnx-测试目录转换)固定单个张量大小，增加用例数量，分别记录导入和导出的耗时及进程峰值内存。
+
 ### 复核 MNIST 接入结果
 
 先按[原接入说明](../examples/integrations/onnxruntime-mnist/README.md#在-linux-x86-64-上运行)跑完示例，保留 `RUN` 绝对路径，再回到当前仓库。使用 Python 3.11 或更新版本运行[离线复核脚本](../examples/integrations/onnxruntime-mnist/verify_native.py)，并配置本机 ONNX Runtime 动态库。正式版 v0.23.0 可生成原始报告。下列回放步骤需要支持 `data import-onnx` 的开发版本。
@@ -127,6 +163,14 @@ python3 examples/integrations/onnxruntime-mnist/verify_native.py --mtc "$CLI" --
 ```
 
 每份参考输出必须和保存的 NPZ 文件完全一致。现场 CPU 推理的 110 个分数都要通过原容差检查。可在 `summary.json` 中逐组查看误差，处理器和运行时差异可能影响末位。复核还要求故意改动的 `[0,3]` 位置触发退出码 1。两张 SVG 和失败报告保存在 `control/`。
+
+要用未经修改的上游工具验证兼容性，请保留原接入步骤的 `PY` 解释器和与 `RUN` 同级的下载缓存。[往返检查脚本](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py)只使用本地缓存、已有运行目录和开发版 CLI。它先校验原始 Python 文件和模型的 SHA-256，再通过两种 JSON 格式在临时目录中重建测试集，调用原版 `run_test_dir()`。两条路径各应通过 11 个用例，22 个张量的数据逐字节相同。
+
+```sh
+"$PY" -I -B examples/integrations/onnxruntime-mnist/verify_roundtrip.py --mtc "$CLI" --run "$RUN"
+```
+
+如果已安装 `polygraphy==0.53.6`，可追加 `--compare-polygraphy` 逐轮核对参考值与保存的 NPZ 文件，并用 Polygraphy 的 CPU 运行器执行全部用例。`matches_recording` 表示当前分数与原始待测结果是否逐字节一致。数值检查沿用 0.0001 的绝对容差。
 
 ### 在 MoonBit 中保留整数位
 

@@ -25,7 +25,7 @@ let usage =
   #|       moontensorcheck inspect sparsity MODEL.onnx [--require-sparse] [--json]
   #|       moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--save-external-data FILE]
-  #|       moontensorcheck data generate|metadata|check|adapt|import-onnx ... (see data --help)
+  #|       moontensorcheck data generate|metadata|check|adapt|import-onnx|export-onnx ... (see data --help)
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy, .npz or .pb (ONNX TensorProto). Unnamed arrays use "array".

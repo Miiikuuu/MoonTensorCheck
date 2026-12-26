@@ -58,9 +58,9 @@ test "anonymous scalar is given a name" {
         for kind, name in [("input", "x"), ("output", "x_out")]:
             tensor = numpy_helper.from_array(np.array([1.0, 2.0], dtype=np.float32), name)
             (case_dir / f"{kind}_0.pb").write_bytes(tensor.SerializeToString())
-        converted, replay, dataset, _verification = blocks(english, "sh")
+        converted, replay, dataset, export, _verification, _upstream = blocks(english, "sh")
         results = []
-        for line in "\n".join([converted, replay, dataset]).splitlines():
+        for line in "\n".join([converted, replay, dataset, export]).splitlines():
             args = shlex.split(line)
             self.assertEqual(args[:4], ["moon", "run", "cmd/moontensorcheck", "--"])
             resolved = []
@@ -72,7 +72,16 @@ test "anonymous scalar is given a name" {
                 else:
                     resolved.append(arg)
             results.append(self.call(*resolved))
-        self.assertEqual(len(results), 7)
+        self.assertEqual(len(results), 8)
+        self.assertIn("Exported 1 ONNX test case", results[7])
+        copy = self.work / "target/restored"
+        self.assertEqual(
+            (copy / "model.onnx").read_bytes(), (case_dir.parent / "model.onnx").read_bytes()
+        )
+        for file in case_dir.glob("*.pb"):
+            original = onnx.load_tensor(str(file))
+            restored = onnx.load_tensor(str(copy / case_dir.name / file.name))
+            self.assertEqual(original, restored)
         output = json.loads(results[1])["samples"][0]["tensors"][0]
         self.assertEqual(output["name"], "conv")
         self.assertEqual(output["shape"], [2, 2])

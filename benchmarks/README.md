@@ -247,6 +247,25 @@ taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000
 
 In four interleaved runs of 13 measured iterations per implementation on CPU 6, the medians were 7.901 ms for the first implementation, 5.667 ms after optimizing the generator and 6.504 ms for Polygraphy. The optimized sampler separates the two state update regions and draws two words together for doubles within one block. Input values and consumption order are unchanged. Peak RSS in the benchmark workers was 10.9 MiB and 54.2 MiB respectively for the optimized and upstream implementations.
 
+### ONNX test directory conversion
+
+Build the native release CLI and install the [ONNX test dependencies](../tests/backends/requirements.txt) and GNU time. [The driver](onnx_cases.py) imports and exports test directories without loading a model. Each case contains one FP32 input and one FP32 reference of the same length. After each round trip ONNX reads both restored TensorProtos and compares them to the originals. Generation, verification and cleanup are outside the timings.
+
+```sh
+taskset -c 6 python benchmarks/onnx_cases.py --size 32768 --counts 4 64 --repeats 3
+```
+
+[Recorded results](onnx-cases.csv) on Linux x86-64, Intel Core i7-13700H, logical CPU 6. The two JSON formats use the same MoonTensorCheck executable. Each command starts a new process. Times are medians after one warm-up. Peak RSS is the maximum for that command over the three measured trials. Filesystem cache and interpreter memory can affect overall host usage.
+
+| Format | Cases | Raw data | Import ms | Export ms | Import peak KiB | Export peak KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 4 | 1 MiB | 55.950 | 35.916 | 9,800 | 9,744 |
+| Native | 64 | 16 MiB | 863.010 | 518.060 | 9,804 | 9,892 |
+| Polygraphy | 4 | 1 MiB | 37.917 | 19.922 | 8,152 | 7,380 |
+| Polygraphy | 64 | 16 MiB | 519.328 | 341.734 | 7,508 | 7,620 |
+
+The CLI held each measured peak below 10 MiB with fixed-size tensors. Larger individual tensors and optional model validation need more memory. The importer also tracks filenames and iteration mappings across the suite. See the [exchange guide](../docs/TENSORPROTO.md#import-a-model-test-directory).
+
 ### ONNX Runtime CPU inference
 
 Follow [backend setup](../docs/BACKENDS.md#english), build in release mode and run `taskset -c 6 python benchmarks/runner.py --repeats 101` on a Linux host with core 6 available. The table shows the median of three process medians in microseconds. This run used ONNX Runtime 1.32.0 with one intra-op thread, Polygraphy 0.53.6, five warm-ups and an FP32 Relu, Add and row sum model. Each call includes validation, execution and materializing outputs. The script also reports the narrower session time and checks selected values and the sum. It excludes model loading and feed preparation.
@@ -546,6 +565,16 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 按[上面的命令](#output-layout-and-bounded-order-statistics)在同一逻辑核心上轮换三种实现的执行顺序。[六轮记录](comparison-trials.csv)每轮预热一次再比较 11 次。表内依次给出各轮中位耗时的中位数（毫秒）和进程峰值内存的中位数（MiB），后者包含输入和运行时。旧版先显式映射名称并转置，新版按参考顺序读取原张量，Polygraphy 关闭严格形状检查。三通道 512 × 512 的布局比较从 8.128 毫秒降至 4.112 毫秒。
 
 大于 65,536 个元素时，中位数和分位数通过多次扫描限制候选缓冲区，结果仍为精确值。[419 万元素测试](comparison-scale.csv)中两项峰值均从约 131.5 MiB 降至 68.7 MiB，Polygraphy 约 261.8 MiB。耗时受数据分布和负载影响。[另一项 GPU 任务运行期间](comparison-busy.csv)，百万元素的第 99 百分位数从旧版 11.142 毫秒增至 13.332 毫秒。排名和感知评分仍可能分配转置副本。
+
+### ONNX 测试目录转换
+
+编译原生优化版 CLI，安装 [ONNX 测试依赖](../tests/backends/requirements.txt)和 GNU time。[测试脚本](onnx_cases.py)用同一个 MoonTensorCheck 可执行文件对两种 JSON 格式做往返转换，每组含一个 FP32 输入和一个等长的 FP32 参考输出。脚本不加载模型。每次导出都由 ONNX 重新读取两个 TensorProto 并和原件核对。计时排除准备、核验和清理阶段。
+
+```sh
+taskset -c 6 python benchmarks/onnx_cases.py --size 32768 --counts 4 64 --repeats 3
+```
+
+[实测结果](onnx-cases.csv)来自 Linux x86-64，Intel Core i7-13700H 的第 6 号逻辑 CPU。每条命令都启动新进程，预热一次，测三次。耗时取中位数，RSS 取峰值。用例从 4 组增到 64 组，原始数据从 1 MiB 增至 16 MiB。原生 JSON 导入和导出的最大峰值分别为 9,804 和 9,892 KiB，Polygraphy JSON 分别为 8,152 和 7,620 KiB。该结果只适用于本次固定的单张量大小。增大单个张量、加载模型做校验和保存更多用例的文件名都会增加内存需求。详见[数据交换说明](../docs/TENSORPROTO.md#导入模型测试目录)。
 
 ### ONNX Runtime 推理
 

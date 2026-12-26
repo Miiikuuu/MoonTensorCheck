@@ -1,139 +1,98 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// ONNX backend tests group numbered TensorProtos into test_data_set_N
-// directories. Only the numbered cases are iterations. Multiple inputs
-// within a case belong to one feed.
 
 ///|
-priv struct TestSet {
-  path : String
-  inputs : Map[Int32, String]
-  outputs : Map[Int32, String]
+fn test_path(
+  args : ArrayView[String],
+  i : Int32,
+  previous : String?,
+) -> String raise @mtc.InputError {
+  guard previous is None &&
+    i + 1 < args.length() &&
+    !args[i + 1].has_prefix("-") &&
+    !args[i + 1].is_blank() else {
+    raise @mtc.InvalidInput("\{args[i]} expects one path")
+  }
+  args[i + 1]
 }
 
 ///|
-fn fixture_index(
-  seen : Map[Int32, String],
-  name : String,
-  prefix : String,
-  suffix : String,
-) -> Unit raise @mtc.InputError {
-  let id = name[prefix.length():name.length() - suffix.length()]
-  guard !id.is_empty() && id.iter().all(c => c is ('0'..<='9')) else {
-    raise @mtc.InvalidInput("invalid numbered ONNX test entry: \{name}")
-  }
-  let index = @string.parse_int(id, radix=10) catch {
-    _ => raise @mtc.InvalidInput("invalid ONNX test index: \{name}")
-  }
-  guard index >= 0 && !seen.contains(index) else {
-    raise @mtc.InvalidInput("duplicate ONNX test index: \{name}")
-  }
-  seen[index] = name
-}
-
-///|
-fn fixture_names(names : Map[Int32, String]) -> Array[String] {
-  let ids = names.keys().collect()
-  ids.sort()
-  ids.map(i => names[i])
-}
-
-///|
-async fn fixture_sets(root : String) -> Array[TestSet] {
-  guard @fs.kind(root, follow_symlink=false) == Directory else {
-    raise @mtc.InvalidInput("expected an ONNX test directory: \{root}")
-  }
-  let names = @fs.readdir(root, include_hidden=false)
-  let dirs = Map([])
-  let mut direct = false
-  for name in names {
-    if name.has_prefix("test_data_set_") {
-      fixture_index(dirs, name, "test_data_set_", "")
-    } else if name.has_suffix(".pb") &&
-      (name.has_prefix("input_") || name.has_prefix("output_")) {
-      direct = true
+// Both commands validate the graph only when explicitly requested. Copying
+// a model into an export is a separate opt-in.
+async fn onnx_cases(args : ArrayView[String]) -> Int32 {
+  let exporting = args[0] == "export-onnx"
+  let mut source = None
+  let mut target = None
+  let mut model = None
+  let mut expected = None
+  let mut runner = None
+  let mut copy = false
+  let mut polygraphy = false
+  for i = 1; i < args.length(); i = i + 1 {
+    match args[i] {
+      "--model" => {
+        model = Some(test_path(args, i, model))
+        continue i + 2
+      }
+      "-o" | "--output" => {
+        target = Some(test_path(args, i, target))
+        continue i + 2
+      }
+      "--expected" if exporting => {
+        expected = Some(test_path(args, i, expected))
+        continue i + 2
+      }
+      "--runner" if exporting => {
+        runner = Some(integer_option(args, i, runner))
+        continue i + 2
+      }
+      "--copy-model" if exporting => copy = true
+      "--polygraphy" if !exporting => polygraphy = true
+      arg if arg.has_prefix("-") =>
+        raise @mtc.InvalidInput("unknown \{args[0]} option: \{arg}")
+      arg if source is None && !arg.is_blank() => source = Some(arg)
+      _ => raise @mtc.InvalidInput("\{args[0]} expects one source")
     }
   }
-  guard direct || !dirs.is_empty() else {
-    raise @mtc.InvalidInput("missing ONNX test data in \{root}")
+  guard source is Some(input) && target is Some(path) else {
+    raise @mtc.InvalidInput(data_usage)
   }
-  guard !direct || dirs.is_empty() else {
+  guard !copy || model is Some(_) else {
+    raise @mtc.InvalidInput("--copy-model requires --model")
+  }
+  guard runner is None || (expected is Some(_) && runner is Some(i) && i >= 0) else {
     raise @mtc.InvalidInput(
-      "expected one ONNX test case or a directory of test_data_set_N cases",
+      "--runner requires --expected and a nonnegative index",
     )
   }
-  let cases = if direct {
-    [root]
+  let output = @path.Path(path).resolve().to_string()
+  guard !@fs.exists(output) else {
+    raise @mtc.InvalidInput("expected a new output directory: \{path}")
+  }
+  guard @fs.exists(input) else {
+    raise @mtc.InvalidInput("missing ONNX test source: \{input}")
+  }
+  // Keep partial iterations private. The exclusive sibling and destination
+  // reside on the same filesystem, and neither can replace existing data.
+  let parent = @path.Path(output).dirname().to_string()
+  let staging = "\{parent}/.mtc-onnx-\{@async.now()}-\{output.hash()}"
+  @fs.mkdir(staging, permission=0o700, recursive=true, allow_existing=false)
+  errdefer @fs.remove(staging, recursive=true, allow_missing=true)
+  let summary = if exporting {
+    export_onnx_tests(input, staging, model, expected, runner, copy)
   } else {
-    fixture_names(dirs).map(dir => "\{root}/\{dir}")
+    import_onnx_tests(input, staging, model, polygraphy)
   }
-  let result : Array[TestSet] = []
-  for path in cases {
-    guard direct || @fs.kind(path, follow_symlink=false) == Directory else {
-      raise @mtc.InvalidInput("expected a test directory: \{path}")
-    }
-    let inputs = Map([])
-    let outputs = Map([])
-    let files = if direct {
-      names
-    } else {
-      @fs.readdir(path, include_hidden=false)
-    }
-    for name in files {
-      guard name.has_suffix(".pb") else { continue }
-      if name.has_prefix("input_") {
-        fixture_index(inputs, name, "input_", ".pb")
-      } else if name.has_prefix("output_") {
-        fixture_index(outputs, name, "output_", ".pb")
-      }
-    }
-    guard !inputs.is_empty() || !outputs.is_empty() else {
-      raise @mtc.InvalidInput("\{path}: missing input_N.pb and output_N.pb")
-    }
-    if !result.is_empty() && outputs.is_empty() != result[0].outputs.is_empty() {
-      raise @mtc.InvalidInput(
-        "all ONNX test cases must agree on whether outputs are present",
-      )
-    }
-    result.push({ path, inputs, outputs, })
-  }
-  result
+  @fs.rename(staging, output, replace=false)
+  println(summary)
+  0
 }
 
 ///|
-async fn read_test_ports(
-  path : String,
-  ports : Map[Int32, String],
+fn check_test_ports(
+  row : @mtc.Tensors,
   metadata : @mtc.TensorMetadata?,
   symbols : Map[String, Int32],
-) -> @mtc.Tensors {
-  let ids = ports.keys().collect()
-  ids.sort()
-  let tensors = []
-  for i in ids {
-    let source = "\{path}/\{ports[i]}"
-    guard @fs.kind(source, follow_symlink=false) == Regular else {
-      raise @mtc.InvalidInput("expected a regular test tensor: \{source}")
-    }
-    let fallback_name = match metadata {
-      Some(spec) if i < spec.inputs.length() => spec.inputs[i].name
-      _ => ""
-    }
-    let bytes = @fs.read_binary(source)
-    let tensor = @onnx.load_tensor(bytes, fallback_name~).unpack() catch {
-      @mtc.InvalidInput("blank tensor name") =>
-        raise @mtc.InvalidInput(
-          "\{ports[i]}: anonymous tensor needs an indexed port in --model",
-        )
-      @mtc.InvalidInput(why) => raise @mtc.InvalidInput("\{ports[i]}: \{why}")
-    }
-    tensors.push(tensor)
-  }
-  let row = if tensors.is_empty() {
-    @mtc.empty_feed()
-  } else {
-    @mtc.from_tensors(tensors)
-  }
+) -> Unit raise @mtc.InputError {
   if metadata is Some(contract) {
     @mtc.check_inputs(contract, row)
     // ONNX symbolic dimensions have model-wide scope, including the
@@ -153,7 +112,6 @@ async fn read_test_ports(
       }
     }
   }
-  row
 }
 
 ///|
@@ -161,9 +119,22 @@ async fn read_test_ports(
 async fn test_metadata(
   model : String?,
   expected : Bool,
+  copy_to~ : String? = None,
 ) -> (@mtc.TensorMetadata?, @mtc.TensorMetadata?) {
   guard model is Some(path) else { return (None, None) }
-  let graph = @onnx.parse(@fs.read_binary(path))
+  guard @fs.kind(path) == Regular else {
+    raise @mtc.InvalidInput("expected a regular model file: \{path}")
+  }
+  let data = @fs.read_binary(path)
+  let graph = @onnx.parse(data)
+  if copy_to is Some(destination) {
+    guard graph.external_data().is_empty() else {
+      raise @mtc.InvalidInput(
+        "--copy-model requires a self-contained model with embedded weights",
+      )
+    }
+    @fs.write_binary(destination, data, create_mode=CreateNew)
+  }
   (
     Some(graph.input_metadata()),
     if expected {
@@ -172,71 +143,4 @@ async fn test_metadata(
       None
     },
   )
-}
-
-///|
-async fn import_onnx_tests(
-  source : String,
-  target : String,
-  model : String?,
-  polygraphy : Bool,
-) -> Int32 {
-  let output = @path.Path(target).resolve().to_string()
-  guard !@fs.exists(output) else {
-    raise @mtc.InvalidInput("expected a new output directory: \{target}")
-  }
-  let cases = fixture_sets(@path.Path(source).resolve().to_string())
-  let expected = !cases[0].outputs.is_empty()
-  let (inputs, outputs) = test_metadata(model, expected)
-  // A private sibling can be renamed without crossing filesystem
-  // boundaries. Invalid later samples never expose a partial dataset.
-  let staging = "\{output}.mtc-\{@async.now()}"
-  @fs.mkdir(staging, permission=0o700, recursive=true, allow_existing=false)
-  errdefer @fs.remove(staging, recursive=true, allow_missing=true)
-  let feeds = "\{staging}/inputs"
-  let golden = "\{staging}/expected"
-  @fs.mkdir(feeds)
-  if expected {
-    @fs.mkdir(golden)
-  }
-  let manifest : Array[Json] = []
-  for i, item in cases {
-    let row = try {
-      let symbols = Map([])
-      let feed = read_test_ports(item.path, item.inputs, inputs, symbols)
-      save_data(iteration_path(feeds, i), Outputs(feed), polygraphy)
-      if expected {
-        let values = read_test_ports(item.path, item.outputs, outputs, symbols)
-        let reference = @mtc.as_runs(Outputs(values), "expected")
-        save_data(iteration_path(golden, i), Runs(reference), polygraphy)
-      }
-      let name = @path.Path(item.path).normalize().basename().to_owned()
-      let info : Json = {
-        "case": @json.to_json(name),
-        "iteration": @json.to_json(i),
-        "inputs": @json.to_json(fixture_names(item.inputs)),
-        "outputs": @json.to_json(fixture_names(item.outputs)),
-      }
-      info
-    } catch {
-      @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{item.path}: \{msg}")
-      other => raise other
-    }
-    manifest.push(row)
-  }
-  let index : Json = {
-    "cases": Json::array(manifest),
-    "has_expected": @json.to_json(expected),
-    "polygraphy": @json.to_json(polygraphy),
-  }
-  @fs.write_text(
-    "\{staging}/manifest.json",
-    index.stringify(indent=2) + "\n",
-    create_mode=CreateNew,
-  )
-  @fs.rename(staging, output, replace=false)
-  println(
-    "Imported \{cases.length()} ONNX test cases, expected outputs=\{expected}",
-  )
-  0
 }

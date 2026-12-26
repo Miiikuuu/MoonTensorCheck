@@ -14,7 +14,7 @@ import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
-from cli_support import CLI, EXAMPLES
+from cli_support import CLI, EXAMPLES, invoke
 
 EXAMPLE = EXAMPLES / "integrations/onnxruntime-mnist"
 
@@ -97,10 +97,31 @@ class MnistIntegration(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             native["verify"](CLI, self.root, output)
 
+        portable = self.root / "polygraphy"
+        self.assertEqual(
+            invoke(
+                "data", "import-onnx", self.root / "mnist-12", "--polygraphy", "-o", portable
+            ).returncode,
+            0,
+        )
+        compare_live = runpy.run_path(str(EXAMPLE / "verify_roundtrip.py"))[
+            "compare_polygraphy"
+        ]
+        args = (self.root / "mnist-12/mnist-12.onnx", portable, self.root / "reports", ["zoo"])
+        _, cases = compare_live(*args)
+        self.assertTrue(cases["zoo"]["matches_recording"])
+        self.assertEqual(cases["zoo"]["max_abs_diff"], 0.0)
+        recorded = self.root / "reports/zoo/ort.npz"
+        np.savez(recorded, **{name: scores + np.float32(0.00001)})
+        _, cases = compare_live(*args)
+        self.assertFalse(cases["zoo"]["matches_recording"])
+
         # A live run still passes if someone replaces only the cached NPZ.
         # Check the native wrapper refuses to claim such reports agree.
         stale = self.root / "reports/zoo/reference.npz"
         np.savez(stale, **{name: scores + 1.0})
+        with self.assertRaises(AssertionError):
+            compare_live(*args)
         failed = self.root / "inconsistent"
         with self.assertRaisesRegex(RuntimeError, "Expected exit 0, got 1"):
             native["verify"](CLI, self.root, failed)
@@ -120,6 +141,20 @@ class MnistIntegration(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "SHA-256 mismatch"):
                     stage(cache, self.root / f"bad-{offline}", offline)
         self.assertEqual(source.read_text(), "unverified")
+
+    def test_roundtrip_rejects_unverified_upstream_files(self):
+        example = runpy.run_path(str(EXAMPLE / "verify_roundtrip.py"))
+        src = self.root / "inputs"
+        src.mkdir()
+        dst = self.root / "tools"
+        dst.mkdir()
+        path = src / "ort_test_dir_utils.py"
+        path.write_text("raise AssertionError('unverified source')")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            example["stage_tools"](src, dst)
+        self.assertEqual(list(dst.iterdir()), [])
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            example["verified"](path, example["MODEL_SHA256"])
 
     def test_license_and_bilingual_commands_stay_in_sync(self):
         digest = hashlib.sha256((EXAMPLE / "LICENSE.onnxruntime").read_bytes()).hexdigest()

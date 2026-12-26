@@ -6,8 +6,11 @@ let data_usage =
   #|  generate METADATA -o OUTPUT   Generate reproducible model inputs
   #|  adapt METADATA INPUT -o FILE  Adapt cached inputs for another runner
   #|  metadata FILE -o SPEC         Infer metadata from a sample
-  #|  import-onnx CASE_OR_ROOT -o DIR [--model FILE.onnx] [--polygraphy]
-  #|      Import numbered TensorProto test cases into input and reference directories
+  #|  import-onnx CASE_OR_ROOT -o DIR [--model FILE] [--polygraphy]
+  #|      Read numbered TensorProto test cases into input and reference directories
+  #|  export-onnx INPUT -o DIR [--expected RESULTS [--runner I]] [--model FILE] [--copy-model]
+  #|      Restore numbered test cases. Only --copy-model includes model.onnx.
+  #|      --model checks tensor names, dtypes, ranks and shared dimensions.
   #|  check METADATA INPUT...       Check every feed against the metadata
   #|  convert   Read or write MoonTensorCheck and Polygraphy data
   #|  split     Write one JSON file per sample in a new or empty directory
@@ -18,7 +21,7 @@ let data_usage =
   #|  --runner I      Select an output runner for conversion (zero-based)
   #|  --iteration I   Extract a single sample during conversion
   #|  --overwrite     Allow later tensors to replace earlier names during merge
-  #|Files and import-onnx directories must be new. Other directories may be empty.
+  #|Files and ONNX case directories must be new. Other directories may be empty.
   #|Use data generate --help for input options. --overwrite only affects tensor names.
 
 ///|
@@ -134,39 +137,26 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
     return 0
   }
   let command = args[0]
+  if command is ("import-onnx" | "export-onnx") {
+    return onnx_cases(args)
+  }
   if command == "check" {
     return check_inputs(args[1:])
   }
   guard command
-    is ("metadata"
-    | "convert"
-    | "split"
-    | "concat"
-    | "merge"
-    | "join"
-    | "import-onnx") else {
+    is ("metadata" | "convert" | "split" | "concat" | "merge" | "join") else {
     raise @mtc.InvalidInput(data_usage)
   }
   let paths = []
   let mut target = None
   let mut polygraphy = false
   let mut overwrite = false
-  let mut model = None
   let mut runner = None
   let mut iteration = None
   for i = 1; i < args.length(); i = i + 1 {
     match args[i] {
       "--polygraphy" => polygraphy = true
       "--overwrite" => overwrite = true
-      "--model" if command == "import-onnx" => {
-        guard model is None &&
-          i + 1 < args.length() &&
-          !args[i + 1].has_prefix("-") else {
-          raise @mtc.InvalidInput("--model expects one ONNX model path")
-        }
-        model = Some(args[i + 1])
-        continue i + 2
-      }
       "-o" | "--output" => {
         guard target is None && i + 1 < args.length() else {
           raise @mtc.InvalidInput("expected one output path")
@@ -192,18 +182,6 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
   }
   guard !overwrite || command == "merge" else {
     raise @mtc.InvalidInput("--overwrite requires merge")
-  }
-  if command == "import-onnx" {
-    guard paths.length() == 1 &&
-      iteration is None &&
-      runner is None &&
-      !path.is_blank() &&
-      !path.has_prefix("-") else {
-      raise @mtc.InvalidInput(
-        "data import-onnx CASE_OR_ROOT -o DIR [--model FILE.onnx] [--polygraphy]",
-      )
-    }
-    return import_onnx_tests(paths[0], path, model, polygraphy)
   }
   if command == "metadata" {
     guard paths.length() == 1 && !polygraphy else {

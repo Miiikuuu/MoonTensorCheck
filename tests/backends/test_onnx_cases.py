@@ -59,7 +59,7 @@ class OnnxCases(unittest.TestCase):
     def reject(self, *options, source=None):
         error = self.convert(*options, source=source, status=2)
         self.assertFalse(self.dest.exists())
-        self.assertFalse(list(self.dest.parent.glob(self.dest.name + ".mtc-*")))
+        self.assertFalse(list(self.dest.parent.glob(".mtc-onnx-*")))
         return error
 
     def replay(self, model, dest, *options, status=0):

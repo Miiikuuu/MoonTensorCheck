@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.44.0
+
+- Add [`data export-onnx`](docs/TENSORPROTO.md#export-an-onnx-test-directory) for feeds and optional references, with runner selection and graph checks. Include a self-contained model only with `--copy-model`.
+- Verify the [MNIST round trip](examples/integrations/onnxruntime-mnist/verify_roundtrip.py) in both native and Polygraphy JSON using the original ONNX Runtime test tool. Check tensor names, shapes, types and bytes.
+
 ## 0.43.0
 
 - Add [`data import-onnx`](docs/TENSORPROTO.md#import-a-model-test-directory) for a single case or a numbered suite. Write aligned input and expected-output directories for MoonTensorCheck or Polygraphy. Check anonymous ports, shapes and dtypes against an optional model.

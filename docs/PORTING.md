@@ -177,6 +177,8 @@ The [standalone tensor reader and writer](TENSORPROTO.md#english) extend the dat
 
 [`data import-onnx`](TENSORPROTO.md#import-a-model-test-directory) groups files like [ONNX Runtime's test directory helper](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/tools/python/ort_test_dir_utils.py#L112-L192). Numeric sorting keeps each input and reference together. With `--polygraphy`, the resulting input and reference files follow [IterationWriter][serde] and [RunResults.load_streaming][struct]. The [round-trip tests](../tests/backends/test_onnx_cases.py) also exercise `StreamingDataLoader` with a real ONNX Runtime session.
 
+[`data export-onnx`](TENSORPROTO.md#export-an-onnx-test-directory) restores dense test directories for the upstream [ONNX Runtime reader](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/tools/python/ort_test_dir_utils.py#L168-L270). Both formats use the same [replay code](../cmd/moontensorcheck/replay.mbt) as live inference. The [MNIST verification](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) runs the original test helper from the pinned source cache without applying the integration patch.
+
 ## NumPy arrays
 
 The [NumPy adapter](../numpy) is implemented in MoonBit. `load_npy` and `load_npz` accept byte views and return validated `Tensors`. `save_npy` writes one tensor and `save_npz` writes a set. All four raise the library input error for unsupported data. The [differential tests](../tests/test_numpy.py) use actual NumPy files in both directions.
