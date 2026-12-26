@@ -119,6 +119,7 @@ fn[T] comparison_stream(
   fail_fast : Bool,
   check_average : Bool,
   complete : (AccuracyResults) -> T,
+  validate? : (RunResults, Int32, Int32) -> Bool,
 ) -> RunStream[T] raise InputError {
   guard !check_average || !fail_fast else {
     raise InvalidInput("check_average cannot be combined with fail_fast")
@@ -147,6 +148,12 @@ fn[T] comparison_stream(
       }
     }
     for j in 0..<batch.iteration_count() {
+      // Inspect every runner, including those outside the selected pairs.
+      // Keep the comparison diagnostics for this same sample on failure.
+      let valid = match validate {
+        Some(check) => check(batch, j, start + j)
+        None => true
+      }
       for p, (a, b) in pairs {
         let left = runners[a].iterations[j].outputs
         let right = runners[b].iterations[j].outputs
@@ -169,6 +176,10 @@ fn[T] comparison_stream(
             p + 1 < pairs.length()
           return false
         }
+      }
+      if fail_fast && !valid {
+        skipped = more || j + 1 < batch.iteration_count()
+        return false
       }
     }
     true

@@ -34,6 +34,10 @@ pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
 pub fn empty_feed() -> Tensors
 
+pub fn evaluate_runs(RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunEvaluation raise InputError
+
+pub fn evaluation_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[RunEvaluation] raise InputError
+
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
@@ -256,6 +260,14 @@ pub struct Report {
   checks : Array[Check]
 }
 pub fn Report::comparison(Self) -> Comparison
+
+#derive(@json.ToJson)
+pub struct RunEvaluation {
+  validation : RunValidation
+  accuracy : AccuracyResults
+  passed : Bool
+  stopped_early : Bool
+}
 
 #derive(@json.ToJson)
 pub struct RunResults {

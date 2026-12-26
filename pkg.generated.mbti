@@ -56,6 +56,10 @@ pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
 pub fn empty_feed() -> @comparator.Tensors
 
+pub fn evaluate_runs(@comparator.RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> @comparator.RunEvaluation raise InputError
+
+pub fn evaluation_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[@comparator.RunEvaluation] raise InputError
+
 pub fn from_feed_dict(@comparator.Tensors) -> @common.TensorMetadata
 
 pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults raise InputError
@@ -225,6 +229,8 @@ pub using @comparator {type PairResult}
 pub using @comparator {type PairSummary}
 
 pub using @comparator {type Report}
+
+pub using @comparator {type RunEvaluation}
 
 pub using @comparator {type RunResults}
 

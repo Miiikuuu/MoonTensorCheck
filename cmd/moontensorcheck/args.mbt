@@ -27,7 +27,7 @@ let usage =
   #|       moontensorcheck data convert|concat|join|merge|split FILE... -o OUTPUT [--polygraphy]
   #|       moontensorcheck inspect data FILE [--all] [--histogram] [--show-values] [--json]
   #|  Tensor files: .json, .npy or .npz. Standalone arrays use the name "array".
-  #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate | comparison options]
+  #|       moontensorcheck --runs FILE_OR_DIRECTORY... [--validate] [comparison options]
   #|       moontensorcheck surgeon extract|insert|sanitize MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck surgeon prune|weight-strip|weight-reconstruct MODEL.onnx -o OUTPUT.onnx
   #|       moontensorcheck check lint MODEL.onnx [--static] [--output REPORT.json]
@@ -37,6 +37,7 @@ let usage =
   #|  --postprocess [NAME:]top-K[,axis=N]...  Apply Top-K before all run checks
   #|    --postprocess-func is an alias. Unspecified outputs keep their values.
   #|  --compare NAME...  Apply all criteria to each pair (--compare-func is an alias)
+  #|    Add --validate to require finite outputs from every runner in the same pass
   #|    simple, indices, l2, cosine_similarity, psnr, snr, perceptual_metrics
   #|    distance_metrics = l2 + cosine_similarity, quality_metrics = psnr + snr
   #|  --l2-threshold N [NAME:N ...]  Default and/or per-output bounds for --compare
@@ -331,10 +332,13 @@ fn parse_args(
     atol_by_name.is_empty() &&
     rtol_by_name.is_empty()
   let no_thresholds = threshold is None && threshold_by_name.is_empty()
+  // Preserve the standalone validation report and its NaN-only default.
+  // Explicit criteria opt into Polygraphy's combined finite-value check.
+  let validation_only = validate && criteria.names.is_empty()
   let matching = if check_shapes && aliases.is_empty() && name_matching is None {
     None
   } else {
-    guard !validate && !recheck && (runs || paths.length() == 2) else {
+    guard !validation_only && !recheck && (runs || paths.length() == 2) else {
       raise @mtc.InvalidInput("output matching requires a tensor comparison")
     }
     let names : @mtc.NameMatching = if !aliases.is_empty() {
@@ -351,7 +355,7 @@ fn parse_args(
     }
     Some(@mtc.matching(names~, check_shapes~))
   }
-  if save_accuracy is Some(_) && (!runs || validate || fail_fast) {
+  if save_accuracy is Some(_) && (!runs || validation_only || fail_fast) {
     raise @mtc.InvalidInput(
       "--save-accuracy-results requires a complete run comparison",
     )
@@ -388,7 +392,7 @@ fn parse_args(
     guard !paths.is_empty() else {
       raise @mtc.InvalidInput("--runs expects a file or iteration directory")
     }
-    if validate && (!pairs.is_empty() || check_average is Some(_)) {
+    if validation_only && (!pairs.is_empty() || check_average is Some(_)) {
       raise @mtc.InvalidInput("--pair and --check-average require a comparison")
     }
     Some(RunOptions::{
@@ -396,7 +400,13 @@ fn parse_args(
       postprocess,
       recheck,
       save_accuracy,
-      validate,
+      checks: if validation_only {
+        ValidateOnly
+      } else if validate {
+        ValidateAndCompare
+      } else {
+        CompareOnly
+      },
       pairs,
       fail_fast,
       check_average,
@@ -417,7 +427,7 @@ fn parse_args(
     index_tolerance_by_name,
   )
   criteria.check(
-    comparing=runs && !validate,
+    comparing=runs && !validation_only,
     recheck~,
     has_metric=metric is Some(_) || !no_thresholds,
     has_simple=!no_bounds,
@@ -434,13 +444,13 @@ fn parse_args(
       "ranking cannot be combined with other comparison or validation modes",
     )
   }
-  if validate {
+  if validation_only {
     guard (runs || paths.length() == 1) &&
       no_bounds &&
       metric is None &&
       no_thresholds else {
       raise @mtc.InvalidInput(
-        "--validate expects one file and no comparison options",
+        "use --validate alone for values or add --compare NAME for joint run checks",
       )
     }
   } else {
@@ -452,7 +462,7 @@ fn parse_args(
     if !recheck && metric is None && !no_thresholds {
       raise @mtc.InvalidInput("metric thresholds require --metric")
     }
-    guard !check_inf && check_nan else {
+    guard validate || (!check_inf && check_nan) else {
       raise @mtc.InvalidInput("validation flags require --validate")
     }
     if !runs && top_k is Some(_) && paths.length() == 1 {

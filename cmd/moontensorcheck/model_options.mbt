@@ -60,7 +60,9 @@ let model_usage =
   #|Generation accepts the options of data generate. One runner returns outputs.
   #|  --postprocess [NAME:]top-K[,axis=N]...   Rank outputs after saving raw model values
   #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
-  #|Multiple runners accept --runs comparison options. Use --validate to check values.
+  #|  --validate                      Check for NaN, add --check-inf to require finite values
+  #|  --validate --compare NAME...    Require finite values and accuracy on the same samples
+  #|Multiple runners accept --runs comparison options.
 
 ///|
 priv struct BackendOptions {
@@ -459,7 +461,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   guard !(models.length() == 1 &&
     load_outputs.is_empty() &&
     explicit &&
-    !mode.validate) else {
+    !(mode.checks is ValidateOnly)) else {
     raise @mtc.InvalidInput(
       "accuracy comparison requires two runners or --load-outputs",
     )

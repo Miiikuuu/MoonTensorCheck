@@ -218,19 +218,48 @@ fn append_validation(
 ) -> String? {
   let mut first_failure = None
   for j in 0..<runs.iteration_count() {
-    for i, r in runs.runners {
-      let report = validate(r.iterations[j].outputs, check_nan?, check_inf?)
-      checks.push(IterationValidation::{
-        runner_index: i,
-        runner: r.name,
-        iteration: offset + j,
-        report,
-      })
-      if !report.passed && first_failure is None {
-        first_failure = report.first_failure
-        if fail_fast {
-          return first_failure
-        }
+    let failed = validate_sample(
+      runs,
+      j,
+      offset + j,
+      checks,
+      check_nan,
+      check_inf,
+      fail_fast,
+    )
+    if first_failure is None {
+      first_failure = failed
+      if fail_fast && failed is Some(_) {
+        return failed
+      }
+    }
+  }
+  first_failure
+}
+
+///|
+fn validate_sample(
+  runs : RunResults,
+  row : Int32,
+  iteration : Int32,
+  checks : Array[IterationValidation],
+  check_nan : Bool?,
+  check_inf : Bool?,
+  fail_fast : Bool,
+) -> String? {
+  let mut first_failure = None
+  for i, r in runs.runners {
+    let report = validate(r.iterations[row].outputs, check_nan?, check_inf?)
+    checks.push(IterationValidation::{
+      runner_index: i,
+      runner: r.name,
+      iteration,
+      report,
+    })
+    if !report.passed && first_failure is None {
+      first_failure = report.first_failure
+      if fail_fast {
+        return first_failure
       }
     }
   }

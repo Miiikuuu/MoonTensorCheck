@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+- Combine [finite-value validation and accuracy](docs/MULTI_COMPARE.md#check-finite-values-and-accuracy-together) with `--validate --compare NAME...`. Check every runner, including those outside selected pairs. Retain separate diagnostics and the original validation-only defaults.
+- Add `evaluate_runs` and `evaluation_stream` for in-memory and batched data. Postprocessing runs once per runner per visited sample.
+- Propagate the Polygraphy CLI return code in reference tests and cover both successful and failing decisions.
+
 ## 0.32.0
 
 - [Compare saved runners side by side](docs/WORKFLOWS.md#compare-separate-result-files) with `run --load-outputs A B` or `--load-results`. Replay aligned iterations from files or directories without a model. Keep `--runs A B` for appending iterations.

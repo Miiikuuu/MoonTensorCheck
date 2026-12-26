@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+priv enum RunChecks {
+  ValidateOnly
+  CompareOnly
+  ValidateAndCompare
+}
+
+///|
 priv struct RunOptions {
   sources : Array[String]
   postprocess : Postprocess?
-  validate : Bool
+  checks : RunChecks
   pairs : Array[(Int32, Int32)]
   fail_fast : Bool
   check_average : Bool?
@@ -96,10 +103,15 @@ async fn[T] read_runs(
 
 ///|
 async fn process_runs(options : Options, mode : RunOptions) -> Int32 {
-  if mode.validate {
+  if mode.checks is ValidateOnly {
     let stream = new_validation_stream(options, mode)
     let report = read_runs(mode.sources, stream)
     return finish_validation(options, report)
+  }
+  if mode.checks is ValidateAndCompare {
+    let stream = new_evaluation_stream(options, mode)
+    let result = read_runs(mode.sources, stream)
+    return finish_evaluation(options, mode, result)
   }
   let report = if mode.recheck {
     let saved = @mtc.parse_accuracy(@fs.read_text(options.reference)) catch {
@@ -174,20 +186,25 @@ fn finish_validation(options : Options, report : @mtc.RunValidation) -> Int32 {
   if options.json {
     println(@json.to_json(report).stringify())
   } else {
-    for sample in report.checks {
-      let name = @json.to_json(sample.runner).stringify()
-      println(
-        "runner \{sample.runner_index} \{name} iteration=\{sample.iteration}",
-      )
-      show_validation_checks(sample.report)
-    }
-    show_result(report.first_failure)
+    show_run_validation(report)
   }
   if report.passed {
     0
   } else {
     1
   }
+}
+
+///|
+fn show_run_validation(report : @mtc.RunValidation) -> Unit {
+  for sample in report.checks {
+    let name = @json.to_json(sample.runner).stringify()
+    println(
+      "runner \{sample.runner_index} \{name} iteration=\{sample.iteration}",
+    )
+    show_validation_checks(sample.report)
+  }
+  show_result(report.first_failure)
 }
 
 ///|
@@ -221,11 +238,46 @@ fn new_accuracy_stream(
 }
 
 ///|
-async fn finish_accuracy(
+fn new_evaluation_stream(
   options : Options,
   mode : RunOptions,
-  group : @mtc.AccuracyResults,
+) -> @mtc.RunStream[@mtc.RunEvaluation] raise @mtc.InputError {
+  let comparisons = if mode.pairs.is_empty() { None } else { Some(mode.pairs) }
+  mode.prepare(
+    @mtc.evaluation_stream(
+      options.functions(),
+      comparisons?,
+      fail_fast=mode.fail_fast,
+      check_average?=mode.check_average,
+      check_nan=options.check_nan,
+    ),
+  )
+}
+
+///|
+async fn finish_evaluation(
+  options : Options,
+  mode : RunOptions,
+  result : @mtc.RunEvaluation,
 ) -> Int32 {
+  save_scores(mode, result.accuracy)
+  if options.json {
+    println(@json.to_json(result).stringify())
+  } else {
+    println("validation")
+    show_run_validation(result.validation)
+    show_criteria(result.accuracy, true)
+    println(if result.passed { "PASS" } else { "FAIL" })
+  }
+  if result.passed {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+async fn save_scores(mode : RunOptions, group : @mtc.AccuracyResults) -> Unit {
   if mode.save_accuracy is Some(path) {
     @fs.write_text(
       path,
@@ -233,6 +285,25 @@ async fn finish_accuracy(
       create_mode=CreateNew,
     )
   }
+}
+
+///|
+fn show_criteria(group : @mtc.AccuracyResults, grouped : Bool) -> Unit {
+  for i, report in group.comparisons {
+    if grouped {
+      println("criterion=\{group.criteria[i]}")
+    }
+    show_accuracy(report)
+  }
+}
+
+///|
+async fn finish_accuracy(
+  options : Options,
+  mode : RunOptions,
+  group : @mtc.AccuracyResults,
+) -> Int32 {
+  save_scores(mode, group)
   let grouped = !options.criteria.names.is_empty()
   if options.json {
     let doc = if grouped {
@@ -242,12 +313,7 @@ async fn finish_accuracy(
     }
     println(doc.stringify())
   } else {
-    for i, report in group.comparisons {
-      if grouped {
-        println("criterion=\{group.criteria[i]}")
-      }
-      show_accuracy(report)
-    }
+    show_criteria(group, grouped)
     if grouped {
       println(if group.passed { "PASS" } else { "FAIL" })
     }

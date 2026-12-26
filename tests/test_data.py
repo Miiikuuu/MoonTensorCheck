@@ -3,8 +3,6 @@
 """Native interchange with Polygraphy run files, inputs and data commands."""
 
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +12,7 @@ from polygraphy.comparator import RunResults
 from polygraphy.json import load_json, save_json
 from polygraphy.logger import G_LOGGER
 
-from cli_support import EXAMPLES, invoke
+from cli_support import EXAMPLES, invoke, invoke_polygraphy
 
 
 class DataInterop(unittest.TestCase):
@@ -79,22 +77,7 @@ class DataInterop(unittest.TestCase):
 
     def upstream_data(self, command, paths):
         expected = self.work / f"{command}-polygraphy.json"
-        process = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "from polygraphy.tools import main; main()",
-                "data",
-                command,
-                *paths,
-                "-o",
-                expected,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
+        process = invoke_polygraphy("data", command, *paths, "-o", expected)
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         return load_json(str(expected))
 

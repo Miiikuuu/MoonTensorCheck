@@ -35,6 +35,22 @@ Use `--compare` or `--compare-func` with `--runs`, a multi-runner [live comparis
 - `--check-average` makes an independent decision for each criterion. For `simple`, choose a scalar statistic for every output. Set a default with `--check-error-stat max` or cover both outputs in the example with `--check-error-stat-for scores max --check-error-stat-for label mean`. Rank verdicts, elementwise masks and `--fail-fast` are incompatible with averaging. Saved scores can be rechecked without a model. Changing a rank or reconstructing an elementwise mask needs the original tensors.
 - `--compare ... --json` returns parallel `criteria` and `comparisons` arrays plus `passed` and `stopped_early`. Exit 0 requires all criteria to pass. The single-metric `--metric` and `--threshold` options keep their existing report format and are mutually exclusive with `--compare`.
 
+### Check finite values and accuracy together
+
+This run compares runners 0 and 1 while checking all three runners for NaN and infinity. A matching infinity pair can pass `--equal-inf` and still fail validation.
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --validate --compare simple l2 --atol 0.3 --l2-threshold 0.3 --json
+```
+
+The example passes both checks. Look for nine entries under `validation.checks` and two criteria under `accuracy`. The top-level `passed` requires both groups to pass. The same flags work with live models and `run --load-outputs`.
+
+- Supply explicit `--compare` criteria to enable joint checks. Standalone `--validate` keeps its original NaN check. Add `--check-inf` there for all nonfinite values.
+- Both checks use the outputs after `--postprocess`. To detect invalid logits, validate before converting them to indices or use `--top-k` with the indices criterion.
+- `--fail-fast` stops after the first failing pair or at the end of a sample with invalid values. `--check-average` only affects accuracy. A single nonfinite value still fails validation.
+- `--save-accuracy-results` exports accuracy only. Keep the full JSON report for value diagnostics. Rechecking saved scores cannot recover those diagnostics.
+- MoonBit callers can pass the same named functions to `@mtc.evaluate_runs` or `@mtc.evaluation_stream`. Both return a joint verdict and separate reports.
+
 ### Postprocess runner outputs
 
 A classifier can keep its winning class while its scores drift. In the same sample, changing 4 to 4.25 leaves the second class ahead. The following command checks all adjacent runner pairs. Every criterion passes because the winning class is unchanged and the original `label` values agree.
@@ -109,6 +125,22 @@ moon run cmd/moontensorcheck -- inspect data scores.json --all --json
 - 所有指标共享同一份输出，只有下标比较会应用 Top-K。[流式模式](INDEXED_RUNS.md#简体中文)每轮按运行器对处理。`--fail-fast` 会先算完首个失败运行器对的全部指标。提前中止的报告无法导出或复查。
 - `--check-average` 对每个指标分别判定。使用 `simple` 时，每个输出都要有标量统计量。可以用 `--check-error-stat max` 设置默认值，也可以用 `--check-error-stat-for scores max --check-error-stat-for label mean` 分别指定示例中的两个输出。求均值时不能使用排名、逐元素判定或 `--fail-fast`。复查已保存的分数无需模型，重新排名或恢复逐元素超差位置需要原始张量。
 - `--compare ... --json` 返回按位置对应的 `criteria` 和 `comparisons` 数组，以及 `passed` 和 `stopped_early`。全部通过才返回 0。原有单指标选项 `--metric`、`--threshold` 保留原报告格式，与 `--compare` 互斥。
+
+### 同时检查有限值和精度
+
+下面的命令只比较 0 和 1，但会检查三个运行器是否出现 NaN 或无穷值。即使用 `--equal-inf` 允许两个同号无穷值匹配，有限值检查仍会失败。
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --validate --compare simple l2 --atol 0.3 --l2-threshold 0.3 --json
+```
+
+本例两项都通过。`validation.checks` 有九条记录，`accuracy` 有两项指标。只有两组检查全部通过，顶层 `passed` 才为真。实时模型和 `run --load-outputs` 都可以使用这组参数。
+
+- 显式传入 `--compare` 选择指标才会联合检查。单独使用 `--validate` 仍默认只查 NaN，加 `--check-inf` 可以检查全部非有限值。
+- 两项检查共享 `--postprocess` 的结果。要检查原始分类分数里的异常值，可以先校验再转下标，或者只给 indices 指标指定 `--top-k`。
+- `--fail-fast` 在第一对比较失败后停止。如果只有有限值检查失败，处理完该轮就停止。`--check-average` 只对精度取平均，任何一轮出现非有限值仍会失败。
+- `--save-accuracy-results` 只导出精度结果。请保留完整 JSON 以查看异常值详情，仅靠分数文件无法恢复这些信息。
+- MoonBit 调用方可以把同一组具名函数传给 `@mtc.evaluate_runs` 或 `@mtc.evaluation_stream`，获得总判定和两份独立报告。
 
 ### 运行器输出后处理
 

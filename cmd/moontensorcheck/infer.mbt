@@ -4,6 +4,7 @@
 priv enum Evaluator {
   Unchecked(Postprocess?)
   Validation(@mtc.RunStream[@mtc.RunValidation])
+  Evaluation(@mtc.RunStream[@mtc.RunEvaluation])
   Accuracy(@mtc.RunStream[@mtc.AccuracyResults])
 }
 
@@ -11,7 +12,9 @@ priv enum Evaluator {
 fn InferenceOptions::evaluator(
   self : InferenceOptions,
 ) -> Evaluator raise @mtc.InputError {
-  if self.mode.validate {
+  if self.mode.checks is ValidateAndCompare {
+    Evaluation(new_evaluation_stream(self.compare, self.mode))
+  } else if self.mode.checks is ValidateOnly {
     Validation(new_validation_stream(self.compare, self.mode))
   } else if self.runners.length() > 1 || !self.load_outputs.is_empty() {
     Accuracy(new_accuracy_stream(self.compare, self.mode))
@@ -29,6 +32,7 @@ fn Evaluator::consume(
 ) -> Bool raise @mtc.InputError {
   match self {
     Accuracy(stream) => stream.push(runs, more~)
+    Evaluation(stream) => stream.push(runs, more~)
     Validation(stream) => stream.push(runs, more~)
     Unchecked(postprocess) => {
       let runs = match postprocess {
@@ -65,6 +69,8 @@ async fn Evaluator::finish(
   match self {
     Unchecked(_) => 0
     Validation(stream) => finish_validation(options.compare, stream.finish())
+    Evaluation(stream) =>
+      finish_evaluation(options.compare, options.mode, stream.finish())
     Accuracy(stream) =>
       finish_accuracy(options.compare, options.mode, stream.finish())
   }

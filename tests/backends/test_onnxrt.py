@@ -491,6 +491,27 @@ class OnnxRuntime(unittest.TestCase):
         self.assertEqual((check["inf_count"], check["nan_count"]), (1, 1))
         self.assertTrue(json.loads(self.call(*args, "--no-check-nan"))["passed"])
 
+    def test_joint_run_keeps_raw_outputs_and_replays_the_same_checks(self):
+        model = self.work / "identity.onnx"
+        identities(model, [("x", TensorProto.FLOAT, [2])])
+        feeds = [{"x": np.array([x, 1], dtype=np.float32)} for x in (1, np.inf, 3)]
+        save_json(feeds, str(self.inputs))
+        flags = ["--validate", "--compare", "simple", "--equal-inf", "--json"]
+        for extra in ([], ["--stream"]):
+            path = self.work / "parts" if extra else self.outputs
+            args = ["run", model, model, "--load-inputs", self.inputs, *extra]
+            result = json.loads(self.call(*args, *flags, "--save-outputs", path, status=1))
+            self.assertTrue(result["accuracy"]["passed"])
+            self.assertFalse(result["validation"]["passed"])
+            self.assertEqual(result["validation"]["checks"][2]["iteration"], 1)
+            replay = invoke("run", "--load-outputs", path, *flags)
+            self.assertEqual(replay.returncode, 1, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout), result)
+            ranked = json.loads(self.call(*args, *flags, "--postprocess", "top-1"))
+            self.assertTrue(ranked["passed"])
+        self.call("run", model, *flags, "--save-outputs", self.work / "bad.json", status=2)
+        self.assertFalse((self.work / "bad.json").exists())
+
     def test_indexed_input_and_output_replay(self):
         model = self.work / "identity.onnx"
         identities(model, [("x", TensorProto.FLOAT, ["n"])])

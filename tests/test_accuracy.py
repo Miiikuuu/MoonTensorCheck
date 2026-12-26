@@ -3,8 +3,6 @@
 """Compare saved scores and updated verdicts with Polygraphy 0.53.6."""
 
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,7 +26,7 @@ from polygraphy.comparator import (
 from polygraphy.json import save_json
 from polygraphy.logger import G_LOGGER
 
-from cli_support import EXAMPLES, invoke
+from cli_support import EXAMPLES, invoke, invoke_polygraphy
 
 RUN = EXAMPLES / "runs/three.json"
 
@@ -102,24 +100,15 @@ class SavedComparisons(unittest.TestCase):
         self.assertFalse(self.checked("check", "accuracy", changed, "--per-sample")["passed"])
         (updated,) = AccuracyResults.load(str(changed))
         self.assertTrue(bool(updated))
-        checked = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "from polygraphy.tools import main; main()",
-                "check",
-                "accuracy",
-                self.path,
-                "--compare",
-                "l2",
-                "--l2-threshold",
-                "0.1",
-                "--check-average",
-            ],
-            text=True,
-            capture_output=True,
-            timeout=30,
-            check=False,
+        checked = invoke_polygraphy(
+            "check",
+            "accuracy",
+            self.path,
+            "--compare",
+            "l2",
+            "--l2-threshold",
+            "0.1",
+            "--check-average",
         )
         self.assertEqual(checked.returncode, 0, checked.stderr + checked.stdout)
 
