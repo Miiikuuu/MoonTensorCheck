@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+// Explicit tensor files bypass both JSON parsing and the iteration index.
+// A directory may contain both model inputs and expected outputs. Keep
+// TensorProto discovery separate from generic iteration directories.
+fn binary_tensor_file(path : String) -> Bool {
+  let lower = path.to_lower()
+  lower.has_suffix(".npy") ||
+  lower.has_suffix(".npz") ||
+  lower.has_suffix(".pb")
+}
+
+///|
 async fn load(path : String, name? : String) -> @mtc.Tensors {
   let lower = path.to_lower()
   try {
@@ -8,6 +19,9 @@ async fn load(path : String, name? : String) -> @mtc.Tensors {
       @mtc.load_npy(@fs.read_binary(path), name?)
     } else if lower.has_suffix(".npz") {
       @mtc.load_npz(@fs.read_binary(path))
+    } else if lower.has_suffix(".pb") {
+      let tensor = @onnx.load_tensor(@fs.read_binary(path), fallback_name?=name)
+      @mtc.from_tensors([tensor.unpack()])
     } else {
       @mtc.parse(@fs.read_text(path))
     }
@@ -26,14 +40,19 @@ async fn save(
   compressed~ : Bool = true,
 ) -> Unit {
   let lower = path.to_lower()
-  if lower.has_suffix(".npy") {
+  if lower.has_suffix(".npy") || lower.has_suffix(".pb") {
     let items = tensors.tensors()
     guard items.length() == 1 else {
       raise @mtc.InvalidInput(
-        "NPY stores one tensor. Select an output with --name",
+        "NPY and TensorProto store one tensor. Select an output with --name",
       )
     }
-    @fs.write_binary(path, @mtc.save_npy(items[0]), create_mode=CreateNew)
+    let bytes = if lower.has_suffix(".pb") {
+      @onnx.save_tensor(@mtc.PackedTensor::from_tensor(items[0]))
+    } else {
+      @mtc.save_npy(items[0])
+    }
+    @fs.write_binary(path, bytes, create_mode=CreateNew)
   } else if lower.has_suffix(".npz") {
     @fs.write_binary(
       path,
@@ -48,7 +67,7 @@ async fn save(
     )
   } else {
     raise @mtc.InvalidInput(
-      "expected output file ending in .json, .npy or .npz",
+      "expected output file ending in .json, .npy, .npz or .pb",
     )
   }
 }
@@ -56,6 +75,7 @@ async fn save(
 ///|
 let convert_usage =
   #|Usage: moontensorcheck convert INPUT OUTPUT [--name NAME] [--store]
+  #|       moontensorcheck convert MODEL.onnx -o OUTPUT.om (--soc-version SOC | --npu-id N [--chip-id N]) [--convert-to om]
   #|       moontensorcheck convert MODEL.onnx -o OUTPUT.onnx [--convert-to onnx]
   #|       moontensorcheck convert MODEL.onnx --convert-to onnx-like-trt-network -o VIEW.onnx
   #|       VIEW.onnx only describes the TensorRT network for visualization.
@@ -68,12 +88,15 @@ let convert_usage =
   #|  --fp-to-fp16                  Convert eligible float32 operators, keep I/O types
   #|  --save-external-data [FILE]   Split large weights into a sibling file
   #|  --external-data-size-threshold N  Default 1024 bytes, K/M/G allowed
-  #|  Create a new .json, .npy or .npz tensor file.
-  #|  --name NAME  Name a standalone NPY input or select a named tensor.
+  #|  Create a new .json, .npy, .npz or ONNX TensorProto .pb tensor file.
+  #|  --name NAME  Name an NPY or anonymous TensorProto input, or select a named tensor.
   #|  --store      Write uncompressed NPZ members (default DEFLATE).
 
 ///|
 async fn convert(args : ArrayView[String]) -> Int32 {
+  if converts_om(args) {
+    return convert_om(args)
+  }
   if args.contains("--tf") {
     if args.contains("-h") || args.contains("--help") {
       println(convert_usage)

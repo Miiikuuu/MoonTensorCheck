@@ -9,7 +9,7 @@
 
 MoonTensorCheck compares two sets of model or operator outputs by tensor name. It reports the first failing output in reference order and shows which elements exceed your tolerances. Run the native CLI in CI or call the [MoonBit library](pkg.generated.mbti) from your project.
 
-Read JSON, NPY, NPZ and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Comparison requires no Python, CUDA or TensorRT.
+Read JSON, NPY, NPZ, ONNX TensorProto and in-memory tensors. The [v0.1 review baseline](CHANGELOG.md#010) uses JSON for file input. [Generate and replay inputs](docs/WORKFLOWS.md#generate-and-reuse-inputs) and export outputs from your own runtime. Offline comparison requires no Python, CANN, CUDA or TensorRT.
 
 [Quick start](#quick-start) · [Three examples](#three-reproducible-examples) · [Model tools](#model-tools) · [MoonBit API](#use-the-moonbit-library) · [Benchmarks](benchmarks/README.md#english)
 
@@ -73,8 +73,15 @@ The comparison library runs independently. Each guide lists the optional depende
 
 | Task | Guides |
 | --- | --- |
+| Exchange ONNX test data | [Single tensors](docs/TENSORPROTO.md#english), [import](docs/TENSORPROTO.md#import-a-model-test-directory), [export](docs/TENSORPROTO.md#export-an-onnx-test-directory) and [MNIST results](docs/TENSORPROTO.md#verify-the-mnist-run) |
+| Use an existing preprocessing script | [`--data-loader-script FILE.py[:FUNC]` and the MoonBit loader](docs/INPUT_SCRIPTS.md#english) |
+| Locate a numerical error | [Explore heatmaps and error scatter plots](docs/ERROR_PLOTS.md#english) · [MNIST example](docs/ERROR_PLOTS.md#inspect-the-mnist-regression) |
+| Check a real model regression | [Apply a local patch to ONNX Runtime and check all ten MNIST scores](examples/integrations/onnxruntime-mnist/README.md#english) |
+| Share a reproducible run | [`run --gen-script replay.py`](docs/TEMPLATES.md#replay-a-run-command) · [Editable Python entry point](tools/template/run.mbt) |
+| Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
+| Run on Huawei Ascend | [Compile ONNX to OM and compare NPU with CPU](docs/ASCEND.md#english) · [Check A3 and 950 targets offline](docs/ASCEND.md#check-an-a3-or-950-target) · [Run five dynamic batches](examples/ascend/smoke.sh) · [Replay 910B4 results offline](docs/ASCEND.md#replay-mnist-without-an-npu) |
 | Build and run engines | [TensorRT profiles and tactic replay](docs/TENSORRT.md#english) · [Offline TensorRT-RTX builds and runtime caches](docs/RTX.md#english) · [Packed GPU example](examples/trt) |
 | Inspect TensorRT networks | [Trace an engine offline](docs/TRT_VIEWER.md#english) · [View a parsed network](docs/NETWORK.md#english) · [Compare intermediate outputs](docs/NETWORK.md#select-intermediate-tensorrt-outputs) · [I/O types and formats](docs/TRT_IO.md#english) · [Channel layouts](docs/TRT_IO.md#run-channel-layouts) |
 | Manage memory and transfers | [Streamed engine loading](docs/TENSORRT.md#streaming-engine-files) · [Activation and weight budgets](docs/TRT_MEMORY.md#english) · [CUDA arrays and streams](docs/CUDA.md#english) |
@@ -87,8 +94,12 @@ The comparison library runs independently. Each guide lists the optional depende
 Reuse the FP16 example with separate bounds for two outputs. This command exits with `0`. The global bounds still apply to `normalize`.
 
 ```sh
-moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 conv:0.006 --rtol 0 pool:0.0002 --json
 ```
+
+Use a default, named overrides or both. The final colon is the separator, so `--atol scores:0:0.01` sets the bound for `scores:0`. The same syntax works with `--check-error-stat`, `--error-quantile`, `--index-tolerance` and `--threshold`. For example, `--check-error-stat max scores:0:quantile --error-quantile scores:0:0.95` checks the 95th percentile for that output and the maximum for the rest.
+
+`--abs-tol`, `--rel-tol` and `--infinities-compare-equal` are aliases for `--atol`, `--rtol` and `--equal-inf`. **Operand order matters.** MoonTensorCheck divides relative errors by the first (reference) operand. Polygraphy's simple comparison uses the second. [Differential tests](tests/test_tolerances.py) pass the same reference to each.
 
 Repeat `--atol-for NAME N` or `--rtol-for NAME N` for different reference names. Each bound falls back independently. Names are exact and case-sensitive. Duplicate settings for the same bound and name, unknown names and negative or nonfinite tolerances are input errors (exit `2`). Only explicitly configured checks add the effective `atol` and `rtol` to the report.
 
@@ -157,7 +168,11 @@ Use `--runs` with a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-
 
 Use [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#english) to check tolerances, L2 distance and cosine similarity in one run. Save all three scores and adjust each threshold later without loading the model. The MoonBit API accepts named callbacks through `@mtc.compare_many` and `@mtc.multi_accuracy_stream`.
 
+Add [`--validate --compare simple l2`](docs/MULTI_COMPARE.md#check-finite-values-and-accuracy-together) to check for NaN and infinity across every runner while comparing selected pairs. The JSON report gives separate `validation` and `accuracy` results.
+
 To compare the winning class for one output, use [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#postprocess-runner-outputs). All criteria then receive class indices for `scores` and the original values for other outputs.
+
+Use [`run --use-subprocess`](docs/BACKENDS.md#isolate-model-processes) to release backend resources between models. Add `--subprocess-timeout 30` to allow 30 seconds per runner.
 
 ### Read and write NumPy files
 
@@ -245,7 +260,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.32.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.46.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -337,6 +352,8 @@ The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareF
 
 ### Benchmark against Polygraphy
 
+See [joint validation and scoring](benchmarks/README.md#validation-with-four-criteria) for the time and memory cost of replaying two saved runners. [In-memory validation](benchmarks/README.md#finite-value-scan) isolates the finite-value scan.
+
 With the test dependencies installed, run the same data through both libraries. The [benchmark guide](benchmarks/README.md#english) explains the measurement boundaries, results and how to compare two revisions. The JSON row includes a Python adapter for the MoonTensorCheck format.
 
 ```sh
@@ -353,7 +370,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 用 MoonBit 比较两份模型或算子输出，按名称匹配张量，按参考文件顺序定位首个失败输出和超差元素。可作为原生 CLI 在 CI 中使用，也可以从 MoonBit 项目调用[库接口](pkg.generated.mbti)。
 
-支持 JSON、NPY、NPZ 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。运行校验无需 Python、CUDA 或 TensorRT。
+支持 JSON、NPY、NPZ、ONNX TensorProto 和内存张量。[v0.1 初审版本](CHANGELOG.md#010)保持 JSON 文件输入。可先[生成并复用输入](docs/WORKFLOWS.md#生成并复用输入)，用自己的推理环境导出结果。离线比对无需 Python、CANN、CUDA 或 TensorRT。
 
 [快速开始](#快速开始) · [三个场景](#三个可复现的场景) · [模型工具](#模型工具) · [MoonBit 接口](#从-moonbit-调用) · [性能基准](benchmarks/README.md#简体中文)
 
@@ -417,8 +434,15 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 | 任务 | 指南 |
 | --- | --- |
+| 交换 ONNX 测试数据 | [单个张量](docs/TENSORPROTO.md#简体中文)、[导入](docs/TENSORPROTO.md#导入模型测试目录)、[导出](docs/TENSORPROTO.md#导出-onnx-测试目录)与 [MNIST 接入结果](docs/TENSORPROTO.md#复核-mnist-接入结果) |
+| 复用已有的预处理脚本 | [`--data-loader-script FILE.py[:FUNC]` 与 MoonBit 接口](docs/INPUT_SCRIPTS.md#简体中文) |
+| 定位误差 | [生成热力图和误差散点图](docs/ERROR_PLOTS.md#简体中文) · [MNIST 示例](docs/ERROR_PLOTS.md#查看-mnist-回归样本) |
+| 接入真实模型回归测试 | [在 ONNX Runtime 本地副本中核对 MNIST 的十个分类分数](examples/integrations/onnxruntime-mnist/README.md#简体中文) |
+| 分享可复现的运行命令 | [`run --gen-script replay.py`](docs/TEMPLATES.md#回放运行命令) · [可编辑的 Python 入口](tools/template/run.mbt) |
+| 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
+| 在华为昇腾上运行 | [将 ONNX 转成 OM 并对比 NPU 与 CPU](docs/ASCEND.md#简体中文) · [离线核对 A3 和 950 型号](docs/ASCEND.md#核对-a3-和-950-的目标型号) · [运行五轮动态批量测试](examples/ascend/smoke.sh) · [离线复核 910B4 结果](docs/ASCEND.md#在没有-npu-的机器上回放-mnist) |
 | 构建和运行引擎 | [TensorRT 动态形状与策略回放](docs/TENSORRT.md#简体中文) · [TensorRT-RTX 离线构建与运行时缓存](docs/RTX.md#简体中文) · [GPU 原始字节示例](examples/trt) |
 | 查看 TensorRT 网络 | [离线追踪引擎](docs/TRT_VIEWER.md#简体中文) · [查看解析后的网络](docs/NETWORK.md#简体中文) · [对照中间输出](docs/NETWORK.md#选择-tensorrt-中间输出) · [输入输出类型和布局](docs/TRT_IO.md#简体中文) · [通道转换](docs/TRT_IO.md#执行通道布局转换) |
 | 管理内存和传输 | [流式加载引擎](docs/TENSORRT.md#流式加载引擎文件) · [激活值与权重预算](docs/TRT_MEMORY.md#简体中文) · [CUDA 数组与流](docs/CUDA.md#简体中文) |
@@ -431,8 +455,12 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 沿用 FP16 示例，给两个输出分别设置容差。此命令退出码为 `0`，`normalize` 仍使用全局阈值。
 
 ```sh
-moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 --rtol 0 --atol-for conv 0.006 --rtol-for pool 0.0002 --json
+moon run cmd/moontensorcheck -- examples/layers/fp32.json examples/layers/fp16.json --atol 0.001 conv:0.006 --rtol 0 pool:0.0002 --json
 ```
+
+可单独给默认值、单独指定输出，或将两者组合。按最后一个冒号拆分，因此 `--atol scores:0:0.01` 设置的是 `scores:0` 的容差。`--check-error-stat`、`--error-quantile`、`--index-tolerance` 和 `--threshold` 写法相同。例如 `--check-error-stat max scores:0:quantile --error-quantile scores:0:0.95` 对这个输出检查第 95 百分位数，其他输出检查最大值。
+
+`--abs-tol`、`--rel-tol`、`--infinities-compare-equal` 分别等价于 `--atol`、`--rtol`、`--equal-inf`。**注意输入顺序。** MoonTensorCheck 的相对误差以第一份输入为基准，Polygraphy 的简单比较以第二份为基准。[对照测试](tests/test_tolerances.py)让两者使用同一份基准数据。
 
 可重复使用 `--atol-for NAME N` 和 `--rtol-for NAME N` 指定不同基准张量，未指定的界限分别回退到全局值。名称精确匹配、区分大小写。未知名称、重复设置同一张量的同一界限、负数或非有限容差均返回 `2`。仅显式配置的检查项会在报告中附上实际生效的 `atol` 和 `rtol`。
 
@@ -501,7 +529,11 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 
 用 [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#简体中文) 一次检查容差、L2 距离和余弦相似度。保存三项结果后，无需加载模型就能分别调整阈值。MoonBit 也可以用 `@mtc.compare_many` 和 `@mtc.multi_accuracy_stream` 传入具名比较函数。
 
+用 [`--validate --compare simple l2`](docs/MULTI_COMPARE.md#同时检查有限值和精度) 在比较指定运行器的同时，检查所有运行器是否出现 NaN 或无穷值。JSON 报告分别列出 `validation` 和 `accuracy` 的结果。
+
 如果只关心某个输出的第一名，可以用 [`--postprocess scores:top-1`](docs/MULTI_COMPARE.md#运行器输出后处理)。所有指标都会收到 `scores` 的类别下标，其他输出仍用原值。
+
+用 [`run --use-subprocess`](docs/BACKENDS.md#隔离模型进程) 在模型切换时释放后端资源。加上 `--subprocess-timeout 30` 可以为每个运行器设置 30 秒的限时。
 
 ### 读写 NumPy 文件
 
@@ -589,7 +621,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.32.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.46.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
@@ -680,6 +712,8 @@ git diff --exit-code -- examples
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。
 
 ### 与 Polygraphy 比较性能
+
+[联合校验与比较](benchmarks/README.md#联合校验与比较)列出回放两份运行结果的耗时和内存，也单独测量了内存中的有限值检查。
 
 安装测试依赖后，用同一组数据分别测量两个库。[基准指南](benchmarks/README.md#简体中文)说明了计时范围、实测结果和版本间比较方法。JSON 项的 Python 端包含适配 MoonTensorCheck 文件格式的转换步骤。
 

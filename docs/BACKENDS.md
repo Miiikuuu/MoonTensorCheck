@@ -27,9 +27,31 @@ Generate the two regression models and two graph surgery examples in a **new** d
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
 moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
-moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --sequential-runners --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-input-blob target/mtc-demo/blobs --save-outputs target/mtc-demo/golden.json --polygraphy
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
+
+For existing preprocessing code, pass [`--data-loader-script FILE.py[:FUNC]`](INPUT_SCRIPTS.md#english). A trusted Python function supplies one mapping of input names to NumPy arrays per iteration. Use `--stream` to bound the number of pending inputs.
+
+### Capture input bytes
+
+To reproduce an input in a device test harness, read `target/mtc-demo/blobs/0000000000/x.bin` from the preceding example as six little-endian float32 values in row-major order. Its shape is `[3, 2]` and it occupies 24 bytes. There are seven numbered directories. Warm-up calls produce no files.
+
+- `--save-input-blob [DIR]` writes `DIR/0000000000/NAME.bin` and increments the ten-digit index per sample. Omit `DIR` to use the current directory. Each numbered directory must be new. Input names must be single filename components. Keep `--save-inputs` alongside the raw files to retain dtype and shape, including dynamic shapes.
+- `--load-inputs A B` reads all samples in A, then B. Each path can be a file or an iteration directory. Put model paths first. Use distinct source and output locations.
+- `--sequential-runners` makes the default cached mode explicit. Give `--save-inputs` or `--save-outputs` a new `.json` file or an extensionless directory for one file per iteration. With `--stream` both paths always denote directories, even when they end in `.json`. A streamed early exit saves through the failing iteration.
+
+### Isolate model processes
+
+Use a fresh process for each live runner when a backend holds on to resources until it exits. This follows Polygraphy's `Comparator.run(use_subprocess=True)`. Using the files from the baseline example, run two CPU sessions with a 30-second limit per session. Both runners should agree on all seven samples.
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cpu --name first --name second --threads 1 --use-subprocess --subprocess-timeout 30 --load-inputs target/mtc-demo/feeds.json --warm-up 2 --validate --compare simple l2 --json
+```
+
+- The first process generates or loads the inputs once. Later processes replay those values. Each runner finishes its warm-ups and all measured iterations before the next starts. The parent then performs any postprocessing, validation and comparisons. `--fail-fast` can shorten comparison only. Choose `--stream` separately to stop inference early.
+- Allow space under `TMPDIR` for raw JSON results and, when needed, a copy of the inputs. The parent removes the private directory on return, including a worker error or timeout. Comparisons without captures read the saved rows incrementally. Requesting a capture or printing a complete unchecked run can materialize the batch in memory.
+- `--subprocess-timeout` takes positive whole seconds and includes model loading, warm-ups and writing the temporary files. It defaults to no limit. A failed worker returns a CLI error (exit 2) before publishing input or output captures. Engine builds can still write their own artifacts. Use trusted models and loaders. Process isolation does not sandbox code.
 
 ### Reproduce a real change
 
@@ -44,6 +66,8 @@ moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-i
 Cached runs open one model at a time. `--stream` keeps the active sessions open, reads one file at a time and writes each iteration to a separate JSON file in an empty directory. Large JSON input lists and saved run matrices in `--load-inputs` or `--load-outputs` use the [indexed reader](INDEXED_RUNS.md#replay-a-single-file-of-inputs). The active batch and the largest sample still need to fit in memory. Use `--fail-fast` with streamed directories to skip later files after a failure. Streaming excludes warm-up. A single unchecked runner emits one JSON document per line in streaming JSON mode.
 
 ### Use an accelerator
+
+For a compiled Huawei Ascend model, [run the OM file with AscendCL](ASCEND.md#english). Pass the original ONNX file first to compare the same inputs with ONNX Runtime, or bring saved CPU outputs to the NPU host.
 
 Use a GPU build of ONNX Runtime with its matching driver and provider libraries. Select one provider for all models, one per model, or several for a single model. `--device` sets the accelerator index. A missing or unloadable provider is an error. With `--no-cpu-fallback` a GPU session must handle the whole graph. The hardware test compares five iterations against CPU at zero tolerance in both execution modes and replays the results.
 
@@ -93,9 +117,31 @@ moon run examples/onnxrt -- --packed
 ```sh
 python examples/onnxrt/generate.py target/mtc-demo
 moon run cmd/moontensorcheck -- inspect model target/mtc-demo/baseline.onnx --threads 1 --json --save-input-metadata target/mtc-demo/input.json
-moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-outputs target/mtc-demo/golden.json --polygraphy
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name baseline --sequential-runners --warm-up 2 --dim batch 3 --range -3 2 --seed 42 --iterations 7 --save-inputs target/mtc-demo/feeds.json --save-input-blob target/mtc-demo/blobs --save-outputs target/mtc-demo/golden.json --polygraphy
 moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --threads 1 --name replay --load-inputs target/mtc-demo/feeds.json --load-outputs target/mtc-demo/golden.json --json
 ```
+
+已有预处理代码时，可以用 [`--data-loader-script FILE.py[:FUNC]`](INPUT_SCRIPTS.md#简体中文) 指定可信的 Python 函数。每轮返回一个以输入名为键、NumPy 数组为值的字典。使用 `--stream` 可限制预读样本数。
+
+### 导出原始输入字节
+
+要在设备测试程序里重现同一份输入，可以读取上例的 `target/mtc-demo/blobs/0000000000/x.bin`。它包含六个按行优先排列的小端 float32 元素，形状为 `[3, 2]`，共 24 字节。七轮推理生成七个编号目录，预热不写文件。
+
+- `--save-input-blob [DIR]` 从 `DIR/0000000000/NAME.bin` 开始逐轮递增十位编号。省略 `DIR` 时使用当前目录。编号目录必须尚未存在，输入名应为单个文件名。二进制文件没有头部，建议同时用 `--save-inputs` 保存每轮的数据类型和实际形状。
+- `--load-inputs A B` 先读完 A 再读 B，两者均可为单个文件或分轮目录。请将模型路径放在前面，分开指定读写位置。
+- `--sequential-runners` 显式选择默认的顺序运行模式。`--save-inputs` 和 `--save-outputs` 可以指定新建的 `.json` 文件，也可以指定无扩展名的目录来逐轮写文件。使用 `--stream` 时两个路径都表示目录，即使以 `.json` 结尾也是如此。流式提前退出时会保存到失败的那一轮。
+
+### 隔离模型进程
+
+有些后端在进程退出后才会释放资源。可以按 Polygraphy 的 `Comparator.run(use_subprocess=True)` 方式，为每个运行器单独启动进程。下面复用基准示例的数据，依次运行两个 CPU 会话，每个会话限时 30 秒。预期 7 轮结果全部一致。
+
+```sh
+moon run cmd/moontensorcheck -- run target/mtc-demo/baseline.onnx --provider cpu --provider cpu --name first --name second --threads 1 --use-subprocess --subprocess-timeout 30 --load-inputs target/mtc-demo/feeds.json --warm-up 2 --validate --compare simple l2 --json
+```
+
+- 首个进程生成或加载一次输入，后续进程逐轮回放。每个运行器完成预热和全部推理后，才启动下一个。父进程统一做后处理、校验和比较。`--fail-fast` 只能提前结束比较。如果需要提前停止推理，请单独选用 `--stream`。
+- 在 `TMPDIR` 所在磁盘上为原始 JSON 结果和必要的输入副本预留空间。正常结束、运行器出错或超时后，父进程都会删除此次创建的临时目录。无导出时按轮读取结果并比较。请求导出或打印单个未校验运行器的完整结果时，可能要将整批数据读入内存。
+- `--subprocess-timeout` 取正整数秒，包含模型加载、预热和临时文件写入，默认不限时。运行器出错时命令返回 2，不写出用户指定的输入或结果文件。引擎构建仍可能写入自己的产物。进程隔离不提供安全沙箱，请只使用可信模型和加载脚本。
 
 ### 复现一次真实的模型变更
 
@@ -110,6 +156,8 @@ moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-i
 缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。`--load-inputs` 或 `--load-outputs` 传入的大型 JSON 输入列表和运行结果矩阵采用[索引读取](INDEXED_RUNS.md#回放单个输入文件)。内存仍需容纳当前批次和最大单个样本。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
 
 ### 使用加速器
+
+华为昇腾模型可以[直接用 AscendCL 运行 OM 文件](ASCEND.md#简体中文)。把原始 ONNX 文件放在第一位即可用相同输入对照 ONNX Runtime，也可以先在 CPU 机器上保存输出再到 NPU 机器上比较。
 
 使用带 GPU 支持的 ONNX Runtime，准备对应的驱动和执行库。可以给所有模型指定一个后端、按模型顺序逐个指定，或用多个后端运行同一个模型。`--device` 指定 GPU 编号。后端缺失或加载失败会报错。`--no-cpu-fallback` 要求 GPU 会话完整执行计算图。硬件测试在缓存和流式模式下各跑 5 轮，与 CPU 逐值对照并回放结果。
 

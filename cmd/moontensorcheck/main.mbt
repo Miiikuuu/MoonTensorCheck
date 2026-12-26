@@ -2,6 +2,9 @@
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
+  if args is ["__run-one", index, workspace, .. tail] {
+    return run_one_worker(index, workspace, tail)
+  }
   if args is ["plugin", .. tail] {
     return plugin_command(tail)
   }
@@ -50,6 +53,9 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return 0
   }
   defer options.close()
+  if options.plots is Some(plots) {
+    plots.check_paths(options.runs.bind(mode => mode.save_accuracy))
+  }
   if options.runs is Some(runs) {
     return process_runs(options, runs)
   }
@@ -83,6 +89,11 @@ async fn run(args : ArrayView[String]) -> Int32 {
     return if result.passed { 0 } else { 1 }
   }
   let report = options.compare_statistics(reference, actual)
+  if options.plots is Some(plots) {
+    let left = @path.Path(options.reference).basename()
+    let right = @path.Path(path).basename()
+    plots.flush(files="\{left} → \{right}")
+  }
   if options.json {
     println(@json.to_json(report).stringify())
   } else {
@@ -151,6 +162,7 @@ fn Options::compare_statistics(
     reference,
     actual,
     matching?=options.matching,
+    on_output?=options.plots.map(plots => plots.begin()),
     check_error_stat?=options.check_error_stat,
     collect_stats=options.runs is Some(mode) && mode.save_accuracy is Some(_),
     error_quantile?=options.error_quantile,

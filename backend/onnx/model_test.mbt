@@ -17,6 +17,11 @@ test "wire parse and round trip preserve opaque fields and packed weights" {
   assert_eq(graph.nodes[2].attributes[0].name, "keepdims")
   assert_eq(graph.outputs[1].name, "sum")
   assert_eq(model.input_metadata().inputs[0].name, "x")
+  let outputs = model.output_metadata().inputs
+  assert_eq(outputs.length(), 2)
+  assert_eq(outputs[0].name, "y")
+  assert_eq(outputs[1].name, "sum")
+  assert_true(outputs[1].shape == [Symbol("batch")])
   assert_eq(model.weight("bias").data, b"\x00\x00\x00\x00")
   assert_true(model.weight("axes").unpack().data == [1.0])
   ignore(@test.expect_error(() => model.weight("missing")))

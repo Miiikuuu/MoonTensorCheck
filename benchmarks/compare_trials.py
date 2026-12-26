@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rotate process order for layout comparisons and error statistics."""
+"""Rotate process order for layout, error and finite-value checks."""
 
 import argparse
 import csv
@@ -76,6 +76,9 @@ def measurements(options, directory):
                         # Each worker also checks its exact comparison verdict.
                         if outcome["values"] != count:
                             raise ValueError(f"unexpected value count for {name}")
+                    elif mode == "validate":
+                        if outcome["passed"] is not True:
+                            raise ValueError(f"{name} rejected the finite array")
                     else:
                         expected = next(iter(results.values()), outcome)
                         if outcome["passed"] != expected["passed"] or not all(
@@ -105,13 +108,13 @@ def main():
         return upstream(int(sys.argv[2]), int(sys.argv[3]))
     parser = argparse.ArgumentParser(description=__doc__)
     modes = ["layout", "elemwise", "strict", "max", "mean", "median", "quantile"]
-    parser.add_argument("--modes", nargs="+", choices=modes, default=modes)
+    parser.add_argument("--modes", nargs="+", choices=[*modes, "validate"], default=modes)
     parser.add_argument("--sizes", type=int, nargs="+", default=[1_000_000])
     parser.add_argument("--sides", type=int, nargs="+", default=[32, 256, 512])
     parser.add_argument("--repeats", type=int, default=11)
     parser.add_argument("--trials", type=int, default=6)
     parser.add_argument(
-        "--baseline", type=Path, help="older benchmark executable with layout-manual"
+        "--baseline", type=Path, help="benchmark executable with the selected modes"
     )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()

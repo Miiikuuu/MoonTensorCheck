@@ -31,6 +31,55 @@ test "Polygraphy seed plus iteration, mixed dtypes and scalar input" {
 }
 
 ///|
+test "Torch CPU draws respect integer widths and consume an exact number of words" {
+  let shape = [@moon_tensor_check.Dimension::Fixed(4)]
+  let metadata = @moon_tensor_check.metadata([
+    @moon_tensor_check.spec("narrow", "int8", shape),
+    @moon_tensor_check.spec("boundary", "int32", shape),
+    @moon_tensor_check.spec("wide", "int64", shape),
+    @moon_tensor_check.spec("last", "float64", []),
+  ])
+  let inputs = @moon_tensor_check.data_loader(metadata, backend=Torch, ranges={
+    "narrow": (-8.0, 5.0),
+    "boundary": (1.0, 268435456.0),
+    "wide": (-1099511627776.0, 17592186044416.0),
+    "last": (2.0, 3.0),
+  }).sample(0)
+  assert_true(inputs.get("narrow").unwrap().data == [-1, -5, -4, 2])
+  assert_true(
+    inputs.get("boundary").unwrap().data ==
+    [13419402, 264314502, 208688065, 92688514],
+  )
+  assert_true(
+    inputs.get("wide").unwrap().data ==
+    [4176374091836.0, 2120295073236.0, 14873194496906.0, 9564231546857.0],
+  )
+  assert_true(inputs.get("last").unwrap().data == [0.5103751722686353])
+}
+
+///|
+test "Torch CPU half precision wraps an endpoint rounded to one without a redraw" {
+  for item in [("float16", 4529), ("bfloat16", 122)] {
+    let (dtype, endpoint) = item
+    let metadata = @moon_tensor_check.metadata([
+      @moon_tensor_check.spec("x", dtype, [Fixed(endpoint + 1)]),
+    ])
+    let loader = @moon_tensor_check.data_loader(
+      metadata,
+      backend=Torch,
+      iterations=2,
+    )
+    let second = loader.sample(1)
+    let first = loader.sample(0).get("x").unwrap().data
+    assert_true(first[0] == 0.7578125 && first[endpoint] == 0)
+    assert_true(first.all(x => x >= 0 && x < 1))
+    assert_true(
+      second.get("x").unwrap().data == loader.sample(1).get("x").unwrap().data,
+    )
+  }
+}
+
+///|
 test "shape constraints are shared across inputs and bounded per axis" {
   let metadata = @moon_tensor_check.parse_metadata(
     (

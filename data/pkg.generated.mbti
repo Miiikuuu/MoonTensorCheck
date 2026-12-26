@@ -12,7 +12,7 @@ pub fn coerce_inputs(@comparator.Tensors, @common.TensorMetadata, mapping? : Map
 
 pub fn concat(ArrayView[Dataset]) -> Dataset raise @comparator.InputError
 
-pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise @comparator.InputError
+pub fn data_loader(@common.TensorMetadata, backend? : SamplingBackend, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise @comparator.InputError
 
 pub fn input_cache(Dataset, runner? : Int32) -> DataLoaderCache raise @comparator.InputError
 
@@ -69,6 +69,11 @@ pub struct IterationSummary {
   runner : String?
   runtime : Double?
   tensors : Array[TensorSummary]
+}
+
+pub(all) enum SamplingBackend {
+  Numpy
+  Torch
 }
 
 #derive(@json.ToJson)

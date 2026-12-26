@@ -26,13 +26,17 @@ pub fn compare_metric(Tensors, Tensors, metric~ : String, threshold? : Double, t
 
 pub fn compare_named(Tensors, Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
-pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
+pub fn compare_stat(Tensors, Tensors, check_error_stat? : String, collect_stats? : Bool, on_output? : (ErrorView) -> Unit, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : Matching) -> Report raise InputError
 
 pub fn concat_runs(ArrayView[RunResults]) -> RunResults raise InputError
 
 pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
 pub fn empty_feed() -> Tensors
+
+pub fn evaluate_runs(RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunEvaluation raise InputError
+
+pub fn evaluation_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[RunEvaluation] raise InputError
 
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
@@ -151,6 +155,15 @@ pub struct Decision {
   passed : Bool
 }
 
+pub struct ElementError {
+  index : Int32
+  reference : Double
+  actual : Double
+  abs_diff : Double
+  rel_diff : Double
+  passed : Bool
+}
+
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct ErrorSummary {
   values : Map[String, (Double, Double)]
@@ -160,6 +173,20 @@ pub(all) struct ErrorSummary {
   rtol : Double
   passed : Bool
 }
+
+pub struct ErrorView {
+  name : String
+  actual_name : String
+  shape : ReadOnlyArray[Int32]
+  count : Int32
+  mismatches : Int32
+  passed : Bool
+  statistic : String
+  atol : Double
+  rtol : Double
+  // private fields
+}
+pub fn ErrorView::each(Self, (ElementError) -> Unit) -> Unit
 
 #derive(@json.ToJson)
 pub struct IndexDecision {
@@ -256,6 +283,14 @@ pub struct Report {
   checks : Array[Check]
 }
 pub fn Report::comparison(Self) -> Comparison
+
+#derive(@json.ToJson)
+pub struct RunEvaluation {
+  validation : RunValidation
+  accuracy : AccuracyResults
+  passed : Bool
+  stopped_early : Bool
+}
 
 #derive(@json.ToJson)
 pub struct RunResults {

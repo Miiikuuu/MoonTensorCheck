@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+pub using @data {type SamplingBackend}
+
+///|
 /// Reproducible synthetic inputs for deterministic model comparisons.
 struct DataLoader {
   inner : @data.DataLoader
@@ -9,8 +12,11 @@ struct DataLoader {
 ///|
 /// Prepare input shapes, types and value ranges for every iteration.
 /// Use constants to supply fixed inputs such as a reshape target.
+/// Numpy (the default) uses scaled random samples. Torch follows
+/// Polygraphy 0.53.6's PyTorch CPU draws, including [0, 1) for floats.
 pub fn data_loader(
   metadata : TensorMetadata,
+  backend? : SamplingBackend,
   seed? : UInt32,
   iterations? : Int32,
   val_range? : (Double, Double),
@@ -21,6 +27,7 @@ pub fn data_loader(
 ) -> DataLoader raise InputError {
   let inner = @data.data_loader(
     metadata,
+    backend?,
     seed?,
     iterations?,
     val_range?,

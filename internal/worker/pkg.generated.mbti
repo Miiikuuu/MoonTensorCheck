@@ -28,6 +28,7 @@ pub fn Session::close(Self) -> Unit
 pub fn Session::describe(Self) -> @json.Json raise @moon_tensor_check.InputError
 pub fn Session::infer(Self, @comparator.Tensors) -> @comparator.IterationResult raise @moon_tensor_check.InputError
 pub fn Session::info(Self) -> @json.Json
+pub fn Session::next_feed(Self) -> @comparator.Tensors? raise @moon_tensor_check.InputError
 pub fn Session::packed(Self) -> PackedSession
 
 // Type aliases

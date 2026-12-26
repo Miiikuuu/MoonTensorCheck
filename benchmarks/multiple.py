@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Measure one replay with four criteria against four replays and Polygraphy."""
+"""Measure sharing a replay across four criteria and optional value checks."""
 
 import argparse
 import csv
@@ -54,9 +54,11 @@ def save(work, size, count, split):
     return paths
 
 
-def upstream(paths):
+def upstream(paths, check_values):
     funcs = [make(bound) for _, _, _, make, bound in CRITERIA]
     runs = [RunResults.load(str(path)) for path in paths]
+    if check_values and not all(Comparator.validate(runs, check_nan=True, check_inf=True)):
+        raise ValueError("Polygraphy did not accept the finite benchmark inputs")
     results = Comparator.compare_accuracy(
         runs[0] if len(runs) == 1 else runs, compare_func=funcs
     )
@@ -67,20 +69,38 @@ def upstream(paths):
     print(json.dumps(output, allow_nan=False))
 
 
-def measure(tool, paths):
+def grouped(args, rss):
+    flags = ["--compare", "distance_metrics", "quality_metrics"]
+    for name, _, _, _, bound in CRITERIA:
+        flags.extend([f"--{name.replace('_', '-')}-threshold", str(bound)])
+    doc, elapsed, peak = measure_json([*args, *flags], rss)
+    group = doc.get("accuracy", doc)
+    if (
+        not doc["passed"]
+        or not group["passed"]
+        or group["criteria"] != [r[0] for r in CRITERIA]
+    ):
+        raise ValueError("unexpected group result or criterion order")
+    return group["comparisons"], doc.get("validation"), elapsed, peak
+
+
+def measure(tool, paths, check_values):
     rss = paths[0].with_suffix(".rss")
     if tool == "Polygraphy":
-        return measure_json([sys.executable, __file__, "--reference", *paths], rss)
+        opts = ["--validate"] if check_values else []
+        return measure_json([sys.executable, __file__, *opts, "--reference", *paths], rss)
     mode = ["--runs"] if len(paths) == 1 else ["run", "--load-outputs"]
     args = [CLI, *mode, *paths, "--json"]
+    if tool == "two-pass":
+        validation, first, initial = measure_json([*args, "--validate", "--check-inf"], rss)
+        reports, _, second, final = grouped(args, rss)
+        return (reports, validation), first + second, max(initial, final)
+    if tool == "joint":
+        reports, validation, elapsed, peak = grouped([*args, "--validate"], rss)
+        return (reports, validation), elapsed, peak
     if tool == "grouped":
-        args.extend(["--compare", "distance_metrics", "quality_metrics"])
-        for name, _, _, _, bound in CRITERIA:
-            args.extend([f"--{name.replace('_', '-')}-threshold", str(bound)])
-        group, elapsed, peak = measure_json(args, rss)
-        if not group["passed"] or group["criteria"] != [row[0] for row in CRITERIA]:
-            raise ValueError("unexpected group result or criterion order")
-        return group["comparisons"], elapsed, peak
+        reports, _, elapsed, peak = grouped(args, rss)
+        return reports, elapsed, peak
     trials = [
         measure_json([*args, "--metric", metric, "--threshold", str(bound)], rss)
         for _, metric, _, _, bound in CRITERIA
@@ -109,6 +129,23 @@ def validate(reports, reference, count):
                 raise ValueError((name, score, expected, passed))
 
 
+def validate_checks(report, count, size):
+    if not report["passed"] or len(report["checks"]) != count * 2:
+        raise ValueError("incorrect validation verdict or number of samples")
+    for index, row in enumerate(report["checks"]):
+        values = row["report"]
+        (check,) = values["checks"]
+        if (
+            (row["iteration"], row["runner_index"]) != divmod(index, 2)
+            or not values["check_nan"]
+            or not values["check_inf"]
+            or not values["passed"]
+            or check["count"] != size
+            or check["invalid"] != 0
+        ):
+            raise ValueError(f"invalid finite value diagnostics: {row}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=100_000)
@@ -118,15 +155,24 @@ def main():
     parser.add_argument(
         "--split-runners", action="store_true", help="Store each runner in a separate file"
     )
+    parser.add_argument(
+        "--validate",
+        action="store_true",
+        help="Compare joint validation and scoring with two commands",
+    )
     parser.add_argument("--reference", type=Path, nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reference:
-        return upstream(args.reference)
+        return upstream(args.reference, args.validate)
     if min(args.size, args.count, args.repeats) < 1:
         parser.error("size, count and repeats must be positive")
     if sys.platform != "linux" or not Path("/usr/bin/time").is_file():
         parser.error("peak RSS requires GNU time on Linux")
-    tools = ["separate", "grouped", "Polygraphy"]
+    tools = (
+        ["two-pass", "joint", "Polygraphy"]
+        if args.validate
+        else ["separate", "grouped", "Polygraphy"]
+    )
     rows = []
     with tempfile.TemporaryDirectory() as work:
         paths = save(work, args.size, args.count, args.split_runners)
@@ -135,14 +181,19 @@ def main():
             results = {}
             shift = trial % len(tools)
             for tool in tools[shift:] + tools[:shift]:
-                doc, elapsed, peak = measure(tool, paths)
+                doc, elapsed, peak = measure(tool, paths, args.validate)
                 results[tool] = doc
                 rows.append((args.size, args.count, trial + 1, tool, round(elapsed, 3), peak))
-            if results["separate"] != results["grouped"]:
-                raise ValueError("grouped and separate native reports differ")
+            if results[tools[0]] != results[tools[1]]:
+                raise ValueError("single-pass and multi-pass native reports differ")
             if previous is not None and previous != results:
                 raise ValueError("results changed between trials")
-            validate(results["grouped"], results["Polygraphy"], args.count)
+            if args.validate:
+                reports, checks = results["joint"]
+                validate_checks(checks, args.count, args.size)
+            else:
+                reports = results["grouped"]
+            validate(reports, results["Polygraphy"], args.count)
             previous = results
     for tool in tools:
         selected = [row for row in rows if row[3] == tool]

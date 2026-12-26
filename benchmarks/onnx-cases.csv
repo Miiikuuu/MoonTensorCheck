@@ -1,0 +1,9 @@
+elements_per_tensor,cases,raw_bytes,json_format,direction,median_ms,peak_kib
+32768,4,1048576,native,import,55.950,9800
+32768,4,1048576,native,export,35.916,9744
+32768,4,1048576,polygraphy,import,37.917,8152
+32768,4,1048576,polygraphy,export,19.922,7380
+32768,64,16777216,native,import,863.010,9804
+32768,64,16777216,native,export,518.060,9892
+32768,64,16777216,polygraphy,import,519.328,7508
+32768,64,16777216,polygraphy,export,341.734,7620

@@ -40,6 +40,20 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.30, multiple criteria | [Compare and recheck several metrics together](MULTI_COMPARE.md#english), preserving iteration order, criteria and per-output thresholds | [Polygraphy parity](../tests/test_multiple.py), [forward-call counts](../tests/frameworks/test_pyt.py) and [replay benchmark](../benchmarks/README.md#multiple-criteria) |
 | v0.31, postprocessing | [Apply Top-K rules once per output](MULTI_COMPARE.md#postprocess-runner-outputs) before validation or comparison, retaining raw model results | [Polygraphy pipeline](../tests/test_postprocess.py), [stream callbacks](../runs_test.mbt) and [live replay](../tests/backends/test_onnxrt.py) |
 | v0.32, saved runners | [Compare independent result files](WORKFLOWS.md#compare-separate-result-files) with or without a live model, aligning samples across uneven batch boundaries | [Upstream CLI and data checks](../tests/test_saved_runners.py), [ONNX Runtime](../tests/backends/test_onnxrt.py) and [resource use](../benchmarks/README.md#multiple-criteria) |
+| v0.33, joint checks | [Validate values and compare accuracy](MULTI_COMPARE.md#check-finite-values-and-accuracy-together) on the same samples | [Polygraphy exit codes](../tests/test_evaluation.py), [stream callbacks](../evaluation_test.mbt) and [CPU inference](../tests/backends/test_onnxrt.py) |
+| v0.34, input capture | [Export raw input tensors](BACKENDS.md#capture-input-bytes) and replay multiple input files and directories in order | [Byte parity with NumPy and Polygraphy](../tests/backends/test_capture.py) for cached and streamed inference |
+| v0.35, run scripts | [Generate a reviewable Python replay script](TEMPLATES.md#replay-a-run-command) before loading a model | [Upstream script verdicts and literal arguments](../tests/test_run_script.py) and [live CPU replay](../tests/backends/test_capture.py) |
+| v0.36, validation performance | [Recognize finite values before classifying exceptions](../comparator/validate.mbt) | [Rotated in-memory trials and joint replay](../benchmarks/README.md#validation-with-four-criteria), [IEEE 754 edge cases](../ecosystem_test.mbt) |
+| v0.37, runner isolation | [Use a fresh process per runner](BACKENDS.md#isolate-model-processes), share the first runner's inputs and set an optional deadline | [Polygraphy comparison, timeouts and cleanup](../tests/backends/test_isolated.py) |
+| v0.38, input generation | [Match NumPy and PyTorch CPU sequences](WORKFLOWS.md#generate-and-reuse-inputs) with named value ranges | [Polygraphy CLI](../tests/backends/test_capture.py), [PyTorch CPU](../tests/frameworks/test_sampler.py) and [MoonBit tests](../loader_test.mbt) |
+| v0.39, Python inputs | [Load trusted scripts](INPUT_SCRIPTS.md#english) for generation, inference, lint and INT8 calibration | [Independent MoonBit client](../tests/test_script_api.py), [ONNX Runtime and Polygraphy](../tests/backends/test_loader_script.py) and [TensorRT](../tests/accelerators/test_calibration.py) |
+| v0.40, output-specific checks | [Read Polygraphy comparison options](../README.md#per-output-tolerances) with defaults and named overrides | [CLI parity and saved scores](../tests/test_tolerances.py), [live models](../tests/backends/test_onnxrt.py) and [LPIPS](../tests/perceptual/test_lpips.py) |
+| v0.41, visual diagnostics | [Render offline SVG heatmaps and error scatter plots](ERROR_PLOTS.md#english) from the aligned outputs | [Polygraphy numeric inputs and pooling](../tests/test_plots.py), [live and isolated inference](../tests/backends/test_capture.py), [MoonBit error views](../comparator/error_view_test.mbt) |
+| v0.42, tensor interchange | [Read and write ONNX TensorProto files](TENSORPROTO.md#english) using portable packed APIs or the native CLI | [Check both storage formats against ONNX](../tests/backends/test_tensorproto.py), [wire and precision cases](../backend/onnx/tensor_proto_test.mbt) |
+| v0.43, ONNX test sets | [Import and replay model test directories](TENSORPROTO.md#import-a-model-test-directory) with optional port checks and Polygraphy output | [Real ONNX fixtures](../tests/backends/test_onnx_cases.py), [MNIST round trip](TENSORPROTO.md#verify-the-mnist-run) |
+| v0.44, ONNX test export | [Restore ONNX test directories](TENSORPROTO.md#export-an-onnx-test-directory) from saved feeds and results | [Stream alignment and round trips](../tests/backends/test_onnx_export.py), [unmodified ONNX Runtime test tool](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
+| v0.45, Ascend | [ATC conversion, AscendCL sessions and discrete batches](ASCEND.md#english) | [910B4 example](../examples/ascend/smoke.sh), [MNIST replay](../examples/ascend/verify_mnist.py) and [CPU regression tests](../tests/test_ascend.py) |
+| v0.46, Ascend targets | [Physical board health and offline OM inspection](ASCEND.md#check-an-a3-or-950-target) | [Target mismatch tests](../tests/test_ascend_board.py) and 12 offline ATC builds for A3, 950PR and 950DT |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -48,25 +62,25 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 
 迁移目标是固定版本的 Polygraphy 0.53.6。[源码映射](PORTING.md)记录实现位置、数值语义和差异。[申报书](../项目简介.md)只描述首版目标。各阶段都保持核心比较库可独立使用。
 
-| 阶段 | 范围与验证 |
-| --- | --- |
-| v0.1 比较 | JSON、严格名称与形状检查、五种误差模式、四项指标、Top-K、索引比较和多轮汇总。用手算样例、Polygraphy 对照和性能基准验证。 |
-| v0.2 数据交换 | 已支持 NPY、NPZ、类型校验、Polygraphy 保存结果、检查、拼接、合并、按轮读写和[保存报告后重新设阈值](WORKFLOWS.md#不读原始张量重新设阈值)。支持张量元数据、可复现的输入生成和缓存复用。验证跨工具往返、错误输入和大文件。 |
-| v0.3 推理运行器 | [按需加载、缓存和流式推理、ONNX Runtime](BACKENDS.md#简体中文)、动态形状、原始字节和 CPU/GPU 选择。对照 Polygraphy 逐轮比较，并单独验证硬件。 |
-| v0.4 计算图工具 | [ONNX 读取、检查、离线交互页面、中间输出、提取、插入、清理和常量折叠](GRAPH.md#简体中文)。已支持稀疏检查、剪枝、剥离、替代权重、外部数据和 FP16 转换。对保留语义的变换同时验证图结构和执行结果。 |
-| v0.5 故障定位 | [重复执行、分类、归档、回放和故障缩减](DEBUG.md#简体中文)。支持自定义命令和交互判定，使用 Polygraphy 双向回放并对照实际数值异常，最终候选重新执行。 |
-| v0.6 TensorRT | [引擎构建、检查与推理、解析器支持范围、动态形状、计时缓存、插件加载和策略回放](TENSORRT.md#简体中文)。可选 Linux 模块使用 CUDA 传输，验证与 Polygraphy 双向交换、逐轮结果和端到端耗时。 |
-| v0.7 校准与调试 | [INT8 校准及缓存交换](CALIBRATION.md#简体中文)、[重复构建与精度搜索](ENGINE_DEBUG.md#简体中文)。用 Polygraphy 对照四种算法的缓存，检查实际 INT8 精度并在 GPU 上重新构建与复验。 |
-| v0.8 模板和切分 | [改图与构建脚本](TEMPLATES.md#简体中文)、[上下文并行和张量并行](SHARD.md#简体中文)。验证脚本兼容性、分片配置互读、低位权重和 CPU 模拟通信后的结果。 |
-| v0.9 插件 | [CPU 参考实现](PLUGINREF.md#简体中文)、[子图规则、脚本、替换与调优](PLUGINS.md#简体中文)。验证 YAML 互读、CPU 和 GPU 搜索、异常路径与归一化性能。 |
-| v0.10 框架运行器 | [PyTorch 与 TensorFlow](FRAMEWORKS.md#简体中文) 支持常驻解释器、端口映射、时间线与原始字节输入。用 TensorFlow CPU 会话、PyTorch CPU 和 CUDA、ONNX Runtime 做逐元素对照并记录性能。 |
-| v0.11 感知指标 | [LPIPS 图像比较](PERCEPTUAL.md#简体中文)支持复用本地模型、按输出设置上限、批量和多轮均值。用 Polygraphy 逐项对照，并双向复查保存的报告。 |
-| v0.12 TensorRT-RTX | [离线构建、目标架构、引擎检查、缓存与流式运行](RTX.md#简体中文)。通过 Polygraphy 双向加载引擎，核对多组形状、设备推理和运行时缓存。 |
-| v0.13 TensorRT Python 插件 | [可信脚本注册、引擎构建与检查、推理和替换调优](PYTHON_PLUGINS.md#简体中文)。[GPU 测试](../tests/accelerators/test_python_plugins.py)覆盖设备复制、双向交换、图替换和工作进程退出。 |
-| v0.14 数据依赖形状 | [列出未设上限的尺寸控制张量并插入上限](GRAPH.md#限制依赖输入数据的尺寸)。与 Polygraphy 对照，使用 ONNX 检查器和 ONNX Runtime 验证结构、类型和执行结果。 |
-| v0.15 TensorFlow 转换 | [导出冻结图、检查点、Keras 和 SavedModel](FRAMEWORKS.md#将-tensorflow-转为-onnx)。沿用端口别名，用 Polygraphy、TensorFlow 和 ONNX Runtime 逐轮验证。[核对两种引擎](../tests/accelerators/check_tensorflow.py)。 |
-| v0.16 CUDA | [原生设备数组、视图、流和有上限的锁页缓冲](CUDA.md#简体中文)。模拟延迟拷贝和故障，在实机上与 Polygraphy 逐字节对照并[实测耗时](../benchmarks/README.md#cuda-传输)。 |
-| v0.17 引擎加载 | [按需读取 TensorRT 文件并限制中转内存](TENSORRT.md#流式加载引擎文件)。验证大文件定位、截断、主机与显存写入、引擎互读和[进程峰值](../benchmarks/README.md#引擎加载)。 |
+| 阶段 | 范围 | 验证 |
+| --- | --- | --- |
+| v0.1 比较 | JSON、严格名称与形状检查、五种误差模式、四项指标、Top-K、索引比较和多轮汇总 | 用手算样例、Polygraphy 对照和性能基准验证。 |
+| v0.2 数据交换 | 已支持 NPY、NPZ、类型校验、Polygraphy 保存结果、检查、拼接、合并、按轮读写和[保存报告后重新设阈值](WORKFLOWS.md#不读原始张量重新设阈值)。支持张量元数据、可复现的输入生成和缓存复用 | 验证跨工具往返、错误输入和大文件。 |
+| v0.3 推理运行器 | [按需加载、缓存和流式推理、ONNX Runtime](BACKENDS.md#简体中文)、动态形状、原始字节和 CPU/GPU 选择 | 对照 Polygraphy 逐轮比较，并单独验证硬件。 |
+| v0.4 计算图工具 | [ONNX 读取、检查、离线交互页面、中间输出、提取、插入、清理和常量折叠](GRAPH.md#简体中文)。已支持稀疏检查、剪枝、剥离、替代权重、外部数据和 FP16 转换 | 对保留语义的变换同时验证图结构和执行结果。 |
+| v0.5 故障定位 | [重复执行、分类、归档、回放和故障缩减](DEBUG.md#简体中文)。支持自定义命令和交互判定 | 使用 Polygraphy 双向回放并对照实际数值异常，最终候选重新执行。 |
+| v0.6 TensorRT | [引擎构建、检查与推理、解析器支持范围、动态形状、计时缓存、插件加载和策略回放](TENSORRT.md#简体中文)。可选 Linux 模块使用 CUDA 传输 | 验证与 Polygraphy 双向交换、逐轮结果和端到端耗时。 |
+| v0.7 校准与调试 | [INT8 校准及缓存交换](CALIBRATION.md#简体中文)、[重复构建与精度搜索](ENGINE_DEBUG.md#简体中文) | 用 Polygraphy 对照四种算法的缓存，检查实际 INT8 精度并在 GPU 上重新构建与复验。 |
+| v0.8 模板和切分 | [改图与构建脚本](TEMPLATES.md#简体中文)、[上下文并行和张量并行](SHARD.md#简体中文) | 验证脚本兼容性、分片配置互读、低位权重和 CPU 模拟通信后的结果。 |
+| v0.9 插件 | [CPU 参考实现](PLUGINREF.md#简体中文)、[子图规则、脚本、替换与调优](PLUGINS.md#简体中文) | 验证 YAML 互读、CPU 和 GPU 搜索、异常路径与归一化性能。 |
+| v0.10 框架运行器 | [PyTorch 与 TensorFlow](FRAMEWORKS.md#简体中文) 支持常驻解释器、端口映射、时间线与原始字节输入 | 用 TensorFlow CPU 会话、PyTorch CPU 和 CUDA、ONNX Runtime 做逐元素对照并记录性能。 |
+| v0.11 感知指标 | [LPIPS 图像比较](PERCEPTUAL.md#简体中文)支持复用本地模型、按输出设置上限、批量和多轮均值 | 用 Polygraphy 逐项对照，并双向复查保存的报告。 |
+| v0.12 TensorRT-RTX | [离线构建、目标架构、引擎检查、缓存与流式运行](RTX.md#简体中文) | 通过 Polygraphy 双向加载引擎，核对多组形状、设备推理和运行时缓存。 |
+| v0.13 TensorRT Python 插件 | [可信脚本注册、引擎构建与检查、推理和替换调优](PYTHON_PLUGINS.md#简体中文) | [GPU 测试](../tests/accelerators/test_python_plugins.py)覆盖设备复制、双向交换、图替换和工作进程退出。 |
+| v0.14 数据依赖形状 | [列出未设上限的尺寸控制张量并插入上限](GRAPH.md#限制依赖输入数据的尺寸) | 与 Polygraphy 对照，使用 ONNX 检查器和 ONNX Runtime 验证结构、类型和执行结果。 |
+| v0.15 TensorFlow 转换 | [导出冻结图、检查点、Keras 和 SavedModel](FRAMEWORKS.md#将-tensorflow-转为-onnx)。沿用端口别名 | 用 Polygraphy、TensorFlow 和 ONNX Runtime 逐轮验证。[核对两种引擎](../tests/accelerators/check_tensorflow.py)。 |
+| v0.16 CUDA | [原生设备数组、视图、流和有上限的锁页缓冲](CUDA.md#简体中文) | 模拟延迟拷贝和故障，在实机上与 Polygraphy 逐字节对照并[实测耗时](../benchmarks/README.md#cuda-传输)。 |
+| v0.17 引擎加载 | [按需读取 TensorRT 文件并限制中转内存](TENSORRT.md#流式加载引擎文件) | 验证大文件定位、截断、主机与显存写入、引擎互读和[进程峰值](../benchmarks/README.md#引擎加载)。 |
 | v0.18 网络可视化 | [优化前的 TensorRT 网络与离线回放](NETWORK.md#简体中文) | 验证 CPU 离线快照，与 Polygraphy 对照连接、类型和参数，逐字节复核插件网络 |
 | v0.19 输出对齐 | [名称映射、Polygraphy 自动匹配和可选的形状对齐](MATCHING.md#简体中文)，限制中位数和分位数所需的临时内存 | 对照 Polygraphy 和排序结果，验证 ONNX Runtime 回放、LPIPS 和[性能记录](../benchmarks/README.md) |
 | v0.20 中间输出 | [按名称、通配符或层类型选择 TensorRT 输出](NETWORK.md#选择-tensorrt-中间输出)，支持排除和插件构建 | 与 Polygraphy 和 ONNX Runtime 对照输出顺序及三轮数值，检查错误请求不会生成引擎或缓存 |
@@ -82,6 +96,20 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.30，多指标比较 | [同时比较和复查多项指标](MULTI_COMPARE.md#简体中文)，保留轮次、指标顺序和各输出的阈值 | [Polygraphy 对照](../tests/test_multiple.py)、[模型调用计数](../tests/frameworks/test_pyt.py)和[回放基准](../benchmarks/README.md#multiple-criteria) |
 | v0.31，后处理 | [按输出设置 Top-K 和轴](MULTI_COMPARE.md#运行器输出后处理)，校验或比较前只处理一次，保留推理原始值 | [Polygraphy 对照](../tests/test_postprocess.py)、[流式回调](../runs_test.mbt)和[推理回放](../tests/backends/test_onnxrt.py) |
 | v0.32，已保存的运行器 | [对齐独立结果文件](WORKFLOWS.md#对齐独立结果文件)，支持不同分批方式和可选的实时模型 | [上游 CLI 与数据检查](../tests/test_saved_runners.py)、[ONNX Runtime](../tests/backends/test_onnxrt.py)和[资源用量](../benchmarks/README.md#multiple-criteria) |
-| 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机。依赖设备的项目单独记录实测与未测范围。 |
+| v0.33，联合检查 | [同时检查有限值和精度](MULTI_COMPARE.md#同时检查有限值和精度)，共享同一轮输出 | [Polygraphy 退出码](../tests/test_evaluation.py)、[流式回调](../evaluation_test.mbt)和 [CPU 推理](../tests/backends/test_onnxrt.py) |
+| v0.34，推理输入 | [导出原始输入字节](BACKENDS.md#导出原始输入字节)，按顺序回放多个文件和目录 | [与 NumPy 和 Polygraphy 逐字节对照](../tests/backends/test_capture.py)，覆盖缓存和流式推理 |
+| v0.35，运行脚本 | [在加载模型之前生成可编辑的 Python 脚本](TEMPLATES.md#回放运行命令) | [上游脚本判定与参数保真](../tests/test_run_script.py)、[CPU 回放](../tests/backends/test_capture.py) |
+| v0.36，校验性能 | [先筛出有限数值再区分异常类型](../comparator/validate.mbt) | [内存与回放基准](../benchmarks/README.md#联合校验与比较)、[IEEE 754 边界测试](../ecosystem_test.mbt) |
+| v0.37，进程隔离 | [每个运行器使用独立进程](BACKENDS.md#隔离模型进程)，共享首个运行器的输入并可按进程限时 | [Polygraphy 对照、超时和清理测试](../tests/backends/test_isolated.py) |
+| v0.38，输入生成 | [按输入名设置范围，复现 NumPy 和 PyTorch CPU 的采样序列](WORKFLOWS.md#生成并复用输入) | [Polygraphy CLI](../tests/backends/test_capture.py)、[PyTorch CPU](../tests/frameworks/test_sampler.py) 和 [MoonBit 测试](../loader_test.mbt) |
+| v0.39，脚本输入 | [用可信 Python 脚本](INPUT_SCRIPTS.md#简体中文)生成输入、推理、检查模型和校准 INT8 | [独立 MoonBit 工程](../tests/test_script_api.py)、[ONNX Runtime 和 Polygraphy](../tests/backends/test_loader_script.py)、[TensorRT](../tests/accelerators/test_calibration.py) |
+| v0.40，分输出判定 | [读取 Polygraphy 的比较参数](../README.md#按张量设置容差)，支持默认值和按名称覆盖 | [命令行对照与保存结果](../tests/test_tolerances.py)、[模型推理](../tests/backends/test_onnxrt.py) 和 [LPIPS](../tests/perceptual/test_lpips.py) |
+| v0.41，误差可视化 | [将对齐后的输出绘制为离线 SVG 热力图和散点图](ERROR_PLOTS.md#简体中文) | [Polygraphy 数值对照和分块检查](../tests/test_plots.py)、[推理与进程隔离](../tests/backends/test_capture.py)、[MoonBit 误差读取](../comparator/error_view_test.mbt) |
+| v0.42，张量交换 | [通过打包接口或命令行读写 ONNX TensorProto 文件](TENSORPROTO.md#简体中文) | [与 ONNX 对照两种存储方式](../tests/backends/test_tensorproto.py)、[编码和精度边界](../backend/onnx/tensor_proto_test.mbt) |
+| v0.43，ONNX 测试集 | [导入并回放模型测试目录](TENSORPROTO.md#导入模型测试目录)，可选端口校验和 Polygraphy 输出 | [ONNX 自带用例](../tests/backends/test_onnx_cases.py)、[复核 MNIST 接入结果](TENSORPROTO.md#复核-mnist-接入结果) |
+| v0.44，测试集导出 | [用已保存的输入和结果还原 ONNX 测试目录](TENSORPROTO.md#导出-onnx-测试目录) | [跨文件对齐与往返验证](../tests/backends/test_onnx_export.py)、[原版 ONNX Runtime 测试工具](../examples/integrations/onnxruntime-mnist/verify_roundtrip.py) |
+| v0.45，昇腾 | [ATC 转换、AscendCL 会话与动态批量档位](ASCEND.md#简体中文) | [910B4 示例](../examples/ascend/smoke.sh)、[MNIST 回放](../examples/ascend/verify_mnist.py)和 [CPU 回归测试](../tests/test_ascend.py) |
+| v0.46，昇腾目标型号 | [板卡健康检查与 OM 离线核验](ASCEND.md#核对-a3-和-950-的目标型号) | [目标错配测试](../tests/test_ascend_board.py)及 A3、950PR、950DT 的 12 份 ATC 离线编译结果 |
+| 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

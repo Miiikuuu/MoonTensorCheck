@@ -195,11 +195,76 @@ Append `--split-runners` to the command above and choose a new CSV path. The v0.
 
 These results describe this two-file workload. Each additional source can hold a batch in memory, and retained diagnostics grow with the number of comparisons and samples.
 
+#### Validation with four criteria
+
+Two files each contain one runner. Joint evaluation reads each sample once, checks for NaN and infinity, then computes L2, cosine similarity, PSNR and SNR. The two-pass baseline runs validation first and all four criteria together in a second process. Polygraphy loads each file once, then calls `Comparator.validate` and `Comparator.compare_accuracy`. The harness checks every native validation record, compares the full native reports and verifies every score and decision against Polygraphy 0.53.6.
+
+| Iterations × elements per runner | Two passes | Joint | Polygraphy |
+| --- | ---: | ---: | ---: |
+| [4 × 8,192](joint-4.csv) | 7.3 / 13.252 | 7.3 / 6.602 | 36.1 / 118.573 |
+| [16 × 100,000](joint-16.csv) | 10.2 / 96.727 | 10.3 / 48.173 | 80.6 / 338.022 |
+| [64 × 100,000](joint-64.csv) | 10.4 / 348.605 | 10.3 / 183.945 | 214.7 / 1057.381 |
+
+Cells show median peak RSS in MiB and median wall time in ms across six rotating trials on CPU 6 of an i7-13700H. Use the larger time series to estimate throughput. Startup and scheduling dominate the small case. The two-pass column sums wall times and uses the higher RSS per trial. As above, timing includes startup and I/O. No model runs. The Python worker prints compact scores, while the native CLI prints full diagnostics.
+
+```sh
+moon build --release -j 1
+taskset -c 6 python benchmarks/multiple.py --size 100000 --count 64 --repeats 6 --split-runners --validate --csv target/joint.csv
+```
+
+#### Error plot overhead
+
+Run `python benchmarks/plots.py --sides 128 512 1024 --repeats 3` after a release build on Linux. The driver alternates fresh CLI processes with plotting off and with [both SVG plots](../docs/ERROR_PLOTS.md#english) enabled. The timer includes reading two dense float64 NPY files, comparing them, writing any SVGs and capturing the report. The first trial is a warm-up. Each row reports median elapsed milliseconds, maximum child RSS in KiB and total SVG bytes.
+
+A planted error of 0.25 in the last element passes at the absolute tolerance boundary. Each run must return the same report and preserve this maximum in both plots. The driver also checks every element contributes to a bin and the number of bins stays bounded. Reading the input tensors still needs memory proportional to their size.
+
+#### Finite-value scan
+
+The [in-memory harness](main.mbt) measures one float64 output on one runner and checks the full value count. The Python worker calls `Comparator.validate` with both checks on. Each worker constructs one vector before timing. These results include the diagnostics each library normally computes. Polygraphy also computes output statistics. Rows show median peak RSS (MiB) and median time (ms) across [six rotated trials](validation.csv), with one warm-up and 13 measurements per process.
+
+| Elements | Before | After | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| 100,000 | 4.5 / 0.115 | 4.2 / 0.074 | 36.4 / 3.142 |
+| 1,000,000 | 11.3 / 1.068 | 11.2 / 0.719 | 57.0 / 27.479 |
+
+The [validator](../comparator/validate.mbt) uses one ordered comparison for finite values. Only exceptions need a second check to distinguish NaN from infinity. Time fell by 33% for one million finite values. This workload contains no invalid values. [Boundary tests](../ecosystem_test.mbt) separately cover counts and coordinates for mixed arrays.
+
+To reproduce the baseline, compile the same benchmark with the validator from v0.35 in a temporary checkout. Use a new CSV path.
+
+```sh
+base=$(mktemp -d)
+git archive HEAD | tar -x -C "$base"
+git show 89900b3:comparator/validate.mbt > "$base/comparator/validate.mbt"
+(cd "$base" && moon build --release -j 1 benchmarks)
+moon build --release -j 1 benchmarks
+old="$base/_build/native/release/build/benchmarks/benchmarks.exe"
+taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000 1000000 --trials 6 --repeats 13 --baseline "$old" --output "$base/validation.csv"
+```
+
 ### Synthetic input generation
 
 `python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
 
 In four interleaved runs of 13 measured iterations per implementation on CPU 6, the medians were 7.901 ms for the first implementation, 5.667 ms after optimizing the generator and 6.504 ms for Polygraphy. The optimized sampler separates the two state update regions and draws two words together for doubles within one block. Input values and consumption order are unchanged. Peak RSS in the benchmark workers was 10.9 MiB and 54.2 MiB respectively for the optimized and upstream implementations.
+
+### ONNX test directory conversion
+
+Build the native release CLI and install the [ONNX test dependencies](../tests/backends/requirements.txt) and GNU time. [The driver](onnx_cases.py) imports and exports test directories without loading a model. Each case contains one FP32 input and one FP32 reference of the same length. After each round trip ONNX reads both restored TensorProtos and compares them to the originals. Generation, verification and cleanup are outside the timings.
+
+```sh
+taskset -c 6 python benchmarks/onnx_cases.py --size 32768 --counts 4 64 --repeats 3
+```
+
+[Recorded results](onnx-cases.csv) on Linux x86-64, Intel Core i7-13700H, logical CPU 6. The two JSON formats use the same MoonTensorCheck executable. Each command starts a new process. Times are medians after one warm-up. Peak RSS is the maximum for that command over the three measured trials. Filesystem cache and interpreter memory can affect overall host usage.
+
+| Format | Cases | Raw data | Import ms | Export ms | Import peak KiB | Export peak KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 4 | 1 MiB | 55.950 | 35.916 | 9,800 | 9,744 |
+| Native | 64 | 16 MiB | 863.010 | 518.060 | 9,804 | 9,892 |
+| Polygraphy | 4 | 1 MiB | 37.917 | 19.922 | 8,152 | 7,380 |
+| Polygraphy | 64 | 16 MiB | 519.328 | 341.734 | 7,508 | 7,620 |
+
+The CLI held each measured peak below 10 MiB with fixed-size tensors. Larger individual tensors and optional model validation need more memory. The importer also tracks filenames and iteration mappings across the suite. See the [exchange guide](../docs/TENSORPROTO.md#import-a-model-test-directory).
 
 ### ONNX Runtime CPU inference
 
@@ -483,11 +548,33 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 
 加上 `--split-runners` 并使用新的 CSV 文件名，可以测量[按轮对齐两个文件](#independent-runner-files)的开销。v0.32 用 `run --load-outputs` 读取基准和候选文件。Polygraphy 分别加载两个 `RunResults`，再用相同的四个指标比较。64 轮时，单次多指标比较的峰值 RSS 和耗时中位数分别为 10.2 MiB、177.305 ms，Polygraphy 为 214.8 MiB、847.050 ms。每增加一个来源，可能多保留一个批次。诊断信息也会随样本和指标数量增长。详见 [16 轮](columns-16.csv)和 [64 轮](columns-64.csv)原始记录。
 
+### 联合校验与比较
+
+[联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
+
+[单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
+
+### 误差图开销
+
+在 Linux 上完成 release 构建后执行 `python benchmarks/plots.py --sides 128 512 1024 --repeats 3`。交替启动关闭绘图和开启[两种 SVG 图](../docs/ERROR_PLOTS.md#简体中文)的独立进程。耗时包含读取两份 float64 NPY、比较、写图和捕获报告。第一轮只做预热。结果列出耗时中位数（毫秒）、子进程最大 RSS（KiB）和 SVG 总字节数。
+
+最后一个元素的误差为 0.25，正好达到绝对容差边界。每次比较的报告必须相同，两张图都要保留该最大误差的位置。脚本还检查每个元素都已计入，且图的分块数受限。读取输入张量本身仍然需要与数据量成正比的内存。
+
 ### 输出布局与分位数内存开销
 
 按[上面的命令](#output-layout-and-bounded-order-statistics)在同一逻辑核心上轮换三种实现的执行顺序。[六轮记录](comparison-trials.csv)每轮预热一次再比较 11 次。表内依次给出各轮中位耗时的中位数（毫秒）和进程峰值内存的中位数（MiB），后者包含输入和运行时。旧版先显式映射名称并转置，新版按参考顺序读取原张量，Polygraphy 关闭严格形状检查。三通道 512 × 512 的布局比较从 8.128 毫秒降至 4.112 毫秒。
 
 大于 65,536 个元素时，中位数和分位数通过多次扫描限制候选缓冲区，结果仍为精确值。[419 万元素测试](comparison-scale.csv)中两项峰值均从约 131.5 MiB 降至 68.7 MiB，Polygraphy 约 261.8 MiB。耗时受数据分布和负载影响。[另一项 GPU 任务运行期间](comparison-busy.csv)，百万元素的第 99 百分位数从旧版 11.142 毫秒增至 13.332 毫秒。排名和感知评分仍可能分配转置副本。
+
+### ONNX 测试目录转换
+
+编译原生优化版 CLI，安装 [ONNX 测试依赖](../tests/backends/requirements.txt)和 GNU time。[测试脚本](onnx_cases.py)用同一个 MoonTensorCheck 可执行文件对两种 JSON 格式做往返转换，每组含一个 FP32 输入和一个等长的 FP32 参考输出。脚本不加载模型。每次导出都由 ONNX 重新读取两个 TensorProto 并和原件核对。计时排除准备、核验和清理阶段。
+
+```sh
+taskset -c 6 python benchmarks/onnx_cases.py --size 32768 --counts 4 64 --repeats 3
+```
+
+[实测结果](onnx-cases.csv)来自 Linux x86-64，Intel Core i7-13700H 的第 6 号逻辑 CPU。每条命令都启动新进程，预热一次，测三次。耗时取中位数，RSS 取峰值。用例从 4 组增到 64 组，原始数据从 1 MiB 增至 16 MiB。原生 JSON 导入和导出的最大峰值分别为 9,804 和 9,892 KiB，Polygraphy JSON 分别为 8,152 和 7,620 KiB。该结果只适用于本次固定的单张量大小。增大单个张量、加载模型做校验和保存更多用例的文件名都会增加内存需求。详见[数据交换说明](../docs/TENSORPROTO.md#导入模型测试目录)。
 
 ### ONNX Runtime 推理
 

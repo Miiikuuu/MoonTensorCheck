@@ -55,6 +55,13 @@ fn Sampler::word(self : Sampler) -> UInt32 {
 
 ///|
 #inline
+fn Sampler::word64(self : Sampler) -> UInt64 {
+  let upper = self.word().to_uint64()
+  (upper << 32) | self.word().to_uint64()
+}
+
+///|
+#inline
 fn temper(x : UInt32) -> UInt32 {
   let a = x ^ (x >> 11)
   let b = a ^ ((a << 7) & 0x9d2c5680U)
@@ -107,8 +114,7 @@ fn Sampler::integers(
     let mut offset = limit + 1UL
     while offset > limit {
       let bits = if width == 64 {
-        let upper = self.word().to_uint64()
-        (upper << 32) | self.word().to_uint64()
+        self.word64()
       } else if width == 32 {
         self.word().to_uint64()
       } else {

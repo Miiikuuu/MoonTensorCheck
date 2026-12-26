@@ -48,18 +48,21 @@ pub fn validate(
     let mut invalid = 0
     let samples = []
     for i, value in tensor.data {
+      // One ordered comparison rejects NaN and both infinities. Classify
+      // only those exceptions, keeping finite values on a short path.
+      if value.abs() <= @double.max_value {
+        continue
+      }
       if value.is_nan() {
         nan_count += 1
         if !check_nan && !check_inf {
           continue
         }
-      } else if value.is_inf() {
+      } else {
         inf_count += 1
         if !check_inf {
           continue
         }
-      } else {
-        continue
       }
       invalid += 1
       if samples.length() < SAMPLE_LIMIT {

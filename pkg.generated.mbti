@@ -40,7 +40,7 @@ pub fn compare_metric(@comparator.Tensors, @comparator.Tensors, metric~ : String
 
 pub fn compare_named(@comparator.Tensors, @comparator.Tensors, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
-pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
+pub fn compare_stat(@comparator.Tensors, @comparator.Tensors, check_error_stat? : String, collect_stats? : Bool, on_output? : (@comparator.ErrorView) -> Unit, error_quantile? : Double, check_error_stat_by_name? : Map[String, String], error_quantile_by_name? : Map[String, Double], atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], atol? : Double, rtol? : Double, equal_inf? : Bool, matching? : @comparator.Matching) -> @comparator.Report raise InputError
 
 pub fn concat_data(ArrayView[@data.Dataset]) -> @data.Dataset raise InputError
 
@@ -50,11 +50,15 @@ pub fn data_inspector(all? : Bool, histogram? : Bool, num_items? : Int32) -> Dat
 
 pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise InputError
 
-pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
+pub fn data_loader(@common.TensorMetadata, backend? : @data.SamplingBackend, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
 
 pub fn element_count(String, ReadOnlyArray[Int32]) -> Int32 raise InputError
 
 pub fn empty_feed() -> @comparator.Tensors
+
+pub fn evaluate_runs(@comparator.RunResults, ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> @comparator.RunEvaluation raise InputError
+
+pub fn evaluation_stream(ArrayView[CompareFunc], comparisons? : Array[(Int32, Int32)], fail_fast? : Bool, check_average? : Bool, check_nan? : Bool, check_inf? : Bool) -> RunStream[@comparator.RunEvaluation] raise InputError
 
 pub fn from_feed_dict(@comparator.Tensors) -> @common.TensorMetadata
 
@@ -198,7 +202,11 @@ pub using @comparator {type Decision}
 
 pub using @common {type Dimension}
 
+pub using @comparator {type ElementError}
+
 pub using @comparator {type ErrorSummary}
+
+pub using @comparator {type ErrorView}
 
 pub using @comparator {type IndexDecision}
 
@@ -226,6 +234,8 @@ pub using @comparator {type PairSummary}
 
 pub using @comparator {type Report}
 
+pub using @comparator {type RunEvaluation}
+
 pub using @comparator {type RunResults}
 
 pub using @comparator {type RunValidation}
@@ -233,6 +243,8 @@ pub using @comparator {type RunValidation}
 pub using @comparator {type RunnerResults}
 
 pub using @comparator {type Sample}
+
+pub using @data {type SamplingBackend}
 
 pub using @comparator {type SavedAccuracy}
 

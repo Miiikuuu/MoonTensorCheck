@@ -43,16 +43,20 @@ One iteration now exceeds 0.1, but the average of about 0.0833 passes. Use `--pe
 Use [metadata](../examples/inputs/metadata.json) to generate three batches for a token model. Set the shared `batch` dimension to 3, draw token IDs in the inclusive interval 0–30 and keep `scale` fixed. Then reuse the same inputs for a [second runner](../examples/inputs/target.json) that expects `ids` as int64 and `scale` as float16.
 
 ```sh
-moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iterations 3 --dim batch 3 --range-for tokens 0 30 --values scale 1.25 --seed 42 --polygraphy
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iters 3 --dim batch 3 --val-range '[0,1]' 'tokens:[0,30]' --values scale 1.25 --seed 42 --polygraphy
 moon run cmd/moontensorcheck -- data check examples/inputs/metadata.json feeds.json
 moon run cmd/moontensorcheck -- data metadata feeds.json --iteration 0 -o actual-spec.json
 moon run cmd/moontensorcheck -- data adapt examples/inputs/target.json feeds.json --map ids tokens --cast -o adapted.json
 moon run cmd/moontensorcheck -- data check examples/inputs/target.json adapted.json
-moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream
+moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream --data-loader-backend-module torch
 moon run cmd/moontensorcheck -- data check actual-spec.json batches
 ```
 
 The three checks print `PASS inputs=3`. Use `--stream` to generate one file per iteration. A generated `feeds.json` in Polygraphy format can be read with `polygraphy.json.load_json`. A saved specification records shapes and types. Repeat the same seed, ranges and constants to regenerate the original values.
+
+Use `--val-range '[0,1]' 'scores:0:[-3.5,2]'` to set a default interval and an override for the input named `scores:0`. The older `--range` and `--range-for` forms still work. Define each range once. Use `--iters` or `--iterations` to set the number of samples.
+
+Both samplers run in MoonBit. The first command uses NumPy draw order and the second generator uses PyTorch CPU draw order. Use `--data-loader-backend-module numpy` (default) to scale floats to a custom interval. With `torch`, integer bounds are inclusive and floats always use [0, 1), as in Polygraphy 0.53.6 with PyTorch 2.16. Specify `--values` for constant tensors in either mode. To reproduce a run, keep the same metadata order, backend and seed, or load the recorded inputs.
 
 Specify a complete shape with `--shape NAME 2,4`. A dimension can be fixed, dynamic (`-1` or `null`), or a shared symbol. For an unspecified dynamic extent the generator prefers a supplied minimum, then a maximum, then one. `--transpose pixels 0,2,3,1` converts NCHW to NHWC. `--reshape` preserves the row-major value sequence and can infer one unknown dimension. [Input contracts](PORTING.md#input-metadata-and-replay) describe conversion checks.
 
@@ -142,16 +146,20 @@ moon run cmd/moontensorcheck -- check accuracy errors.json --check-error-stat me
 根据[输入元数据](../examples/inputs/metadata.json)生成三轮输入。指定共享维度 `batch` 为 3，令 `tokens` 取 0 到 30 之间的整数，固定 `scale`。第二个运行器把 `tokens` 改名为 `ids`，同时要求 int64 的编号和 float16 的缩放值。用[目标元数据](../examples/inputs/target.json)转换并检查同一批数据。
 
 ```sh
-moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iterations 3 --dim batch 3 --range-for tokens 0 30 --values scale 1.25 --seed 42 --polygraphy
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o feeds.json --iters 3 --dim batch 3 --val-range '[0,1]' 'tokens:[0,30]' --values scale 1.25 --seed 42 --polygraphy
 moon run cmd/moontensorcheck -- data check examples/inputs/metadata.json feeds.json
 moon run cmd/moontensorcheck -- data metadata feeds.json --iteration 0 -o actual-spec.json
 moon run cmd/moontensorcheck -- data adapt examples/inputs/target.json feeds.json --map ids tokens --cast -o adapted.json
 moon run cmd/moontensorcheck -- data check examples/inputs/target.json adapted.json
-moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream
+moon run cmd/moontensorcheck -- data generate actual-spec.json -o batches --iterations 3 --stream --data-loader-backend-module torch
 moon run cmd/moontensorcheck -- data check actual-spec.json batches
 ```
 
 三次校验都输出 `PASS inputs=3`。`--stream` 每轮写一个文件。用 `polygraphy.json.load_json` 可直接读取按 Polygraphy 格式写出的 `feeds.json`。元数据记录类型和形状。要重现相同数值，还需沿用种子、范围和常量。
+
+用 `--val-range '[0,1]' 'scores:0:[-3.5,2]'` 设置默认区间，并单独覆盖名为 `scores:0` 的输入。仍可使用 `--range` 和 `--range-for`。每个范围只需指定一次。可用 `--iters` 或 `--iterations` 指定样本数。
+
+两种采样方式都由 MoonBit 实现。上面的第一次生成按 NumPy 的顺序取值，第二次按 PyTorch CPU 的顺序取值。需要缩放浮点范围时，使用默认的 `--data-loader-backend-module numpy`。选择 `torch` 时整数上下界都可取到，浮点数始终落在 [0, 1)，与 Polygraphy 0.53.6 搭配 PyTorch 2.16 的行为一致。两种模式都能用 `--values` 指定常量。复现时请保持输入顺序、采样方式和种子一致，或直接读取保存的输入。
 
 可用 `--shape NAME 2,4` 指定完整形状。维度可为固定数字、动态值（`-1` 或 `null`）或共享符号。动态维度未指定时依次采用下界、上界、1。`--transpose pixels 0,2,3,1` 可把 NCHW 转成 NHWC。`--reshape` 保持行优先顺序，至多推断一个未知维度。详见[输入约束与复用](PORTING.md#input-metadata-and-replay)。
 

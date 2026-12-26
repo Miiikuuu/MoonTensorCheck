@@ -3,8 +3,6 @@
 """Replay independent result columns with no model installation or inference."""
 
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,7 +13,7 @@ from polygraphy.json.serde import IterationWriter
 from polygraphy.logger import G_LOGGER
 
 from array_support import tensor
-from cli_support import EXAMPLES, invoke
+from cli_support import EXAMPLES, invoke, invoke_polygraphy
 
 SAMPLE = EXAMPLES / "runs/three.json"
 
@@ -137,19 +135,7 @@ class SavedRunners(unittest.TestCase):
             "--save-accuracy-results",
         ]
         expected = self.work / "oracle.json"
-        ref = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "from polygraphy.tools import main; main()",
-                *flags,
-                expected,
-            ],
-            text=True,
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
+        ref = invoke_polygraphy(*flags, expected)
         self.assertEqual(ref.returncode, 0, ref.stderr + ref.stdout)
         result = self.checked(*flags, self.out)
         self.assertTrue(result["passed"])
@@ -231,6 +217,7 @@ class SavedRunners(unittest.TestCase):
             ["--warm-up", "1"],
             ["--name", "new"],
             ["--save-input-data", self.out],
+            ["--save-input-blob", self.out],
             ["--save-results", self.out],
             ["--onnxrt"],
             ["--trt"],

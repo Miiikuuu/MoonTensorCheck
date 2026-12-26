@@ -26,6 +26,7 @@ Expect `batches=4` and `reused=false` for the first build, then `batches=0` and 
 ### Inputs and constraints
 
 - Supply `--calibration-data FILE_OR_DIR` or reuse `--load-inputs`. Visible JSON, NPY and NPZ files in a directory are read in filename order. NPY uses the name `array`. Without a dataset, generation uses `--seed`, `--iterations` and range options. Use `--calibration-data` on `run` to keep calibration and evaluation feeds separate.
+- `convert --int8` accepts a [trusted input script](INPUT_SCRIPTS.md#english) with `--data-loader-script FILE.py[:FUNC]`. Use one input source and a new cache path. When calibration and inference share a script, `run` evaluates it once and reuses the saved samples.
 - Execution inputs must match the last optimization profile's optimum dimensions. For shape inputs provide the optimum values. Non-index inputs are packed as FP32. INT32, INT64 and bool are preserved. The [MoonBit feed](../backend/trt/calibration.mbt) retains the packed batches in host memory for the synchronous build. Device buffers are reused between batches.
 - The default `IInt8EntropyCalibrator2` is interchangeable with Polygraphy's default. Set `--calibration-base-class` to `IInt8MinMaxCalibrator`, `IInt8EntropyCalibrator` or `IInt8LegacyCalibrator` for other algorithms. Legacy accepts `--quantile` and `--regression-cutoff`, both defaulting to 0.5.
 - Keep an existing cache only for the same SDK, algorithm, network, profile and representative data. The CLI validates the header, scale syntax and input names. The cache cannot prove that weights or data stayed the same. Choose a new path to recalibrate. Calibration caches, timing caches and tactic replays have different formats.
@@ -55,6 +56,7 @@ python examples/trt/calibration.py target/int8/sample.onnx
 ### 输入与限制
 
 - 用 `--calibration-data 文件或目录` 提供校准集，也可复用 `--load-inputs`。目录下的非隐藏 JSON、NPY 和 NPZ 按文件名顺序读取，NPY 的张量名为 `array`。省略数据集时按 `--seed`、`--iterations` 和取值范围生成数据。在 `run` 中可用 `--calibration-data` 将校准集与评测集分开。
+- `convert --int8` 支持通过 `--data-loader-script FILE.py[:FUNC]` 指定[可信脚本](INPUT_SCRIPTS.md#简体中文)。只选一个数据源，并使用新的缓存路径。若校准与推理共用脚本，`run` 只调用一次脚本，两阶段读取同一份样本。
 - 普通输入的尺寸应匹配最后一组优化配置的最优形状，形状张量应提供该配置的最优值。非索引输入按 FP32 打包，INT32、INT64 和布尔类型保持原样。[MoonBit 接口](../backend/trt/calibration.mbt)在同步构建期间将各批次的打包数据保留在主机内存中，显存按输入跨批复用。
 - 默认使用与 Polygraphy 一致的 `IInt8EntropyCalibrator2`。用 `--calibration-base-class` 可选 `IInt8MinMaxCalibrator`、`IInt8EntropyCalibrator` 或 `IInt8LegacyCalibrator`。Legacy 额外支持 `--quantile` 和 `--regression-cutoff`，默认均为 0.5。
 - 仅在 SDK、算法、网络、配置和代表性数据保持一致时复用缓存。工具会检查缓存头、缩放值格式与输入名称。缓存无法证明权重和数据保持不变，重新校准请使用新路径。校准缓存、计时缓存和策略回放文件的格式各不相同。

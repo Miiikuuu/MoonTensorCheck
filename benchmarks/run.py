@@ -29,6 +29,7 @@ MODES = (
     "snr",
     "topk",
     "runs",
+    "validate",
     "generate",
 )
 SUITE = "float64-v1"
@@ -110,6 +111,8 @@ def compare(directory, size, repeats, mode, paths=(), fmt="json"):
         matches = native["indices"] == reference["indices"]
     elif mode == "generate":
         matches = native["values"] == reference["values"]
+    elif mode == "validate":
+        matches = native["passed"] is True and reference["passed"] is True
     else:
         matches = native["passed"] == reference["passed"] and all(
             math.isclose(native[key], reference[key], rel_tol=2e-14) for key in keys
@@ -197,7 +200,9 @@ def main():
             parser.error("incompatible benchmark suite")
         previous = {(r["size"], r["case"]): r["native"] for r in old["rows"]}
     subprocess.run(
-        ["moon", "build", "benchmarks", "--release", "--deny-warn"], cwd=ROOT, check=True
+        ["moon", "build", "-j", "1", "benchmarks", "--release", "--deny-warn"],
+        cwd=ROOT,
+        check=True,
     )
     rows = []
     print(

@@ -114,6 +114,69 @@ async fn input_replay(
 }
 
 ///|
+// Later isolated runners always replay saved feeds, even when the first
+// runner received its inputs from a generator or a Python script.
+priv enum FeedSource {
+  Generated(@mtc.DataLoader)
+  Saved(Replay[@mtc.Tensors])
+  Scripted(ScriptRows)
+}
+
+///|
+async fn FeedSource::open(
+  options : InferenceOptions,
+  runner : @base.Runner,
+  paths : ArrayView[String],
+) -> FeedSource {
+  FeedSource::create(
+    options.generation,
+    options.input_script,
+    runner.input_metadata(),
+    paths,
+  )
+}
+
+///|
+async fn FeedSource::create(
+  generation : Generation,
+  script : InputScript?,
+  metadata : @mtc.TensorMetadata,
+  paths : ArrayView[String],
+) -> FeedSource {
+  if !paths.is_empty() {
+    Saved(input_replay(paths))
+  } else if script is Some(spec) {
+    Scripted(ScriptRows::open(spec))
+  } else {
+    Generated(generation.loader(metadata))
+  }
+}
+
+///|
+fn FeedSource::close(self : FeedSource) -> Unit {
+  match self {
+    Generated(_) => ()
+    Saved(reader) => reader.close()
+    Scripted(rows) => rows.reader.close()
+  }
+}
+
+///|
+async fn FeedSource::next(
+  self : FeedSource,
+  index : Int32,
+) -> (@mtc.Tensors, Bool) {
+  match self {
+    Generated(loader) => (loader.sample(index), index + 1 < loader.length())
+    Scripted(rows) => rows.next()
+    Saved(reader) => {
+      let row = reader.next()
+      (row, reader.more())
+    }
+  }
+}
+
+///|
 async fn output_replay(path : String) -> Replay[@mtc.RunResults] {
   // Validate names per source before joining. Otherwise one file could lose
   // a runner while its neighbor gains the same name, hiding a layout change.
@@ -193,14 +256,17 @@ async fn load_inputs(paths : ArrayView[String]) -> @mtc.DataLoaderCache {
 }
 
 ///|
-async fn append_saved_outputs(
-  runs : @mtc.RunResults,
+async fn load_results(
   paths : ArrayView[String],
+  live? : @mtc.RunResults,
 ) -> @mtc.RunResults {
-  if paths.is_empty() {
-    return runs
+  let sources = []
+  if live is Some(runs) {
+    if paths.is_empty() {
+      return runs
+    }
+    sources.push(runs)
   }
-  let sources = [runs]
   for path in paths {
     let reader = output_replay(path)
     defer reader.close()
@@ -210,5 +276,9 @@ async fn append_saved_outputs(
     }
     sources.push(@mtc.concat_runs(batches))
   }
-  @mtc.join_runs(sources)
+  if sources.length() == 1 {
+    sources[0]
+  } else {
+    @mtc.join_runs(sources)
+  }
 }

@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Run unit tests and build native CLI
         run: |
-          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/trt/bridge.c backend/pluginref/normalize.c internal/worker/*.c
+          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/ascend/acl.c backend/trt/bridge.c backend/pluginref/normalize.c internal/worker/*.c
           bash tests/native/check.sh
           moon test --deny-warn
           moon test --release --deny-warn
@@ -54,22 +54,24 @@ jobs:
       - name: Check Python examples and tests
         run: |
           python -m pip install -r tests/requirements.txt
-          ruff check benchmarks examples tests backend internal
-          ruff format --check benchmarks examples tests backend internal
+          ruff check benchmarks examples tests backend internal data
+          ruff format --check benchmarks examples tests backend internal data
       - name: Reproduce fixtures and compare with Polygraphy
         run: |
           python examples/generate.py
           git diff --exit-code -- examples
           python -m unittest discover -s tests -p 'test_*.py' -v
           python benchmarks/trt_layout.py --repeats 1
+          python benchmarks/plots.py --sides 64 --repeats 1
       - name: Smoke test benchmark parity without timing thresholds
         run: |
           python benchmarks/run.py --sizes 4096 --repeats 2 --formats json npy npz compressed polygraphy
-          python benchmarks/compare_trials.py --modes layout median quantile --sides 16 --sizes 65537 --repeats 2 --trials 1
+          python benchmarks/compare_trials.py --modes layout median quantile validate --sides 16 --sizes 65537 --repeats 2 --trials 1
           python benchmarks/streaming.py --size 4096 --count 3 --repeats 1
           python benchmarks/streaming.py --inputs --size 8192 --count 4 --repeats 1
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1
           python benchmarks/multiple.py --size 8192 --count 4 --repeats 1 --split-runners
+          python benchmarks/multiple.py --size 8192 --count 4 --repeats 1 --split-runners --validate
 
   onnxruntime:
     runs-on: ubuntu-latest
@@ -96,9 +98,27 @@ jobs:
         run: |
           moon build --release --deny-warn
           python -m unittest discover -s tests/backends -v
+          python benchmarks/onnx_cases.py --size 1024 --counts 2 8 --repeats 1
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
+      - name: Run the pinned ONNX Runtime MNIST example and replay offline
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+          example=examples/integrations/onnxruntime-mnist/run.py
+          work=$(mktemp -d)
+          python "$example" --mtc "$cli" --work "$work"
+          python "$example" --mtc "$cli" --work "$work" --offline > "$work/offline.log"
+          cat "$work/offline.log"
+          cmp "$work"/run-*/reports/summary.json
+          run=$(sed -n '1s/^Run directory: //p' "$work/offline.log")
+          python "$(dirname "$example")/verify_native.py" --mtc "$cli" --run "$run" --output "$work/native"
+          python -I -B "$(dirname "$example")/verify_roundtrip.py" --mtc "$cli" --run "$run" --compare-polygraphy
 
   frameworks:
     runs-on: ubuntu-latest

@@ -3,7 +3,10 @@
 ///|
 let inspect_usage =
   #|Usage: moontensorcheck inspect data FILE|DIR [-a] [--histogram] [-s] [-n N] [--line-width N] [--json]
-  #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx] [--json]
+  #|       moontensorcheck inspect runtime [--cuda | --trt | --rtx | --ascend] [--json]
+  #|       moontensorcheck inspect board --ascend --npu-id N [--chip-id N] [--require-healthy] [--json]
+  #|       moontensorcheck inspect model MODEL.om [--device N] [--ascend-raw-names] [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
   #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--save-visual FILE.html] [--json]
   #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
   #|       moontensorcheck inspect model MODEL.onnx|REPORT.json --trt --save-visual FILE.html [--json]
@@ -23,8 +26,27 @@ let inspect_usage =
 
 ///|
 async fn inspect_command(args : ArrayView[String]) -> Int32 {
+  if args is ["board", .. rest] &&
+    !rest.contains("-h") &&
+    !rest.contains("--help") {
+    return inspect_ascend_board(rest)
+  }
   if !args.is_empty() && args[0] is ("tactics" | "diff-tactics") {
     return inspect_tactics(args)
+  }
+  if args is ["runtime", .. flags] && flags.contains("--ascend") {
+    guard flags is ["--ascend"] ||
+      flags is ["--ascend", "--json"] ||
+      flags is ["--json", "--ascend"] else {
+      raise @mtc.InvalidInput(inspect_usage)
+    }
+    let info = @ascend.runtime()
+    if flags.contains("--json") {
+      println(@json.to_json(info).stringify())
+    } else {
+      println("AscendCL \{info.soc} devices \{info.device_count}")
+    }
+    return 0
   }
   if args is ["runtime", .. flags] && flags.contains("--cuda") {
     guard flags is ["--cuda"] ||

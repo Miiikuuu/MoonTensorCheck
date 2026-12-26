@@ -328,9 +328,9 @@ class MultipleCriteria(unittest.TestCase):
             (ROOT / "docs/MULTI_COMPARE.md").read_text(encoding="utf8").split("## 简体中文\n")
         )
         self.assertEqual(blocks(english), blocks(chinese))
-        commands, ranking = blocks(english, "sh")
+        commands, joint, ranking = blocks(english, "sh")
         reports = []
-        for line in [*commands.splitlines(), *ranking.splitlines()]:
+        for line in [*commands.splitlines(), joint, *ranking.splitlines()]:
             prefix = "moon run cmd/moontensorcheck -- "
             self.assertTrue(line.startswith(prefix))
             args = shlex.split(line.removeprefix(prefix))
@@ -338,7 +338,10 @@ class MultipleCriteria(unittest.TestCase):
             result = invoke(*args)
             self.assertEqual(result.returncode, 0, result.stderr)
             reports.append(json.loads(result.stdout, parse_constant=self.fail))
-        first, updated, inspected, ranked = reports
+        first, updated, inspected, combined, ranked = reports
+        self.assertTrue(combined["passed"])
+        self.assertEqual(len(combined["validation"]["checks"]), 9)
+        self.assertEqual(combined["accuracy"]["criteria"], ["simple", "l2"])
         self.assertEqual(ranked["criteria"], ["indices", "simple", "l2"])
         self.assertTrue(ranked["passed"])
         self.assertTrue(first["passed"] and updated["passed"])
@@ -370,7 +373,7 @@ class MultipleCriteria(unittest.TestCase):
             [*DISTANCE, "--metric", "l2"],
             [*DISTANCE, "--atol", "1"],
             [*DISTANCE, "--top-k", "1"],
-            [*DISTANCE, "--validate"],
+            [*DISTANCE, "--validate", "--check-average", "--fail-fast"],
             [*DISTANCE, "--l2-threshold"],
             [*DISTANCE, "--l2-threshold", "-1"],
             [*DISTANCE, "--l2-threshold", "a:NaN"],

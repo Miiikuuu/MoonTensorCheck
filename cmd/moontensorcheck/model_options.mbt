@@ -3,13 +3,19 @@
 ///|
 let model_usage =
   #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
+  #|  --atc                          Read the OM build target without loading AscendCL
   #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime
   #|  --list-unbounded-dds            List unbounded controls of data-dependent sizes
   #|  --save-visual FILE.html         Save a standalone interactive graph
   #|  --external-data-dir DIR         Load external weights relative to DIR
   #|       moontensorcheck run MODEL.onnx... [--onnxrt] [--name RUNNER]...
+  #|       moontensorcheck run [MODEL.onnx] MODEL.om [--device N]
+  #|  --ascend-raw-names              Keep ATC node:slot: prefixes on OM outputs
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck run --load-outputs REFERENCE CANDIDATE... [comparison options]
+  #|  --gen-script FILE.py | -        Generate a Python replay script and exit (--gen)
+  #|                                 Set MTC_CLI at replay time or put moontensorcheck on PATH
   #|  --trt                           Build and run with TensorRT (see convert --convert-to trt --help)
   #|  --mark-debug NAME...           Add intermediate outputs in TensorRT builds
   #|  --debug-tensor-limit SIZE      Per-iteration TensorRT debug bytes, 8M by default
@@ -36,7 +42,7 @@ let model_usage =
   #|  --provider cpu|cuda|tensorrt    ONNX Runtime provider (default cpu)
   #|  Repeat --provider for one model or supply one per model, in order.
   #|  --no-cpu-fallback              Require GPU providers to handle all nodes
-  #|  --device N --threads N          GPU device and CPU intra-op thread count
+  #|  --device N --threads N          Logical GPU/NPU device and CPU intra-op thread count
   #|  --optimization LEVEL           disabled, basic, extended or all
   #|  --onnx-outputs NAME...         Select tensor names or wildcard patterns
   #|  --trt-outputs NAME...          Select outputs on a parsed TensorRT network
@@ -48,23 +54,35 @@ let model_usage =
   #|  --onnx-exclude-outputs N...    Drop outputs by name or pattern
   #|  --set-unbounded-dds-upper-bound [NAME:]N...   Clip ONNX size controls in memory
   #|  --fp-to-fp16                  Lower eligible FP32 operators before execution
-  #|  --load-inputs FILE_OR_DIR      Replay existing inputs instead of generating them
+  #|  --load-inputs PATH...          Replay feed files and directories in order
+  #|  --data-loader-script FILE.py[:FUNC]  Use a trusted Python input factory (default load_data)
+  #|  --iters N --val-range [NAME:][LOW,HIGH]...   Generate inputs
+  #|  --data-loader-backend-module numpy|torch    CPU sampling (torch floats in [0,1))
   #|  --load-outputs PATH...         Compare saved results side by side, optionally after live runners
   #|  --load-results PATH...         Alias for --load-outputs. Place model paths first.
   #|  --load-input-data, --save-input-data, --save-results are accepted aliases.
   #|  --warm-up N                    Unrecorded calls using the first input
-  #|  --save-inputs FILE --save-outputs FILE   Create new JSON documents
+  #|  --save-inputs PATH --save-outputs PATH   New .json file or extensionless directory
+  #|  --save-input-blob [DIR]         Write <iteration>/<name>.bin, default current directory
   #|  --polygraphy                    Write NumPy-backed inputs and outputs
+  #|  --sequential-runners            Run each model on cached feeds in turn (default)
+  #|  --use-subprocess                Run one live runner per process, using temporary storage
+  #|  --subprocess-timeout SECONDS    Limit the lifetime of each isolated runner
   #|  --stream                        Keep all models active and save to directories
   #|  --metric lpips --lpips-model FILE   Compare image outputs on CPU
   #|Generation accepts the options of data generate. One runner returns outputs.
   #|  --postprocess [NAME:]top-K[,axis=N]...   Rank outputs after saving raw model values
   #|  --compare NAME...   Apply multiple criteria to the same outputs, e.g. simple distance_metrics
-  #|Multiple runners accept --runs comparison options. Use --validate to check values.
+  #|  --save-heatmaps DIR             Save error maps for the simple comparison
+  #|  --save-error-metrics-plot DIR   Plot errors against reference magnitude
+  #|  --validate                      Check for NaN, add --check-inf to require finite values
+  #|  --validate --compare NAME...    Require finite values and accuracy on the same samples
+  #|Multiple runners accept --runs comparison options.
 
 ///|
 priv struct BackendOptions {
   providers : Array[String]
+  mut raw_om_names : Bool
   mut no_cpu_fallback : Bool
   mut device : Int32?
   mut threads : Int32?
@@ -75,6 +93,7 @@ priv struct BackendOptions {
 fn BackendOptions::new() -> BackendOptions {
   {
     providers: [],
+    raw_om_names: false,
     no_cpu_fallback: false,
     device: None,
     threads: None,
@@ -90,6 +109,10 @@ fn BackendOptions::consume(
 ) -> Int32 raise @mtc.InputError {
   match args[i] {
     "--onnxrt" => return i + 1
+    "--ascend-raw-names" if !self.raw_om_names => {
+      self.raw_om_names = true
+      return i + 1
+    }
     "--provider" if i + 1 < args.length() => self.providers.push(args[i + 1])
     "--no-cpu-fallback" => {
       self.no_cpu_fallback = true
@@ -108,13 +131,14 @@ fn BackendOptions::consume(
 fn BackendOptions::options(
   self : BackendOptions,
   index~ : Int32 = 0,
+  with_npu~ : Bool = false,
 ) -> @onnxrt.Options raise @mtc.InputError {
   let provider = match self.providers {
     [] => "cpu"
     [single] => single
     values => values[index]
   }
-  let device = if self.providers.length() > 1 &&
+  let device = if (with_npu || self.providers.length() > 1) &&
     provider.to_lower() is ("cpu" | "cpuexecutionprovider") {
     0
   } else {
@@ -131,6 +155,13 @@ fn BackendOptions::options(
 
 ///|
 async fn inspect_model(args : ArrayView[String]) -> Int32 {
+  if args.contains("--atc") {
+    if args.contains("--help") || args.contains("-h") {
+      println(model_usage)
+      return 0
+    }
+    return inspect_om_compilation(args)
+  }
   if (args.contains("--pyt") || args.contains("--tf")) &&
     !args.contains("--help") &&
     !args.contains("-h") {
@@ -170,6 +201,19 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
     }
   }
   guard path is Some(file) else { raise @mtc.InvalidInput(model_usage) }
+  if om_path(file) {
+    guard backend.providers.is_empty() &&
+      !backend.no_cpu_fallback &&
+      backend.threads is None &&
+      backend.optimization is None &&
+      !args.contains("--onnxrt") else {
+      raise @mtc.InvalidInput("ONNX Runtime options cannot inspect a .om model")
+    }
+    return inspect_om(file, backend, metadata, json)
+  }
+  guard !backend.raw_om_names else {
+    raise @mtc.InvalidInput("--ascend-raw-names requires a .om model")
+  }
   guard backend.providers.length() <= 1 else {
     raise @mtc.InvalidInput("inspect accepts a single --provider")
   }
@@ -199,14 +243,15 @@ async fn inspect_model(args : ArrayView[String]) -> Int32 {
 
 ///|
 priv struct InferenceOptions {
-  runners : Array[@base.Runner]
+  plan : RunnerPlan
   generation : Generation
+  input_script : InputScript?
   load_inputs : Array[String]
   load_outputs : Array[String]
-  save_inputs : String?
-  save_outputs : String?
-  polygraphy : Bool
+  capture : RunCapture
   streaming : Bool
+  isolated : Bool
+  subprocess_timeout : Int32?
   warm_up : Int32
   compare : Options
   mode : RunOptions
@@ -220,6 +265,7 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     | "--check-inf"
     | "--no-check-nan"
     | "--equal-inf"
+    | "--infinities-compare-equal"
     | "--no-shape-check"
     | "--fail-fast"
     | "--check-average"
@@ -227,30 +273,19 @@ fn comparison_arity(arg : String) -> Int32 raise @mtc.InputError {
     "--metric"
     | "--match-outputs"
     | "--lpips-model"
-    | "--threshold"
     | "--top-k"
     | "--axis"
-    | "--index-tolerance"
-    | "--atol"
-    | "--rtol"
-    | "--check-error-stat"
-    | "--error-quantile"
+    | "--save-heatmaps"
+    | "--save-error-metrics-plot"
     | "--save-accuracy-results" => 1
-    "--pair"
-    | "--match-output"
-    | "--threshold-for"
-    | "--atol-for"
-    | "--rtol-for"
-    | "--check-error-stat-for"
-    | "--error-quantile-for"
-    | "--index-tolerance-for" => 2
+    "--pair" | "--match-output" => 2
     _ => raise @mtc.InvalidInput("unknown or incomplete run option: \{arg}")
   }
 }
 
 ///|
-// Saved sources are separate runner columns. Keep the previous option-first
-// spelling for live models with recognized ONNX and engine extensions.
+// Saved inputs extend the sample sequence. Saved outputs add runners.
+// Also accept a trailing model path after the first file.
 fn saved_paths(
   args : ArrayView[String],
   i : Int32,
@@ -258,14 +293,19 @@ fn saved_paths(
 ) -> Int32 raise @mtc.InputError {
   let end = list_end(args, i + 1)
   guard end > i + 1 else {
-    raise @mtc.InvalidInput("\{args[i]} expects saved results")
+    raise @mtc.InvalidInput("\{args[i]} expects at least one path")
   }
   for j in (i + 1)..<end {
     let path = args[j]
     guard !path.is_blank() && !path.has_prefix("-") else {
-      raise @mtc.InvalidInput("invalid saved output path for \{args[i]}")
+      raise @mtc.InvalidInput("invalid path for \{args[i]}")
     }
-    if j > i + 1 && (path.to_lower().has_suffix(".onnx") || engine_path(path)) {
+    if j > i + 1 &&
+      (
+        path.to_lower().has_suffix(".onnx") ||
+        engine_path(path) ||
+        om_path(path)
+      ) {
       return j
     }
     destinations.push(path)
@@ -274,7 +314,10 @@ fn saved_paths(
 }
 
 ///|
-async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
+async fn parse_inference(
+  argv : ArrayView[String],
+  script? : String,
+) -> InferenceOptions {
   let (files, raw) = graph_files(argv, writable=false)
   let args = raw[:]
   let paths = []
@@ -286,12 +329,17 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   let mut omitted = None
   let mut by_type = None
   let names = []
+  let mut input_script = None
   let load_inputs = []
   let load_outputs = []
   let mut save_inputs = None
   let mut save_outputs = None
+  let mut save_blobs = None
   let mut polygraphy = false
   let mut streaming = false
+  let mut sequential = false
+  let mut isolated = false
+  let mut subprocess_timeout = None
   let mut warm = None
   let backend = BackendOptions::new()
   let trt = TrtArgs::new()
@@ -344,15 +392,44 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "--pluginref" if !pluginref => pluginref = true
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
+      "--sequential-runners" => sequential = true
+      "--use-subprocess" => isolated = true
+      "--subprocess-timeout" => {
+        let seconds = integer_option(args, i, subprocess_timeout)
+        guard seconds > 0 && seconds <= @int.MAX_VALUE / 1000 else {
+          raise @mtc.InvalidInput(
+            "--subprocess-timeout needs 1 to 2147483 seconds",
+          )
+        }
+        subprocess_timeout = Some(seconds)
+        continue i + 2
+      }
       "--warm-up" => {
         warm = Some(integer_option(args, i, warm))
         continue i + 2
       }
       "--load-outputs" | "--load-results" =>
         continue saved_paths(args, i, load_outputs)
+      "--load-inputs" | "--load-input-data" =>
+        continue saved_paths(args, i, load_inputs)
+      "--data-loader-script" => {
+        input_script = Some(input_script_option(args, i, input_script))
+        continue i + 2
+      }
+      "--save-input-blob" => {
+        guard save_blobs is None else {
+          raise @mtc.InvalidInput("duplicate --save-input-blob")
+        }
+        if i + 1 < args.length() && !args[i + 1].has_prefix("-") {
+          guard !args[i + 1].is_blank() else {
+            raise @mtc.InvalidInput("empty --save-input-blob directory")
+          }
+          save_blobs = Some(args[i + 1])
+          continue i + 2
+        }
+        save_blobs = Some(".")
+      }
       "--name"
-      | "--load-inputs"
-      | "--load-input-data"
       | "--save-inputs"
       | "--save-input-data"
       | "--save-results"
@@ -363,7 +440,6 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         }
         match args[i] {
           "--name" => names.push(value)
-          "--load-inputs" | "--load-input-data" => load_inputs.push(value)
           "--save-inputs" | "--save-input-data" if save_inputs is None =>
             save_inputs = Some(value)
           "--save-outputs" | "--save-results" if save_outputs is None =>
@@ -418,10 +494,12 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   }
   if models.is_empty() {
     guard load_inputs.is_empty() &&
+      input_script is None &&
       generation.is_empty() &&
       warm is None &&
       save_inputs is None &&
       save_outputs is None &&
+      save_blobs is None &&
       !polygraphy else {
       raise @mtc.InvalidInput(
         "input, warm-up and raw save options require a live runner",
@@ -433,7 +511,24 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "--load-inputs cannot be combined with input generation",
     )
   }
+  guard input_script is None ||
+    (load_inputs.is_empty() && generation.is_empty()) else {
+    raise @mtc.InvalidInput(
+      "choose one of --data-loader-script, --load-inputs or input generation",
+    )
+  }
   let warm_up = warm.unwrap_or(0)
+  guard isolated || subprocess_timeout is None else {
+    raise @mtc.InvalidInput("--subprocess-timeout requires --use-subprocess")
+  }
+  guard !isolated || (!models.is_empty() && !streaming) else {
+    raise @mtc.InvalidInput(
+      "--use-subprocess requires a live runner and cannot be combined with --stream",
+    )
+  }
+  guard !(streaming && sequential) else {
+    raise @mtc.InvalidInput("choose either --stream or --sequential-runners")
+  }
   guard warm_up >= 0 && !(streaming && warm_up > 0) else {
     raise @mtc.InvalidInput(
       "warm-up must be non-negative and is unavailable while streaming",
@@ -459,31 +554,70 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
   guard !(models.length() == 1 &&
     load_outputs.is_empty() &&
     explicit &&
-    !mode.validate) else {
+    !(mode.checks is ValidateOnly)) else {
     raise @mtc.InvalidInput(
       "accuracy comparison requires two runners or --load-outputs",
     )
   }
-  let destinations = Map([])
-  for
-    option in [
-      save_inputs,
-      save_outputs,
+  let capture = RunCapture::{
+    inputs: save_inputs,
+    outputs: save_outputs,
+    blobs: save_blobs,
+    polygraphy,
+  }
+  let sources = if input_script is Some(loader) {
+    [loader.path]
+  } else {
+    load_inputs
+  }
+  if script is Some(target) {
+    // Check provider names and numeric ranges even when no runtime is loaded.
+    for i, spec in selected {
+      if spec.kind is Ort {
+        ignore(
+          backend.options(index=i, with_npu=selected.any(s => s.kind is Ascend)),
+        )
+      }
+    }
+    if target != "-" {
+      let output = @path.Path(target).resolve().to_string()
+      for path in [..models, ..sources, ..load_outputs] {
+        guard output != @path.Path(path).resolve().to_string() else {
+          raise @mtc.InvalidInput(
+            "script destination conflicts with a source: \{path}",
+          )
+        }
+      }
+    }
+  }
+  let plot_dirs = if compare.plots is Some(capture) {
+    if script is None {
+      capture.check_paths(mode.save_accuracy)
+    }
+    capture.directories()
+  } else {
+    []
+  }
+  capture.check_paths(
+    sources,
+    load_outputs,
+    [
+      if script == Some("-") {
+        None
+      } else {
+        script
+      },
       mode.save_accuracy,
+      ..plot_dirs,
       trt.values.get("--save-engine"),
       rtx.values.get("--save-runtime-cache"),
       trt.values.get("--save-timing-cache"),
       trt.values.get("--calibration-cache"),
       trt.values.get("--save-tactics"),
-    ] {
-    if option is Some(path) {
-      let resolved = @path.Path(path).resolve().to_string()
-      guard !destinations.contains(resolved) else {
-        raise @mtc.InvalidInput("duplicate output destination: \{path}")
-      }
-      destinations[resolved] = true
-    }
-  }
+    ],
+    streaming,
+    check_existing=script is None,
+  )
   // In a mixed run each parser has its own output namespace. An ONNX
   // intermediate may have no declared type until ORT infers it. Keep
   // those extra ports out of the graph parsed by TensorRT, while still
@@ -500,9 +634,7 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
       "combining ONNX and TensorRT output selectors requires an ONNX runner",
     )
   }
-  let prepared = Map([])
-  let trt_graphs = if separate_outputs { Map([]) } else { prepared }
-  if marked is Some(_) ||
+  let edits = if marked is Some(_) ||
     bounds is Some(_) ||
     half ||
     omitted is Some(_) ||
@@ -513,94 +645,40 @@ async fn parse_inference(argv : ArrayView[String]) -> InferenceOptions {
         "save ONNX edits to a file before building a TensorRT-RTX engine",
       )
     }
-    guard paths.any(path => !engine_path(path)) else {
+    guard paths.any(path => !engine_path(path) && !om_path(path)) else {
       raise @mtc.InvalidInput("ONNX graph options require an ONNX model")
     }
-    for path in paths {
-      if engine_path(path) || prepared.contains(path) {
-        continue
-      }
-      let source = load_graph(path, directory?=files.directory)
-      let model = if bounds is Some(limits) {
-        source.set_upper_bound(limits)
-      } else {
-        source
-      }
-      let graph = if half { half_graph(model) } else { model }
-      if separate_outputs &&
-        (bounds is Some(_) || half || files.directory is Some(_)) &&
-        selected.any(s => s.path == path && s.kind is Trt) {
-        trt_graphs[path] = graph.serialize()
-      }
-      if marked is None && omitted is None && by_type is None {
-        prepared[path] = graph.serialize()
-        continue
-      }
-      let keys = graph.select_outputs(
-        names?=marked,
-        types?=by_type,
-        exclude?=omitted,
-      )
-      prepared[path] = graph.mark_outputs(keys, allow_untyped=true).serialize()
-    }
+    Some(GraphEdits::{
+      marked,
+      bounds,
+      half,
+      omitted,
+      by_type,
+      separate_outputs,
+    })
+  } else {
+    None
   }
-  let runners = []
-  for i, path in models {
-    let kind = selected[i].kind
-    let prefix = kind.prefix()
-    let name = if names.is_empty() { "\{prefix}-\{i}" } else { names[i] }
-    if kind is Pyt {
-      runners.push(@pyt.runner(frameworks.torch(path), name~))
-    } else if kind is Tf {
-      runners.push(@tf.runner(frameworks.tensorflow(path), name~))
-    } else if kind is PluginRef {
-      let model = match prepared.get(path) {
-        Some(bytes) => @onnx.parse(bytes)
-        None => load_graph(path, directory?=files.directory)
-      }
-      runners.push(@pluginref.runner(model, name~))
-    } else if kind is Rtx {
-      runners.push(
-        rtx.runner(path, name, trt, backend.device, generation.shapes),
-      )
-    } else if kind is Trt {
-      let settings = trt.settings(backend.device)
-      let source : @trt.Source = match trt_graphs.get(path) {
-        None => File(path)
-        Some(bytes) => Memory(bytes)
-      }
-      let engine = if !engine_path(path) {
-        let result = trt.build_engine(
-          source,
-          settings,
-          generation,
-          trt.values.get("--save-engine"),
-          inputs=load_inputs,
-        )
-        @trt.Source::Memory(result.engine)
-      } else {
-        source
-      }
-      runners.push(@trt.runner(engine, name~, settings~))
-    } else {
-      let model : @onnxrt.Model = match prepared.get(path) {
-        None => File(path)
-        Some(bytes) => Memory(bytes)
-      }
-      runners.push(
-        @onnxrt.runner(model, name~, settings=backend.options(index=i)),
-      )
-    }
+  let plan = RunnerPlan::{
+    selected,
+    names,
+    frameworks,
+    directory: files.directory,
+    backend,
+    trt,
+    rtx,
+    edits,
   }
   {
-    runners,
+    plan,
     generation,
+    input_script,
     load_inputs,
     load_outputs,
-    save_inputs,
-    save_outputs,
-    polygraphy,
+    capture,
     streaming,
+    isolated,
+    subprocess_timeout,
     warm_up,
     compare,
     mode,

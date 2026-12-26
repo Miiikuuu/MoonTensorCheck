@@ -6,6 +6,7 @@
   const details = get('details');
   const buttons = document.querySelectorAll('.node');
   try {
+    check(window.innerWidth === 480 && window.innerHeight === 750, 'test viewport size');
     check(buttons.length === 4, 'one node per layer');
     check(get('links').querySelectorAll('path').length === 1, 'no ambiguous links');
     check(!get('unexpected'), 'model text parsed as markup');

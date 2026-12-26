@@ -6,6 +6,11 @@ let data_usage =
   #|  generate METADATA -o OUTPUT   Generate reproducible model inputs
   #|  adapt METADATA INPUT -o FILE  Adapt cached inputs for another runner
   #|  metadata FILE -o SPEC         Infer metadata from a sample
+  #|  import-onnx CASE_OR_ROOT -o DIR [--model FILE] [--polygraphy]
+  #|      Read numbered TensorProto test cases into input and reference directories
+  #|  export-onnx INPUT -o DIR [--expected RESULTS [--runner I]] [--model FILE] [--copy-model]
+  #|      Restore numbered test cases. Only --copy-model includes model.onnx.
+  #|      --model checks tensor names, dtypes, ranks and shared dimensions.
   #|  check METADATA INPUT...       Check every feed against the metadata
   #|  convert   Read or write MoonTensorCheck and Polygraphy data
   #|  split     Write one JSON file per sample in a new or empty directory
@@ -16,13 +21,12 @@ let data_usage =
   #|  --runner I      Select an output runner for conversion (zero-based)
   #|  --iteration I   Extract a single sample during conversion
   #|  --overwrite     Allow later tensors to replace earlier names during merge
-  #|Files must be new. Output directories must be new or empty.
+  #|Files and ONNX case directories must be new. Other directories may be empty.
   #|Use data generate --help for input options. --overwrite only affects tensor names.
 
 ///|
 async fn load_data(path : String, feed~ : Bool = false) -> @mtc.Dataset {
-  let lower = path.to_lower()
-  if lower.has_suffix(".npy") || lower.has_suffix(".npz") {
+  if binary_tensor_file(path) {
     return Outputs(load(path))
   }
   try {
@@ -57,7 +61,7 @@ async fn save_data(
   }
   let rows = @mtc.samples(data)
   guard rows.length() == 1 else {
-    raise @mtc.InvalidInput("select one iteration for .npy or .npz output")
+    raise @mtc.InvalidInput("select one iteration for .npy, .npz or .pb output")
   }
   save(path, rows[0])
 }
@@ -90,9 +94,14 @@ async fn prepare_directory(path : String) -> Unit {
 }
 
 ///|
-fn iteration_path(path : String, index : Int32) -> String {
+fn iteration_stem(path : String, index : Int32) -> String {
   let name = index.to_string().pad_start(10, '0')
-  "\{path}/\{name}.json"
+  "\{path}/\{name}"
+}
+
+///|
+fn iteration_path(path : String, index : Int32) -> String {
+  iteration_stem(path, index) + ".json"
 }
 
 ///|
@@ -128,6 +137,9 @@ async fn data_command(args : ArrayView[String]) -> Int32 {
     return 0
   }
   let command = args[0]
+  if command is ("import-onnx" | "export-onnx") {
+    return onnx_cases(args)
+  }
   if command == "check" {
     return check_inputs(args[1:])
   }

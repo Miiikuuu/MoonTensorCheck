@@ -35,8 +35,9 @@ fn Message::tensor_data(
   }
   let out = @buffer.Buffer()
   if dtype is (F32 | F64) {
-    for value in self.all(tag) {
-      let data = match value {
+    for field in self.fields {
+      guard field.tag == tag else { continue }
+      let data = match field.value {
         Blob(bytes) => bytes
         Bits32(bytes) if dtype == F32 => bytes
         Bits64(bytes) if dtype == F64 => bytes
@@ -48,7 +49,7 @@ fn Message::tensor_data(
       out.write_bytesview(data)
     }
   } else {
-    for value in self.integers(tag) {
+    self.each_integer(tag, value => {
       let valid = match dtype {
         I64 | U64 => true
         F16 | BF16 => value >= 0L && value <= 65535L
@@ -63,7 +64,7 @@ fn Message::tensor_data(
         4 => out.write_int_le(value.to_int())
         _ => out.write_int64_le(value)
       }
-    }
+    })
   }
   @mtc.PackedTensor::new(out.to_bytes(), name~, dtype~, shape~)
 }

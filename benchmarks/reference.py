@@ -32,14 +32,23 @@ METRICS = {
 }
 
 
-def inputs(size):
+def reference_array(size):
     # Same exact binary fractions as main.mbt, outside the timed region.
     # Chunk generation so that temporary arrays do not dominate peak RSS.
-    a, b = np.empty(size, dtype=np.float64), np.empty(size, dtype=np.float64)
+    a = np.empty(size, dtype=np.float64)
     for start in range(0, size, 16384):
         stop = min(start + 16384, size)
         i = np.arange(start, stop, dtype=np.int64)
         a[start:stop] = 1.0 + (i * 1877 % 65521) / 65536
+    return a
+
+
+def inputs(size):
+    a = reference_array(size)
+    b = np.empty_like(a)
+    for start in range(0, size, 16384):
+        stop = min(start + 16384, size)
+        i = np.arange(start, stop, dtype=np.int64)
         b[start:stop] = a[start:stop] + (i * 887 % 65519 - 32759) / 4294967296
     return IterationResult({"x": a}, runner_name="reference"), IterationResult(
         {"x": b}, runner_name="actual"
@@ -84,6 +93,27 @@ def topk(size, repeats):
     return {
         "samples_ms": samples,
         "indices": result["x"].tolist(),
+        "numpy": np.__version__,
+        "polygraphy": polygraphy.__version__,
+    }
+
+
+def validate(size, repeats):
+    runs = RunResults()
+    runs.add([{"x": reference_array(size)}], runner_name="reference")
+    samples = []
+    with G_LOGGER.verbosity(G_LOGGER.CRITICAL):
+        for i in range(repeats + 1):
+            start = time.perf_counter_ns()
+            passed = Comparator.validate(runs, check_inf=True, check_nan=True)
+            elapsed = time.perf_counter_ns() - start
+            if not passed:
+                raise ValueError("expected finite input")
+            if i:
+                samples.append(elapsed / 1e6)
+    return {
+        "samples_ms": samples,
+        "passed": bool(passed),
         "numpy": np.__version__,
         "polygraphy": polygraphy.__version__,
     }
@@ -138,6 +168,8 @@ def generate(size, repeats):
 
 
 def run(size, repeats, mode, *paths):
+    if mode == "validate":
+        return validate(size, repeats)
     if mode == "generate":
         return generate(size, repeats)
     if mode == "runs":

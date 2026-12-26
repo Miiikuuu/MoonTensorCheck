@@ -354,6 +354,33 @@ class OnnxRuntime(unittest.TestCase):
             for result in report["comparisons"]:
                 self.assertEqual(result["pairs"][0]["matched"], 3)
 
+    def test_output_limits_around_live_paths_keep_both_models(self):
+        changed = self.work / "model:2.onnx"
+        changed.write_bytes(self.changed.read_bytes())
+        flags = [
+            "run",
+            "--abs-tol",
+            "0",
+            "y:0.13",
+            self.model,
+            "--rel-tol",
+            "0",
+            changed,
+            "--check-error-stat",
+            "max",
+            "sum:mean",
+            "--iters",
+            "2",
+            "--json",
+        ]
+        for mode in [[], ["--stream"], ["--use-subprocess"]]:
+            with self.subTest(mode=mode):
+                failed = json.loads(self.call(*flags, *mode, status=1))
+                self.assertEqual(failed["first_failure"], "sum")
+                self.assertEqual(failed["pairs"][0]["mismatched"], 2)
+                passed = json.loads(self.call(*flags, *mode, "--atol-for", "sum", "0.26"))
+                self.assertEqual(passed["pairs"][0]["matched"], 2)
+
     def test_multiple_criteria_agree_for_cached_streaming_and_output_replay(self):
         options = [
             "--json",
@@ -490,6 +517,27 @@ class OnnxRuntime(unittest.TestCase):
         check = report["checks"][0]["report"]["checks"][0]
         self.assertEqual((check["inf_count"], check["nan_count"]), (1, 1))
         self.assertTrue(json.loads(self.call(*args, "--no-check-nan"))["passed"])
+
+    def test_joint_run_keeps_raw_outputs_and_replays_the_same_checks(self):
+        model = self.work / "identity.onnx"
+        identities(model, [("x", TensorProto.FLOAT, [2])])
+        feeds = [{"x": np.array([x, 1], dtype=np.float32)} for x in (1, np.inf, 3)]
+        save_json(feeds, str(self.inputs))
+        flags = ["--validate", "--compare", "simple", "--equal-inf", "--json"]
+        for extra in ([], ["--stream"]):
+            path = self.work / "parts" if extra else self.outputs
+            args = ["run", model, model, "--load-inputs", self.inputs, *extra]
+            result = json.loads(self.call(*args, *flags, "--save-outputs", path, status=1))
+            self.assertTrue(result["accuracy"]["passed"])
+            self.assertFalse(result["validation"]["passed"])
+            self.assertEqual(result["validation"]["checks"][2]["iteration"], 1)
+            replay = invoke("run", "--load-outputs", path, *flags)
+            self.assertEqual(replay.returncode, 1, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout), result)
+            ranked = json.loads(self.call(*args, *flags, "--postprocess", "top-1"))
+            self.assertTrue(ranked["passed"])
+        self.call("run", model, *flags, "--save-outputs", self.work / "bad.json", status=2)
+        self.assertFalse((self.work / "bad.json").exists())
 
     def test_indexed_input_and_output_replay(self):
         model = self.work / "identity.onnx"

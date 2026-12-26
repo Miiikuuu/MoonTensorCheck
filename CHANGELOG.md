@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.46.0
+
+- Check [physical Ascend boards](docs/ASCEND.md#check-an-a3-or-950-target) with `inspect board --ascend`. Allow ATC conversion to take a target from `--npu-id` and optional `--chip-id`. Keep the logical runtime device separate.
+- Read an OM file's embedded target with `inspect model MODEL.om --atc`. Reject mismatched SoCs before loading AscendCL. Expose both checks in [MoonBit](backend/ascend/pkg.generated.mbti).
+- Add [MNIST compilation reports and optional mixed BF16](examples/ascend/verify_mnist.py), including target readback and SHA-256 digests. Verify 12 offline builds for A3, 950PR and 950DT. Device inference on those targets is pending.
+
+## 0.45.0
+
+- Add [Huawei Ascend](docs/ASCEND.md#english) as an optional native backend. Compile ONNX to OM with ATC, inspect logical devices and model contracts, run static or discrete batches, and compare with ONNX Runtime or saved outputs.
+- Expose a [packed session](backend/ascend/pkg.generated.mbti) and a lazy runner. Reuse device buffers, validate each actual output shape and preserve caller-owned contexts.
+- Include a [five-iteration device check](examples/ascend/smoke.sh) and a [recorded 910B4 MNIST run](examples/ascend/mnist-910b4.json) with separate score and Top-1 checks. Replay it offline and verify the results with [Polygraphy and NumPy](examples/ascend/check_polygraphy.py).
+
+## 0.44.0
+
+- Add [`data export-onnx`](docs/TENSORPROTO.md#export-an-onnx-test-directory) for feeds and optional references, with runner selection and graph checks. Include a self-contained model only with `--copy-model`.
+- Verify the [MNIST round trip](examples/integrations/onnxruntime-mnist/verify_roundtrip.py) in both native and Polygraphy JSON using the original ONNX Runtime test tool. Check tensor names, shapes, types and bytes.
+
+## 0.43.0
+
+- Add [`data import-onnx`](docs/TENSORPROTO.md#import-a-model-test-directory) for a single case or a numbered suite. Write aligned input and expected-output directories for MoonTensorCheck or Polygraphy. Check anonymous ports, shapes and dtypes against an optional model.
+- Expose `Model::output_metadata()`. Verify dense numeric fixtures with ONNX, ONNX Runtime and the Polygraphy streaming reader. Add an [offline MNIST comparison](docs/TENSORPROTO.md#verify-the-mnist-run) against the original integration reports and a controlled error.
+
+## 0.42.0
+
+- Read and write [standalone ONNX TensorProto files](docs/TENSORPROTO.md#english) with `backend/onnx`. Keep full 64-bit integer payloads in the packed API.
+- Accept a single `.pb` file in the CLI for comparison, conversion, inspection and model replay. Verify 13 numeric and Boolean types against ONNX and replay a live CPU model.
+
+## 0.41.0
+
+- Add [`--save-heatmaps` and `--save-error-metrics-plot`](docs/ERROR_PLOTS.md#english) to simple comparisons. Write standalone SVGs with deterministic numeric filenames, explicit nonfinite counts and reference coordinates.
+- Expose lazy, replayable error views via `compare_stat(on_output=...)`. Use the optional portable `tools/plot` package to render them without a GUI or Python.
+- Compare the plotted values with Polygraphy's renderer inputs. Check the live, isolated, indexed and streaming paths. Include a real [ONNX Runtime MNIST regression](docs/ERROR_PLOTS.md#inspect-the-mnist-regression).
+
+## 0.40.0
+
+- Accept Polygraphy's `[DEFAULT] [NAME:VALUE ...]` syntax for absolute and relative tolerances, error statistics, quantiles and index displacement. Keep the existing `-for NAME VALUE` options. Split on the final colon to preserve tensor port names.
+- Accept `--abs-tol`, `--rel-tol`, `--infinities-compare-equal` and the L2, PSNR, SNR and LPIPS `-tolerance` aliases. Reject duplicate settings across spellings.
+- Exercise standalone files, live sessions, streamed and cached replay, and saved scores. Document the operand order used in [Polygraphy comparisons](docs/PORTING.md#compatibility-and-deliberate-differences).
+
+## 0.39.0
+
+- Feed [trusted Python preprocessing functions](docs/INPUT_SCRIPTS.md#english) to `data generate`, `check lint`, `run` and `convert --int8` with `--data-loader-script FILE.py[:FUNC]`.
+- Import the optional native `data/script` package to pull one batch at a time or validate and cache all remaining inputs. Reuse one snapshot across isolated runners or shared INT8 calibration and inference.
+- Verify real NumPy batches, generator cleanup, replay, errors and script generation. Run the documented commands and compile the public example as a separate MoonBit project.
+
+## 0.38.0
+
+- Generate [NumPy or PyTorch CPU sequences](docs/WORKFLOWS.md#generate-and-reuse-inputs) directly in MoonBit. Add the optional `backend` argument to `data_loader`, with `Numpy` as the default.
+- Accept `--iters`, `--val-range` and `--data-loader-backend-module`. Match Polygraphy 0.53.6's unit interval for Torch floating samples. Verify draw order across precision changes and integer ranges.
+- Add a [local ONNX Runtime integration](examples/integrations/onnxruntime-mnist/README.md#english) using the v0.23.0 CLI. Verify all ten scores per image and detect one controlled change even when the predicted digit stays the same.
+
+## 0.37.0
+
+- Add [run --use-subprocess](docs/BACKENDS.md#isolate-model-processes) and an optional per-runner timeout. Reuse inputs across isolated workers and compare their raw results in the parent.
+- Check staged outputs against Polygraphy, preserve warm-up counts, and test failed loads and cleanup with real CPU sessions.
+
+## 0.36.0
+
+- Use a single ordered comparison for finite values and classify only exceptions. Preserve sample coordinates and counts for every NaN and infinity policy.
+- Add [validation and joint replay benchmarks](benchmarks/README.md#validation-with-four-criteria) with raw measurements. Check verdict and score parity in CI without platform-specific timing limits.
+
+## 0.35.0
+
+- Add [`run --gen-script FILE`](docs/TEMPLATES.md#replay-a-run-command) and `--gen -` to generate Python that replays a native run. Keep each argument literal and forward the CLI exit code.
+- Separate runner planning from loading graphs and building engines. Test import without execution, direct and scripted CPU reports, and pass and fail decisions against scripts generated by Polygraphy.
+
+## 0.34.0
+
+- Write each input as a [raw binary tensor](docs/BACKENDS.md#capture-input-bytes) with `run --save-input-blob [DIR]`. Reuse the tensor serializer and skip warm-up calls. Reject unsafe names and existing iteration directories.
+- Accept several paths after `--load-inputs` or `--load-input-data`. Support `--sequential-runners` and extensionless input and output directories for cached inference. Keep the existing directory semantics of `--stream`.
+- Check for conflicting save paths before model execution. Verify little-endian bytes against NumPy and both Polygraphy runner modes.
+
+## 0.33.0
+
+- Combine [finite-value validation and accuracy](docs/MULTI_COMPARE.md#check-finite-values-and-accuracy-together) with `--validate --compare NAME...`. Check every runner, including those outside selected pairs. Retain separate diagnostics and the original validation-only defaults.
+- Add `evaluate_runs` and `evaluation_stream` for in-memory and batched data. Postprocessing runs once per runner per visited sample.
+- Propagate the Polygraphy CLI return code in reference tests and cover both successful and failing decisions.
+
 ## 0.32.0
 
 - [Compare saved runners side by side](docs/WORKFLOWS.md#compare-separate-result-files) with `run --load-outputs A B` or `--load-results`. Replay aligned iterations from files or directories without a model. Keep `--runs A B` for appending iterations.

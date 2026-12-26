@@ -16,19 +16,30 @@ priv struct Feed {
 }
 
 ///|
+/// Select how the seeded CPU random stream is converted into input values.
+/// Both algorithms run in MoonBit. Torch reproduces the CPU sampler used
+/// by Polygraphy 0.53.6 with PyTorch 2.16, including unit-range floats.
+pub(all) enum SamplingBackend {
+  Numpy
+  Torch
+}
+
+///|
 /// A deterministic, random-access sequence of synthetic input sets.
 struct DataLoader {
   feeds : Array[Feed]
   seed : UInt32
   iterations : Int32
+  backend : SamplingBackend
 }
 
 ///|
-/// Configure the NumPy-compatible input generator. Each name can use
-/// either a custom range or explicit constant data. Bounds are inclusive
-/// for integer types. Floating samples use the random_sample distribution.
+/// Configure synthetic inputs. Each name can use either a custom range
+/// or constant data. Bounds are inclusive for integers. Numpy scales
+/// floating samples to their bounds. Torch draws floats in [0, 1).
 pub fn data_loader(
   metadata : @common.TensorMetadata,
+  backend~ : SamplingBackend = Numpy,
   seed~ : UInt32 = 1U,
   iterations~ : Int32 = 1,
   val_range~ : (Double, Double) = (0.0, 1.0),
@@ -82,7 +93,7 @@ pub fn data_loader(
     }
     feeds.push(Feed::{ name, dtype, shape, count, low, high, constant, })
   }
-  { feeds, seed, iterations, }
+  { feeds, seed, iterations, backend, }
 }
 
 ///|
@@ -108,6 +119,8 @@ pub fn DataLoader::sample(
   let tensors = self.feeds.map(f => {
     let data = if f.constant is Some(values) {
       values.map(x => f.dtype.round_float(x))
+    } else if self.backend is Torch {
+      rng.torch_values(f.count, f.dtype, f.low, f.high)
     } else if f.dtype is F64 {
       let scale = f.high - f.low
       ReadOnlyArray::makei(f.count, _ => rng.uniform() * scale + f.low)

@@ -9,6 +9,8 @@ import {
 // Values
 pub fn onnx_gs(String, destination? : String, infer_shapes? : Bool, cleanup? : Bool, fold_constants? : Bool) -> String raise @moon_tensor_check.InputError
 
+pub fn run_script(ArrayView[String]) -> String raise @moon_tensor_check.InputError
+
 pub fn trt_config(@trt.Config, calibration_cache? : String) -> String raise @moon_tensor_check.InputError
 
 pub fn trt_network(source? : String, plugins? : ArrayView[String], strongly_typed? : Bool) -> String raise @moon_tensor_check.InputError

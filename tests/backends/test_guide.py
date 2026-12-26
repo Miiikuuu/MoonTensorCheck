@@ -3,6 +3,7 @@
 """Run the CPU model walkthrough in an isolated directory."""
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -22,8 +23,8 @@ class ModelWalkthrough(unittest.TestCase):
         snippets = re.findall(pattern, english, re.DOTALL)
         self.assertEqual(snippets, re.findall(pattern, chinese, re.DOTALL))
         with tempfile.TemporaryDirectory() as work:
-            commands = (snippets[1] + "\n" + snippets[2]).splitlines()
-            self.assertEqual(len(commands), 7)
+            commands = "\n".join(snippets[1:4]).splitlines()
+            self.assertEqual(len(commands), 8)
             for i, line in enumerate(commands):
                 if i == 0:
                     self.assertTrue(line.startswith("python examples/onnxrt/generate.py "))
@@ -35,14 +36,24 @@ class ModelWalkthrough(unittest.TestCase):
                 proc = subprocess.run(
                     args, cwd=work, capture_output=True, text=True, timeout=20
                 )
-                self.assertEqual(proc.returncode, 1 if i == 4 else 0, line + proc.stderr)
+                self.assertEqual(proc.returncode, 1 if i == 5 else 0, line + proc.stderr)
+                if i == 2:
+                    blobs = sorted(Path(work, "target/mtc-demo/blobs").glob("*/x.bin"))
+                    self.assertEqual(len(blobs), 7)
+                    for index, blob in enumerate(blobs):
+                        self.assertEqual(blob.parent.name, f"{index:010}")
+                        self.assertEqual(blob.stat().st_size, 24)
                 if i >= 3:
                     report = json.loads(proc.stdout)
-                    self.assertEqual(report["passed"], i != 4)
-                    if i == 4:
+                    self.assertEqual(report["passed"], i != 5)
+                    if i == 5:
                         self.assertEqual(report["first_failure"], "y")
                     if i == 3:
                         self.assertEqual(report["pairs"][0]["matched"], 7)
+                    if i == 4:
+                        self.assertEqual(len(report["validation"]["checks"]), 14)
+                        for item in report["accuracy"]["comparisons"]:
+                            self.assertEqual(item["pairs"][0]["matched"], 7)
 
     def test_graph_walkthrough(self):
         results = self.run_guide("GRAPH")
@@ -73,7 +84,21 @@ class ModelWalkthrough(unittest.TestCase):
     def test_template_walkthrough(self):
         results = self.run_guide("TEMPLATES")
         self.assertIn("foldable_updated.onnx", results[2])
-        self.assertIn("config.py", results[-1])
+        self.assertIn("config.py", results[5])
+        self.assertEqual(results[6], "")
+        combined = json.loads(results[-1])
+        self.assertTrue(combined["passed"])
+        self.assertEqual(combined["accuracy"]["criteria"], ["simple", "l2"])
+
+    def test_input_loader_walkthrough(self):
+        outputs = self.run_guide("INPUT_SCRIPTS")
+        self.assertEqual(outputs[1].strip(), "PASS inputs=2")
+        lint, validation, joint = [json.loads(line) for line in outputs[3:]]
+        self.assertTrue(lint["passed"])
+        self.assertEqual(len(validation["checks"]), 3)
+        self.assertTrue(joint["passed"])
+        for result in joint["accuracy"]["comparisons"]:
+            self.assertEqual(result["pairs"][0]["matched"], 3)
 
     def test_debug_walkthrough(self):
         outputs = self.run_guide("DEBUG")
@@ -112,13 +137,19 @@ class ModelWalkthrough(unittest.TestCase):
                                 "python examples/shard/demo.py generate target/shard-demo",
                                 "python examples/shard/demo.py verify target/shard-demo",
                                 "python target/templates-demo/edit.py",
+                                "python target/templates-demo/replay.py",
                                 "python examples/plugins/generate.py target/pluginref-demo",
                                 "python examples/plugins/generate.py target/plugins-demo",
                             },
                         )
                         args = [sys.executable, *shlex.split(line)[1:]]
                     result = subprocess.run(
-                        args, cwd=work, capture_output=True, text=True, timeout=30
+                        args,
+                        cwd=work,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        env={**os.environ, "MTC_CLI": str(CLI)},
                     )
                     self.assertEqual(result.returncode, 0, line + result.stderr + result.stdout)
                     outputs.append(result.stdout)

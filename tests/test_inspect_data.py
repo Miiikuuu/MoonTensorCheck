@@ -3,8 +3,6 @@
 
 import json
 import math
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,27 +23,13 @@ from polygraphy.json import save_json
 from polygraphy.json.serde import IterationWriter
 from polygraphy.logger import G_LOGGER
 
-from cli_support import EXAMPLES, invoke
+from cli_support import EXAMPLES, invoke, invoke_polygraphy
 
 RUN = EXAMPLES / "runs/three.json"
 
 
 def upstream(path, *args):
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from polygraphy.tools import main; main()",
-            "inspect",
-            "data",
-            path,
-            *args,
-        ],
-        text=True,
-        capture_output=True,
-        timeout=30,
-        check=True,
-    )
+    result = invoke_polygraphy("inspect", "data", path, *args, check=True)
     return result.stdout
 
 

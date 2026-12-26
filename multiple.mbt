@@ -5,6 +5,10 @@
 pub using @comparator {type AccuracyResults}
 
 ///|
+/// Joint verdict, validation diagnostics and per-criterion accuracy.
+pub using @comparator {type RunEvaluation}
+
+///|
 /// A named comparison callback receiving the reference and actual outputs.
 pub(all) struct CompareFunc {
   name : String
@@ -23,6 +27,20 @@ pub fn combine_accuracy(
 }
 
 ///|
+fn comparison_callbacks(
+  functions : ArrayView[CompareFunc],
+) -> Array[@comparator.CompareFunc] {
+  functions.map(item => @comparator.CompareFunc::{
+    name: item.name,
+    evaluate: (a, b) => {
+      (item.evaluate)(a, b) catch {
+        InvalidInput(msg) => raise @comparator.InvalidInput(msg)
+      }
+    },
+  })
+}
+
+///|
 /// Evaluate all functions on each runner pair before advancing the stream.
 /// With fail_fast, complete all functions on the first failed pair, then stop.
 pub fn multi_accuracy_stream(
@@ -31,16 +49,8 @@ pub fn multi_accuracy_stream(
   fail_fast? : Bool,
   check_average? : Bool,
 ) -> RunStream[AccuracyResults] raise InputError {
-  let callbacks = functions.map(item => @comparator.CompareFunc::{
-    name: item.name,
-    evaluate: (a, b) => {
-      (item.evaluate)(a, b) catch {
-        InvalidInput(msg) => raise @comparator.InvalidInput(msg)
-      }
-    },
-  })
   let inner = @comparator.multi_accuracy_stream(
-    callbacks,
+    comparison_callbacks(functions),
     comparisons?,
     fail_fast?,
     check_average?,
@@ -48,6 +58,56 @@ pub fn multi_accuracy_stream(
     e => raise input_error(e)
   }
   { inner, }
+}
+
+///|
+/// Validate all runner outputs and compare selected pairs on the same
+/// samples. Both NaN and infinity fail by default. With fail_fast, stop
+/// after a failed pair or the end of the first invalid sample.
+pub fn evaluation_stream(
+  functions : ArrayView[CompareFunc],
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast? : Bool,
+  check_average? : Bool,
+  check_nan? : Bool,
+  check_inf? : Bool,
+) -> RunStream[RunEvaluation] raise InputError {
+  let inner = @comparator.evaluation_stream(
+    comparison_callbacks(functions),
+    comparisons?,
+    fail_fast?,
+    check_average?,
+    check_nan?,
+    check_inf?,
+  ) catch {
+    e => raise input_error(e)
+  }
+  { inner, }
+}
+
+///|
+/// Validate and compare in-memory runs. The result passes if every
+/// runner passes validation and all accuracy criteria pass.
+pub fn evaluate_runs(
+  results : RunResults,
+  functions : ArrayView[CompareFunc],
+  comparisons? : Array[(Int32, Int32)],
+  fail_fast? : Bool,
+  check_average? : Bool,
+  check_nan? : Bool,
+  check_inf? : Bool,
+) -> RunEvaluation raise InputError {
+  @comparator.evaluate_runs(
+    results,
+    comparison_callbacks(functions),
+    comparisons?,
+    fail_fast?,
+    check_average?,
+    check_nan?,
+    check_inf?,
+  ) catch {
+    e => raise input_error(e)
+  }
 }
 
 ///|

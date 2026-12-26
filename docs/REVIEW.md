@@ -22,6 +22,10 @@ The [script](../examples/review.sh) prints each command and checks both its exit
 
 **Verification.** The [CLI tests](../tests/test_cli.py) check exact coordinates and error counts. [Parity tests](../tests/test_polygraphy.py) compare numerical decisions with Polygraphy 0.53.6. See the [source map](PORTING.md#source-map), [raw performance trials](../benchmarks/comparison-trials.csv) and [measurement conditions](../benchmarks/README.md#output-layout-and-bounded-order-statistics). The [original proposal](../项目简介.md) covers JSON comparison. Other formats and model runtimes are [later stages](MIGRATION.md#english).
 
+### Check a real model
+
+[Run ONNX Runtime's MNIST regression locally](../examples/integrations/onnxruntime-mnist/README.md#english) with the released v0.23.0 CLI. The model still predicts 7 when the score for 3 increases by 0.0005. A check of all ten scores identifies the changed element at `[0,3]`. This optional example requires Python and a first download. It leaves the three offline examples unchanged.
+
 ## 简体中文
 
 在仓库根目录运行下面一条命令即可复现[申报书](../项目简介.md)的三个场景。只需 Bash、[MoonBit](https://www.moonbitlang.com/download) 和 C 编译器。脚本单任务编译 CLI，读取仓库自带的 JSON，无需下载模型、安装 Python 或使用 GPU。
@@ -41,3 +45,7 @@ bash examples/review.sh
 可以[查看样例的计算过程](../examples/generate.py)，也可以[逐条执行命令](../README.md#三个可复现的场景)。这些样例复现的是校验阶段。需要采集自己的张量时，可另行使用[模型运行器](BACKENDS.md#简体中文)。
 
 **验证依据**包括[坐标和错误数断言](../tests/test_cli.py)、[与 Polygraphy 0.53.6 对照](../tests/test_polygraphy.py)、[源码与移植范围](PORTING.md#source-map)、[性能原始数据](../benchmarks/comparison-trials.csv)和[测试条件](../benchmarks/README.md#输出布局与分位数内存开销)。[首版](https://github.com/Miiikuuu/MoonTensorCheck/tree/9d1c14f876da4f0d2b2b80d687fd41ab6f2e2692)聚焦 JSON 张量校验，其他文件格式和模型后端按[迁移进度](MIGRATION.md#简体中文)分阶段扩展。
+
+### 接入真实模型
+
+使用已发布的 v0.23.0 CLI [在本地运行 ONNX Runtime 的 MNIST 回归测试](../examples/integrations/onnxruntime-mnist/README.md#简体中文)。将类别 3 的分数调高 0.0005 后，模型仍预测为 7。逐个核对十个分类分数，可以定位到唯一偏差 `[0,3]`。这个可选示例需要 Python 和首次下载。前面三个离线示例仍可单独运行。

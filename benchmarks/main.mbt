@@ -174,6 +174,32 @@ fn run_inputs(n : Int32, repeats : Int32) -> Unit raise {
 }
 
 ///|
+fn run_validation(n : Int32, repeats : Int32) -> Unit raise {
+  let data = values(n, false)
+  let runs = @mtc.from_runs([
+    { name: "reference", iterations: [{ outputs: data, runtime: None, }], },
+  ])
+  let samples_ms = []
+  for i in 0..<=repeats {
+    let t = @bench.monotonic_clock_start()
+    let report = @mtc.validate_runs(runs, check_inf=true)
+    let elapsed = @bench.monotonic_clock_end(t)
+    let check = report.checks[0].report.checks[0]
+    guard report.passed && check.count == n && check.invalid == 0 else {
+      fail("unexpected validation result")
+    }
+    if i > 0 {
+      samples_ms.push(elapsed / 1000.0)
+    }
+  }
+  let result : Json = {
+    "samples_ms": @json.to_json(samples_ms),
+    "passed": true,
+  }
+  println(result.stringify())
+}
+
+///|
 async fn run(args : ArrayView[String]) -> Unit {
   guard args.length() >= 3 && args.length() <= 5 else {
     fail("expected SIZE REPEATS MODE [RUN | REFERENCE ACTUAL]")
@@ -233,6 +259,9 @@ async fn run(args : ArrayView[String]) -> Unit {
   }
   if mode == "generate" {
     return run_inputs(n, repeats)
+  }
+  if mode == "validate" {
+    return run_validation(n, repeats)
   }
   let inputs = if args.length() == 3 {
     Some((values(n, false), values(n, true)))

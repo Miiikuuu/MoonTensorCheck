@@ -1,9 +1,13 @@
 import {
   "Miiikuuu/moon_tensor_check/tools/plugin",
+  "Miiikuuu/moon_tensor_check/tools/plot",
+  "Miiikuuu/moon_tensor_check/data/script" @input_script,
+  "moonbitlang/core/async",
   "moonbitlang/core/async/process",
   "Miiikuuu/moon_tensor_check/tools/debug" @debugger,
   "Miiikuuu/moon_tensor_check/tools/template",
   "Miiikuuu/moon_tensor_check/tools/multi_device" @shard,
+  "Miiikuuu/moon_tensor_check/backend/ascend",
   "Miiikuuu/moon_tensor_check/backend/base",
   "Miiikuuu/moon_tensor_check/backend/onnx",
   "Miiikuuu/moon_tensor_check/backend/onnxrt",

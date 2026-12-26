@@ -15,6 +15,7 @@ Start with the [three runnable examples](README.md#three-reproducible-examples) 
 | Document decoding and special values | `json/` | `moon test json` |
 | Seekable input and run files | `json/reader/`, `cmd/moontensorcheck/indexed.mbt` | `moon test json/reader` and [batch tests](tests/test_indexed_feeds.py) |
 | Input contracts, packed storage and data loading | `common/`, `data/`, `storage.mbt` | `moon test .` |
+| Huawei Ascend and ATC | `backend/ascend/`, `cmd/moontensorcheck/atc.mbt` | [CPU and device checks](docs/ASCEND.md#english) |
 | Runner lifecycle and optional model execution | `backend/base/`, `backend/onnxrt/` | [Backend tests](docs/BACKENDS.md#english) |
 | Native CUDA buffers and transfers | `cuda/`, `examples/cuda/`, `tests/native/` | [CPU and device checks](docs/CUDA.md#verify) |
 | TensorRT Python plugins | `backend/trt/`, `internal/worker/`, `examples/plugins/qdp/` | [Registration and GPU checks](docs/PYTHON_PLUGINS.md#english) |
@@ -75,6 +76,7 @@ Open a focused pull request describing the observed problem, the change, verific
 
 建议先运行 [三个示例](README.md#三个可复现的场景)，再查阅 [Polygraphy 移植映射](docs/PORTING.md)。报告问题时，请提供最小的模拟输入、执行命令、预期结果、实际输出及 `moon version --all`。公开提交前请移除私有模型输出和凭据。
 
+- 修改昇腾后端时先运行[无卡测试](docs/ASCEND.md#简体中文)。设备实测请记录 SoC、CANN 版本和精度模式。
 - 模型运行库按需加载，原生资源由对应后端负责释放。修改第三方头文件时更新[来源记录](vendor/onnxruntime)，并运行[后端测试](docs/BACKENDS.md#简体中文)。
 - PyTorch 和 TensorFlow 使用[独立测试环境](docs/FRAMEWORKS.md#简体中文)。修改解释器通信时应同时检查共享内存和套接字路径。
 - 根包 `lib.mbt` 负责公共接口与错误兼容。数值规则、名称与形状检查放在 `comparator/`，格式解码放在 `json/`，原生文件索引放在 `json/reader/`，命令行文件和进程操作放在 `cmd/moontensorcheck/`。

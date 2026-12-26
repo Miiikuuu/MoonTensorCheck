@@ -15,7 +15,11 @@ pub fn graph_snapshot(String, ArrayView[NodeSpec], inputs~ : ArrayView[@common.T
 
 pub fn load_failure(String) -> LintReport
 
+pub fn load_tensor(BytesView, fallback_name? : String) -> @moon_tensor_check.PackedTensor raise @moon_tensor_check.InputError
+
 pub fn parse(BytesView) -> Model raise @moon_tensor_check.InputError
+
+pub fn save_tensor(@moon_tensor_check.PackedTensor) -> Bytes raise @moon_tensor_check.InputError
 
 // Errors
 
@@ -102,6 +106,7 @@ pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : Array
 pub fn Model::layer_outputs(Self) -> Array[String]
 pub fn Model::lint(Self) -> LintReport raise @moon_tensor_check.InputError
 pub fn Model::mark_outputs(Self, ArrayView[String], allow_untyped? : Bool) -> Self raise @moon_tensor_check.InputError
+pub fn Model::output_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
 pub fn Model::partition_weights(Self, Map[String, Int32], ranks~ : Int32, rank~ : Int32) -> Self raise @moon_tensor_check.InputError
 pub fn Model::prune(Self, exclude? : ArrayView[String]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::reconstruct_weights(Self, seed? : UInt32, max_bytes? : Int32) -> Self raise @moon_tensor_check.InputError

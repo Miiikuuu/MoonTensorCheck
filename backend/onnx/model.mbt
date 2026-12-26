@@ -258,10 +258,27 @@ pub fn Model::input_metadata(
     if initializers.contains(port.name) {
       continue
     }
-    guard port.shape is Some(shape) else {
-      raise @mtc.InvalidInput("\{port.name}: unknown input rank")
-    }
-    specs.push(@mtc.spec(port.name, port.dtype, shape[:]))
+    specs.push(port.spec("input"))
   }
   @mtc.metadata(specs)
+}
+
+///|
+/// Get the declared dense outputs in graph order, preserving shared symbols.
+/// Unknown ranks and unsupported element types have no dense contract.
+pub fn Model::output_metadata(
+  self : Model,
+) -> @mtc.TensorMetadata raise @mtc.InputError {
+  @mtc.metadata(self.info.outputs.map(port => port.spec("output"))[:])
+}
+
+///|
+fn TensorInfo::spec(
+  self : TensorInfo,
+  kind : String,
+) -> @mtc.TensorSpec raise @mtc.InputError {
+  guard self.shape is Some(shape) else {
+    raise @mtc.InvalidInput("\{self.name}: unknown \{kind} rank")
+  }
+  @mtc.spec(self.name, self.dtype, shape[:])
 }
