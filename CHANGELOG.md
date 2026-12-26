@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.50.0
+
+- Add [basic and recursive partitioning](docs/GRAPH.md#isolate-constant-evaluation-failures) for ONNX constant folding. Keep successful branches when a local evaluation fails. Report skipped groups and support a MoonBit callback for each failure.
+- Check provider registration before partitioned folding and in [`inspect runtime --providers ... --verify`](docs/BACKENDS.md#provider-priority). A missing runtime or provider dependency fails the command.
+- Test a shared constant ancestor, grouped outputs and an invalid Gather. Compare folded weights and outputs with Polygraphy and time both CLIs with the [partition benchmark](benchmarks/fold_partitions.py).
+- Exclude timeout polling delays from the [CLI timing helper](benchmarks/cli_timing.py) used for output scripts and folding.
+
 ## 0.49.0
 
 - Export [one numbered file per ONNX weight](docs/GRAPH.md#save-one-file-per-weight) with `--no-save-all-tensors-to-one-file`. Plan the same layout in MoonBit, reuse byte views and roll back new files across shards on failure.

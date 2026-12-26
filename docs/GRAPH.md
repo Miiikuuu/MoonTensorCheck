@@ -53,6 +53,20 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 
 The editor folds an allowlist of deterministic numeric operators and known slices of Shape. It retains runtime inputs, overridable weights, random operations, control flow and custom operators. `--no-fold-shapes` disables shape folding. `--num-passes N` limits passes, otherwise folding stops when the node count stabilizes. `--fold-size-threshold` accepts a byte count or a binary K, M or G suffix. It limits each retained tensor. The evaluator may still allocate larger working buffers. [Graph edits](../tests/backends/test_surgeon.py) and [folding](../tests/backends/test_fold.py) are checked with the ONNX checker, Polygraphy and CPU execution.
 
+#### Isolate constant evaluation failures
+
+When the default single probe fails, add `--partitioning basic` to evaluate independent constant producers separately. The CLI keeps the failing operation and reports failed evaluations on standard error. Use `--partitioning recursive` to try folding its constant inputs too. Both modes require `--fold-constants`. Each producer is scheduled at most once per pass, including producers shared by multiple failed branches.
+
+```sh
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --partitioning basic --verify -o target/graph-demo/basic.onnx
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --partitioning recursive --verify -o target/graph-demo/recursive.onnx
+moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph-demo/basic.onnx target/graph-demo/recursive.onnx --threads 1 --dim batch 7 --iterations 3 --atol 0 --rtol 0 --json
+```
+
+For example, if a Gather uses an invalid index after a constant Mul, both modes can still fold an unrelated Add. Recursive mode also folds the Mul. The Gather remains in the model and the invalid index still needs correction. [The regression test](../tests/backends/test_fold_partitions.py) corrects the index in each result and compares every output. Use `--verify` to require the final graph to load. Graph errors, a missing runtime and inconsistent output names or counts remain errors.
+
+The [portable API](../backend/onnx/pkg.generated.mbti) accepts `partitioning=Basic` or `partitioning=Recursive` and an optional `on_failure` callback with output names and a reason. The [native evaluator](../backend/onnxrt/pkg.generated.mbti) opens one temporary session per probe. More partitions can take longer on a fully supported graph. See the [benchmark](../benchmarks/README.md#partitioned-constant-folding).
+
 ### Limit data-dependent sizes
 
 For a model with a runtime-controlled output length, apply an upper bound only when clipping is part of the intended behavior. The [example](../examples/onnxrt/limits.py) takes an int64 scalar, routes it through `limit` and uses it as the exclusive upper end of [Range](https://onnx.ai/onnx/operators/onnx__Range.html).
@@ -185,6 +199,20 @@ moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph
 ```
 
 折叠范围为已支持的确定性数值算子和 Shape 中已知的维度切片。运行时输入、可覆盖权重、随机算子、控制流和自定义算子都会保留。`--no-fold-shapes` 禁止折叠 Shape，`--num-passes N` 限制轮数，默认在节点数稳定时停止。`--fold-size-threshold` 可使用字节数或二进制 K、M、G 后缀，限制每个写回张量的大小，求值时仍可能需要更大的临时内存。[图编辑](../tests/backends/test_surgeon.py)和[常量折叠](../tests/backends/test_fold.py)会经过 ONNX 检查器、Polygraphy 和 CPU 执行验证。
+
+#### 隔离常量求值失败
+
+默认的单次求值出错时，可用 `--partitioning basic` 分别计算各个常量分支。CLI 保留求值失败的算子，将失败次数和首个错误写入标准错误流。改用 `--partitioning recursive` 还会尝试折叠失败算子的常量输入。两种模式都需要 `--fold-constants`。同一个算子即使被多个失败分支共用，每轮最多单独调度一次。
+
+```sh
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --partitioning basic --verify -o target/graph-demo/basic.onnx
+moon run cmd/moontensorcheck -- surgeon sanitize target/graph-demo/foldable.onnx --fold-constants --partitioning recursive --verify -o target/graph-demo/recursive.onnx
+moon run cmd/moontensorcheck -- run target/graph-demo/foldable.onnx target/graph-demo/basic.onnx target/graph-demo/recursive.onnx --threads 1 --dim batch 7 --iterations 3 --atol 0 --rtol 0 --json
+```
+
+例如，常量 Mul 后的 Gather 使用了越界索引。两种模式都能继续折叠独立的 Add，递归模式还会折叠 Mul。Gather 留在图中，越界索引仍需修正。[回归测试](../tests/backends/test_fold_partitions.py)在每份结果里修正索引后逐项对照输出。需要确认最终模型能加载时加 `--verify`。图结构错误、缺少运行库、返回值数量或名称不符仍会报错。
+
+[纯 MoonBit 接口](../backend/onnx/pkg.generated.mbti)支持 `partitioning=Basic` 和 `partitioning=Recursive`，可选的 `on_failure` 回调接收输出名和原因。[原生求值器](../backend/onnxrt/pkg.generated.mbti)每次探测会打开一个临时会话，在所有算子都受支持的模型上，分区可能增加耗时。详见[性能对照](../benchmarks/README.md#分区常量折叠)。
 
 ### 限制依赖输入数据的尺寸
 
