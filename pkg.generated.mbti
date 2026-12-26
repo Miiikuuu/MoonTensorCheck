@@ -6,6 +6,7 @@ import {
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/data",
   "Miiikuuu/moon_tensor_check/datatype",
+  "Miiikuuu/moon_tensor_check/json",
 }
 
 // Values
@@ -39,6 +40,8 @@ pub fn concat_data(ArrayView[@data.Dataset]) -> @data.Dataset raise InputError
 
 pub fn concat_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults raise InputError
 
+pub fn data_inspector(all? : Bool, histogram? : Bool, num_items? : Int32) -> DataInspector raise InputError
+
 pub fn data_json(@data.Dataset, polygraphy? : Bool) -> String raise InputError
 
 pub fn data_loader(@common.TensorMetadata, seed? : UInt32, iterations? : Int32, val_range? : (Double, Double), ranges? : Map[String, (Double, Double)], constants? : Map[String, ReadOnlyArray[Double]], dimensions? : Map[String, Int32], shapes? : Map[String, ReadOnlyArray[Int32]]) -> DataLoader raise InputError
@@ -54,6 +57,8 @@ pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults
 pub fn from_tensors(ArrayView[@comparator.Tensor]) -> @comparator.Tensors raise InputError
 
 pub fn input_cache(@data.Dataset, runner? : Int32) -> DataLoaderCache raise InputError
+
+pub fn inspect_accuracy(@comparator.SavedAccuracy, all? : Bool) -> @comparator.AccuracySummary raise InputError
 
 pub fn inspect_data(@data.Dataset, all? : Bool, histogram? : Bool, num_items? : Int32) -> @data.DataSummary raise InputError
 
@@ -80,6 +85,8 @@ pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise InputErr
 pub fn parse_data(String) -> @data.Dataset raise InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise InputError
+
+pub fn parse_inspection_bytes(BytesView, feed? : Bool) -> @json.InspectionSource raise InputError
 
 pub fn parse_metadata(String) -> @common.TensorMetadata raise InputError
 
@@ -123,6 +130,10 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
+type DataInspector
+pub fn DataInspector::finish(Self) -> @data.DataSummary raise InputError
+pub fn DataInspector::push(Self, @data.Dataset) -> Unit raise InputError
+
 type DataLoader
 pub fn DataLoader::inputs(Self) -> @data.Dataset raise InputError
 pub fn DataLoader::length(Self) -> Int32
@@ -151,6 +162,8 @@ pub fn[T] RunStream::push(Self[T], @comparator.RunResults, more? : Bool) -> Bool
 // Type aliases
 pub using @comparator {type AccuracyResult}
 
+pub using @comparator {type AccuracySummary}
+
 pub using @comparator {type Alignment}
 
 pub using @comparator {type Average}
@@ -175,6 +188,8 @@ pub using @comparator {type IndexDecision}
 
 pub using @comparator {type IndexSample}
 
+pub using @json {type InspectionSource}
+
 pub using @comparator {type InvalidValue}
 
 pub using @comparator {type IterationResult}
@@ -191,6 +206,8 @@ pub using @comparator {type NameMatching}
 
 pub using @comparator {type PairResult}
 
+pub using @comparator {type PairSummary}
+
 pub using @comparator {type Report}
 
 pub using @comparator {type RunResults}
@@ -206,6 +223,10 @@ pub using @comparator {type SavedAccuracy}
 pub using @comparator {type SavedPair}
 
 pub using @comparator {type SavedScore}
+
+pub using @comparator {type ScoreIteration}
+
+pub using @comparator {type ScoreSummary}
 
 pub using @comparator {type Stats}
 

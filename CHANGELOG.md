@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.0
+
+- [Inspect saved feeds and accuracy results](docs/WORKFLOWS.md#inspect-inputs-and-saved-scores) without runners or raw model outputs. Count every iteration, keep original thresholds and display all saved criteria, including elementwise and boolean verdicts.
+- Add portable `data_inspector` and `inspect_accuracy` APIs. Support the `-a`, `-s`, `-n` aliases and `--line-width` for text previews. Reject mixed input and result directories before printing a partial report.
+
 ## 0.27.0
 
 - Read large native and Polygraphy run files in [aligned batches](docs/INDEXED_RUNS.md#english). Reuse this reader for comparisons, validation, inspection, splitting, selected iterations, TensorRT measurements and model replay.

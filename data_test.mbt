@@ -1,6 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+test "input inspection retains global positions and supports models without inputs" {
+  let a = sample(2).outputs
+  let b = sample(3).outputs
+  let blank = @moon_tensor_check.empty_feed()
+  for all in [false, true] {
+    let streaming = @moon_tensor_check.data_inspector(
+      all~,
+      histogram=true,
+      num_items=2,
+    )
+    streaming.push(Outputs(a))
+    streaming.push(Inputs([blank, b]))
+    let result = streaming.finish()
+    let expected = @moon_tensor_check.inspect_data(
+      Inputs([a, blank, b]),
+      all~,
+      histogram=true,
+      num_items=2,
+    )
+    assert_eq(@json.to_json(result), @json.to_json(expected))
+    assert_eq(result.iteration_count, 3)
+    assert_eq(result.runner_count, 0)
+    if all {
+      assert_true(result.samples[1].tensors.is_empty())
+      assert_eq(result.samples[2].iteration, 2)
+    } else {
+      assert_eq(result.samples.length(), 1)
+    }
+    ignore(@test.expect_error(() => streaming.finish()))
+    ignore(@test.expect_error(() => streaming.push(Outputs(a))))
+  }
+}
+
+///|
+test "closed, empty or mixed inspections cannot produce partial reports" {
+  let batch = @moon_tensor_check.from_runs([
+    { name: "inputs", iterations: [sample(1)], },
+  ])
+  let input : @moon_tensor_check.Dataset = Outputs(sample(2).outputs)
+  let outputs : @moon_tensor_check.Dataset = Runs(batch)
+  let empty = @moon_tensor_check.data_inspector()
+  ignore(@test.expect_error(() => empty.finish()))
+  for (a, b) in [(input, outputs), (outputs, input)] {
+    let inspector = @moon_tensor_check.data_inspector()
+    inspector.push(a)
+    ignore(@test.expect_error(() => inspector.push(b)))
+    ignore(@test.expect_error(() => inspector.push(a)))
+    ignore(@test.expect_error(() => inspector.finish()))
+  }
+}
+
+///|
 test "Polygraphy run serialization preserves absent runtime and binary ranks" {
   let input = sample(2)
   let a = @moon_tensor_check.from_runs([

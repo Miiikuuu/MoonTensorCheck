@@ -1,6 +1,76 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
+test "inspection reports original bounds and counts omitted rows" {
+  let runs = @moon_tensor_check.from_runs([
+    { name: "a", iterations: [sample(2), sample(2)], },
+    { name: "b", iterations: [sample(2), sample(3)], },
+  ])
+  let report = @moon_tensor_check.compare_accuracy(runs, check_average=true, compare_func=(
+    x,
+    y,
+  ) => @moon_tensor_check.compare_metric(x, y, metric="l2", threshold=0.5))
+  let saved = @moon_tensor_check.saved_accuracy(report)
+  let preview = @moon_tensor_check.inspect_accuracy(saved)
+  assert_true(preview.passed && preview.pairs[0].passed)
+  assert_eq(preview.pairs[0].matched, 1)
+  assert_eq(preview.pairs[0].total, 2)
+  assert_eq(preview.pairs[0].iterations.length(), 1)
+  assert_eq(
+    @json.to_json(preview.pairs[0].averages),
+    @json.to_json(report.pairs[0].averages),
+  )
+  let second = @moon_tensor_check.inspect_accuracy(saved, all=true).pairs[0].iterations[1]
+  assert_false(second.passed)
+  assert_eq(second.outputs[0].metric.unwrap().value, 1.0)
+  assert_eq(second.outputs[0].metric.unwrap().threshold, 0.5)
+  let pair = saved.pairs[0]
+  pair.iterations[1]["logits"] = Verdict(false)
+  ignore(@test.expect_error(() => @moon_tensor_check.inspect_accuracy(saved)))
+  let individual = @moon_tensor_check.inspect_accuracy(
+    { ..saved, aggregation: "per_sample", },
+    all=true,
+  )
+  let bare = individual.pairs[0].iterations[1].outputs[0]
+  assert_false(individual.passed || bare.passed)
+  assert_true(bare.metric is None && bare.summary is None)
+}
+
+///|
+test "saved statistics use measured values and elementwise checks use original verdicts" {
+  let row : @moon_tensor_check.ErrorSummary = {
+    values: { "max": (0.1, 0.9) },
+    error_quantile: None,
+    check_error_stat: "max",
+    atol: 0.2,
+    rtol: 0,
+    passed: false,
+  }
+  let saved : @moon_tensor_check.SavedAccuracy = {
+    aggregation: "per_sample",
+    pairs: [
+      {
+        reference_index: 0,
+        actual_index: 1,
+        reference: "ref",
+        actual: "engine",
+        iterations: [
+          {
+            "scalar": Errors(row),
+            "elementwise": Errors({ ..row, check_error_stat: "elemwise", }),
+          },
+        ],
+      },
+    ],
+  }
+  let pair = @moon_tensor_check.inspect_accuracy(saved).pairs[0]
+  let outputs = pair.iterations[0].outputs
+  assert_true(outputs[0].passed && outputs[0].summary.unwrap().passed)
+  assert_false(outputs[1].passed || pair.passed)
+  assert_false(row.passed)
+}
+
+///|
 test "change saved thresholds without mutating original scores" {
   let a = sample(2)
   let b = sample(3)

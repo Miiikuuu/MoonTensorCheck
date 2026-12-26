@@ -7,6 +7,22 @@ pub using @comparator {
   type SavedPair,
   type SavedScore,
   type ErrorSummary,
+  type AccuracySummary,
+  type PairSummary,
+  type ScoreIteration,
+  type ScoreSummary,
+}
+
+///|
+/// Inspect scores with their saved bounds. Counts include every iteration.
+/// Pass all=true to retain every sample in the summary.
+pub fn inspect_accuracy(
+  saved : SavedAccuracy,
+  all? : Bool,
+) -> AccuracySummary raise InputError {
+  @comparator.inspect_accuracy(saved, all?) catch {
+    e => raise input_error(e)
+  }
 }
 
 ///|

@@ -53,6 +53,19 @@ class Workflows(unittest.TestCase):
                         summary = median["pairs"][0]["iterations"][1]["checks"][0]["summary"]
                         self.assertEqual(summary["check_error_stat"], "median")
                         self.assertEqual(summary["atol"], 0.15)
+                    elif i == 3:
+                        inputs, scores = reports
+                        self.assertEqual(inputs["kind"], "inputs")
+                        self.assertEqual(len(inputs["samples"]), 3)
+                        for sample in inputs["samples"]:
+                            for tensor in sample["tensors"]:
+                                self.assertLessEqual(len(tensor["values"]), 2)
+                        comparison = scores["comparisons"][0]
+                        self.assertTrue(comparison["passed"])
+                        pair = comparison["pairs"][0]
+                        self.assertEqual((pair["matched"], pair["total"]), (2, 3))
+                        self.assertEqual(len(pair["iterations"]), 1)
+                        self.assertAlmostEqual(pair["averages"][0]["metric"]["value"], 0.25 / 3)
 
 
 if __name__ == "__main__":

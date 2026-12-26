@@ -44,6 +44,7 @@ The links in the first column point to the pinned revision. A matching responsib
 | [TensorInfo][trt-stats], [inspector port matching][trt-stats-match] and [CLI option][trt-stats-option] | [Layer statistics](../backend/trt/tensor_info.mbt) and [offline replay](TRT_TENSOR_INFO.md#english) | First sample, exact names and JSON measurements with coverage counts. CPU replay of a detailed inspector dump. |
 | [TensorRT graph extraction][trt-graph] and [graph data][viewer-data] | [Engine and network views](../backend/trt/viewer.mbt) and [shared renderer](../internal/graphview) | Standalone HTML with engine profiles, port layouts and measurements. Keep the complete inspector layer list on TensorRT 10, including engines with multiple profiles. |
 | [RunResults splits and loading][run-split], [per-iteration writer][iter-writer] | [JSON index](../json/reader), [CLI replay](../cmd/moontensorcheck/replay.mbt) and [data inspection](../data/inspect.mbt) | Process files or directories in order. The MoonBit reader adds range reads for aligned batches in a single saved run. |
+| [Inspect data][inspect-data] and [StreamingDataLoader][streaming-loader] | [Input batches](../data/inspect.mbt), [saved scores](../comparator/inspect.mbt) and [CLI](../cmd/moontensorcheck/inspect_data.mbt) | Inspect input and output directories and complete saved comparisons. Keep per-sample counts distinct from averaged verdicts. |
 | [PluginRef runner][plugin-runner] and [operators][plugin-refs] | [Registry and numerical kernels](../backend/pluginref), [custom example](../examples/pluginref) | Per-session binding, optional inputs, output order, Identity, InstanceNormalization, MeanVarianceNormalization |
 | [Script templates][templates] | [Template generators](../tools/template) and [CLI](../cmd/moontensorcheck/template.mbt) | Standalone ONNX GraphSurgeon transforms, TensorRT network and builder scripts |
 | [Shard hints][hints], [attention patterns][patterns] and [shard][shard] | [CP and TP](../tools/multi_device), [rewrites](../backend/onnx/rewrite.mbt) and [slices](../backend/onnx/slice.mbt) | JSON class tags, graph traversal, collectives, gated MLP and AttentionPlugin projections, packed weights |
@@ -233,6 +234,8 @@ For simple comparisons, `--save-accuracy-results` enables `collect_stats=true`. 
 
 Saved numeric L2, cosine similarity, PSNR, SNR and LPIPS values can be rechecked. A missing metric, shape failure, rank verdict, incomplete run or elementwise criterion cannot be re-thresholded. A saved elementwise report can still be evaluated using a recorded scalar statistic. Rechecks omit element counts and samples because these depend on the original raw data. [Differential tests](../tests/test_accuracy.py) exercise upstream serialization, the real CLI, nonfinite values and reduction boundaries.
 
+[Inspecting a saved comparison](WORKFLOWS.md#inspect-inputs-and-saved-scores) uses every criterion and the original bounds. `inspect_accuracy` derives scalar decisions from stored scores and preserves elementwise and bare boolean verdicts. Each pair's `matched` and `mismatched` counts refer to individual samples even when its `passed` field comes from averages. Inconsistent bounds or missing scores cannot be averaged. The JSON output groups criteria under `comparisons` and uses `kind: "accuracy"`. An inspection reads the complete saved score file, even with the default first-sample preview.
+
 ## Data commands
 
 `parse_runs` accepts native run documents and [Polygraphy RunResults][struct] backed by NumPy arrays. `polygraphy_json` produces a file readable by `RunResults.load`. The adapter handles IterationResult, LazyArray and ndarray records with Base64 NPY payloads. It validates runner names and preserves missing runtimes as JSON null in Polygraphy files. It does not deserialize Python objects, torch archives, or legacy Latin-1 payloads. Converting to Polygraphy applies the declared storage dtype. Original JSON may contain more precision.
@@ -245,7 +248,10 @@ Use the [data API](../data.mbt) for a single tensor set, a native `{"inputs": [.
 | `data join A B -o runs.json` | Compare runners from different files | Preserve runner names or use paths as labels for plain inputs. Require aligned iteration counts. |
 | `data split A -o dir` | Write one numbered file per iteration | The destination must be new or empty. Add `--polygraphy` for NumPy JSON. |
 | `data merge A B -o inputs.json` | Combine tensors within each iteration | Each runner contributes one input stream. Lengths must match. Duplicate names fail unless `--overwrite` explicitly selects the last value. |
-| `inspect data FILE_OR_RUN_DIR --all --histogram` | Summarize shape, type, range, mean and invalid values | By default show the first iteration of each runner. Finite values contribute to the ten bins. `--num-items N` previews N values. |
+| `inspect data FILE_OR_DIR --all --histogram` | Summarize input or output tensors | Show the first input or each runner's first iteration by default. Only finite values contribute to the ten bins. |
+| `inspect data SCORES.json --all` | Inspect saved criteria without a model | Read native or Polygraphy accuracy files. A valid report exits with 0 even when a score failed. |
+
+`data_inspector` consumes individual input sets, feed lists or aligned runs. It rejects mixed directories. Visible JSON files are sorted by Unicode scalar value. Tensor previews use the existing flat prefix of 16 values with `-s`, or `-n N` for an explicit count. Polygraphy's NumPy display instead takes values from both edges of each dimension. Here `--line-width` wraps the flat text preview between numbers. JSON previews keep numeric array order.
 
 The [pinned merge implementation][merge] repeats a single mutable dictionary when allocating rows. With two streams containing distinct samples 1, 2 and 3, version 0.53.6 writes the final sample three times. MoonTensorCheck keeps each sample independent. [Interoperability tests](../tests/test_data.py) compare each row to a separate upstream merge and run the complete upstream concat command. They also round-trip names, values, order, precision and timings through the real Polygraphy reader.
 
@@ -361,5 +367,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the commands.
 [viewer-data]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/model/graph_data.py#L22-L108
 [run-split]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/struct.py#L313-L380
 [iter-writer]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/json/serde.py#L382-L425
+[inspect-data]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/tools/inspect/subtool/data.py#L31-L201
+[streaming-loader]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/data_loader.py#L384-L417
 [plugin-runner]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/runner.py
 [plugin-refs]: https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/backend/pluginref/references.py

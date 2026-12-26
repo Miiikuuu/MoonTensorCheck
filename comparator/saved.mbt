@@ -50,8 +50,13 @@ pub fn Check::decision(self : Check) -> Decision? {
   if self.stats is Some(stats) {
     return stats.decision
   }
-  guard self.summary is Some(s) &&
-    s.values.get(s.check_error_stat) is Some((abs_diff, rel_diff)) else {
+  guard self.summary is Some(s) else { return None }
+  s.decision()
+}
+
+///|
+fn ErrorSummary::decision(s : ErrorSummary) -> Decision? {
+  guard s.values.get(s.check_error_stat) is Some((abs_diff, rel_diff)) else {
     return None
   }
   Some({

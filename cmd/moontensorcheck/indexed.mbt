@@ -41,33 +41,6 @@ async fn[T] push_indexed(
 }
 
 ///|
-async fn inspect_file(
-  path : String,
-  all~ : Bool,
-  histogram~ : Bool,
-  num_items? : Int32,
-) -> @mtc.DataSummary {
-  if @fs.kind(path) is Directory {
-    return read_runs(
-      [path],
-      @mtc.inspection_stream(all~, histogram~, num_items?),
-    )
-  }
-  try {
-    if index_run_file(path) is Some(reader) {
-      defer reader.close()
-      let stream = @mtc.inspection_stream(all~, histogram~, num_items?)
-      ignore(push_indexed(reader, stream))
-      return stream.finish()
-    }
-  } catch {
-    @mtc.InvalidInput(msg) => raise @mtc.InvalidInput("\{path}: \{msg}")
-    e => raise @mtc.InvalidInput("\{path}: \{e}")
-  }
-  @mtc.inspect_data(load_data(path), all~, histogram~, num_items?)
-}
-
-///|
 // Read the requested row last. This preserves the guarantee that a bad
 // tail prevents publication, without keeping the selected row in memory
 // during validation of the others. Return the index in the local dataset.

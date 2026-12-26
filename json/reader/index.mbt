@@ -32,10 +32,13 @@ fn Framer::finish(self : Framer) -> Layout? raise @mtc.InputError {
   guard !self.quoted && self.stack.is_empty() else {
     raise @mtc.InvalidInput("incomplete JSON document")
   }
-  let doc = @json.parse(
-    @utf8.decode(self.metadata.to_bytes()),
-    reject_duplicate_keys=true,
-  ) catch {
+  let raw = self.metadata.to_bytes()
+  // AccuracyResults also uses "lst". Its Python encoder permits bare
+  // Infinity/NaN scores, which only the accuracy decoder should accept.
+  if self.spans.is_empty() && raw[:].find(b"AccuracyResult") is Some(_) {
+    return None
+  }
+  let doc = @json.parse(@utf8.decode(raw), reject_duplicate_keys=true) catch {
     e => raise @mtc.InvalidInput("invalid run document: \{e}")
   }
   guard doc is Object(fields) else { return None }

@@ -199,11 +199,37 @@ pub fn parse_accuracy(
       guard text.contains("AccuracyResult") else {
         raise @comparator.InvalidInput("invalid accuracy document: \{cause}")
       }
-      @core_json.parse(quote_special_scores(text), reject_duplicate_keys=true) catch {
-        e => raise @comparator.InvalidInput("invalid accuracy document: \{e}")
-      }
+      return decode_special_accuracy(text)
     }
   }
+  decode_accuracy(value)
+}
+
+///|
+// Only a Polygraphy accuracy envelope can opt into non-standard JSON.
+fn decode_special_accuracy(
+  text : String,
+) -> Array[@comparator.SavedAccuracy] raise @comparator.InputError {
+  let value = @core_json.parse(
+    quote_special_scores(text),
+    reject_duplicate_keys=true,
+  ) catch {
+    e => raise @comparator.InvalidInput("invalid accuracy document: \{e}")
+  }
+  guard value is Object(fields) &&
+    fields.get("polygraphy_class")
+    is Some(String("AccuracyResult" | "AccuracyResults")) else {
+    raise @comparator.InvalidInput(
+      "bare nonfinite scores require Polygraphy accuracy data",
+    )
+  }
+  decode_accuracy(value)
+}
+
+///|
+fn decode_accuracy(
+  value : Json,
+) -> Array[@comparator.SavedAccuracy] raise @comparator.InputError {
   guard value is Object(fields) else {
     raise @comparator.InvalidInput("expected accuracy report object")
   }

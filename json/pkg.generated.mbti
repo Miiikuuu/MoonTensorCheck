@@ -20,6 +20,8 @@ pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise @comparator.InputError
 
+pub fn parse_inspection_bytes(BytesView, feed? : Bool) -> InspectionSource raise @comparator.InputError
+
 pub fn parse_iteration_bytes(BytesView, String, polygraphy? : Bool) -> @comparator.IterationResult raise @comparator.InputError
 
 pub fn parse_metadata(String) -> @common.TensorMetadata raise @comparator.InputError
@@ -33,6 +35,10 @@ pub fn polygraphy_json(@comparator.RunResults) -> String raise @comparator.Input
 // Errors
 
 // Types and methods
+pub(all) enum InspectionSource {
+  Data(@data.Dataset)
+  Accuracy(Array[@comparator.SavedAccuracy])
+}
 
 // Type aliases
 

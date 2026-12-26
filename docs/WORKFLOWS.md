@@ -56,6 +56,26 @@ The three checks print `PASS inputs=3`. Use `--stream` to generate one file per 
 
 Specify a complete shape with `--shape NAME 2,4`. A dimension can be fixed, dynamic (`-1` or `null`), or a shared symbol. For an unspecified dynamic extent the generator prefers a supplied minimum, then a maximum, then one. `--transpose pixels 0,2,3,1` converts NCHW to NHWC. `--reshape` preserves the row-major value sequence and can infer one unknown dimension. [Input contracts](PORTING.md#input-metadata-and-replay) describe conversion checks.
 
+### Inspect inputs and saved scores
+
+A teammate sends a directory of test inputs and a saved comparison. Inspect them on a CPU without rerunning either model. The first and third commands below create examples of these two artifacts.
+
+```sh
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o sample-inputs --iterations 3 --dim batch 3 --seed 42 --stream --polygraphy
+moon run cmd/moontensorcheck -- inspect data sample-inputs -a -n 2 --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average --save-accuracy-results saved-l2.json
+moon run cmd/moontensorcheck -- inspect data saved-l2.json --all
+moon run cmd/moontensorcheck -- inspect data saved-l2.json --json
+```
+
+The first inspection shows three inputs with up to two values per tensor. In the saved comparison, `scores` fails at iteration 1 with L2 of 0.25. Two of three iterations match. The average L2 of 0.0833 passes the saved limit of 0.1. The final JSON shows just the first iteration for each pair. Counts and averages still cover all iterations.
+
+- Pass a directory of visible `*.json` files containing either feeds or run matrices. Files are read in lexical order. A feed can be empty. Each batch is validated, including rows outside the preview. The inspector retains only requested summaries.
+- `-a` shows all iterations. For tensors, `-s` previews the first 16 values in flat order, `-n N` selects a prefix and `-n -1` includes all values. Use `--line-width 60` to wrap the text preview or `--line-width -1` for one line. Histogram and value flags require actual tensors.
+- A saved [accuracy report](PORTING.md#saved-accuracy) can contain multiple criteria. The inspector reports each one using its own bounds. Bare pass/fail records have no invented scores. Inspection exits with 0 when the file is valid, even if the comparison failed. Use `check accuracy` to set thresholds and gate a build.
+
+In MoonBit, call `@mtc.data_inspector`, push each dataset and call `finish()` once. Use `@mtc.parse_accuracy` and `@mtc.inspect_accuracy` to examine saved comparisons. See the [input](../data_test.mbt) and [score](../accuracy_test.mbt) examples.
+
 ## 简体中文
 
 在仓库根目录用[原生命令行](../README.md#简体中文)运行以下示例。每次运行请选择新的输出路径。
@@ -109,3 +129,23 @@ moon run cmd/moontensorcheck -- data check actual-spec.json batches
 三次校验都输出 `PASS inputs=3`。`--stream` 每轮写一个文件。用 `polygraphy.json.load_json` 可直接读取按 Polygraphy 格式写出的 `feeds.json`。元数据记录类型和形状。要重现相同数值，还需沿用种子、范围和常量。
 
 可用 `--shape NAME 2,4` 指定完整形状。维度可为固定数字、动态值（`-1` 或 `null`）或共享符号。动态维度未指定时依次采用下界、上界、1。`--transpose pixels 0,2,3,1` 可把 NCHW 转成 NHWC。`--reshape` 保持行优先顺序，至多推断一个未知维度。详见[输入约束与复用](PORTING.md#input-metadata-and-replay)。
+
+### 查看输入和已保存的精度报告
+
+同事发来一个测试输入目录和一份精度报告时，可以在 CPU 上查看，无需重新运行模型。下面第 1 条和第 3 条命令分别生成这两份示例数据。
+
+```sh
+moon run cmd/moontensorcheck -- data generate examples/inputs/metadata.json -o sample-inputs --iterations 3 --dim batch 3 --seed 42 --stream --polygraphy
+moon run cmd/moontensorcheck -- inspect data sample-inputs -a -n 2 --json
+moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --metric l2 --threshold 0.1 --check-average --save-accuracy-results saved-l2.json
+moon run cmd/moontensorcheck -- inspect data saved-l2.json --all
+moon run cmd/moontensorcheck -- inspect data saved-l2.json --json
+```
+
+第一次查看会列出三轮输入，每个张量最多展示两个值。精度报告里，`scores` 在第 1 轮（从 0 编号）的 L2 为 0.25，超过阈值。三轮中有两轮匹配，平均 L2 为 0.0833，满足原来的 0.1 上限。最后一条命令的 JSON 只展示每对运行器的首轮详情，匹配数和平均值仍覆盖全部轮次。
+
+- 目录读取可见的 `*.json` 文件，按文件名字典序处理。输入和运行结果需分目录保存。允许空输入。每个批次都会校验，包括预览省略的轮次。查看器只保留所需的摘要。
+- `-a` 展示所有轮次。查看张量时，`-s` 默认按展平顺序预览前 16 个值，`-n N` 指定数量，`-n -1` 展示全部。用 `--line-width 60` 控制文本预览换行，`--line-width -1` 让每个张量的值占一行。直方图和数值预览需要实际张量。
+- 一份[精度报告](PORTING.md#saved-accuracy)可以包含多个比较方法。查看时逐个使用保存的阈值，只记录了布尔判定的项目会原样展示。只要文件有效，查看命令就返回 0，即使其中有比较失败。若需用精度判定控制 CI 结果，请用 `check accuracy`。
+
+MoonBit 调用方可以用 `@mtc.data_inspector` 逐批传入数据，最后调用一次 `finish()`。用 `@mtc.parse_accuracy` 和 `@mtc.inspect_accuracy` 查看已保存的比较结果。参见[输入示例](../data_test.mbt)和[精度示例](../accuracy_test.mbt)。

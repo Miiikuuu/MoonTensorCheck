@@ -20,6 +20,8 @@ pub fn inspect_data(Dataset, all? : Bool, histogram? : Bool, num_items? : Int32)
 
 pub fn inspection_stream(all? : Bool, histogram? : Bool, num_items? : Int32) -> @comparator.RunStream[DataSummary] raise @comparator.InputError
 
+pub fn inspector(all? : Bool, histogram? : Bool, num_items? : Int32) -> Inspector raise @comparator.InputError
+
 pub fn join_runs(ArrayView[@comparator.RunResults]) -> @comparator.RunResults raise @comparator.InputError
 
 pub fn merge(ArrayView[Dataset], overwrite? : Bool) -> Dataset raise @comparator.InputError
@@ -54,6 +56,10 @@ pub(all) enum Dataset {
 }
 pub fn Dataset::as_runs(Self, String) -> @comparator.RunResults raise @comparator.InputError
 pub fn Dataset::samples(Self, runner? : Int32) -> ReadOnlyArray[@comparator.Tensors] raise @comparator.InputError
+
+type Inspector
+pub fn Inspector::finish(Self) -> DataSummary raise @comparator.InputError
+pub fn Inspector::push(Self, Dataset) -> Unit raise @comparator.InputError
 
 #derive(@json.ToJson)
 pub struct IterationSummary {

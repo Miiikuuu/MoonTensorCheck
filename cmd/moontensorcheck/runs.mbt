@@ -205,22 +205,27 @@ fn show_accuracy(report : @mtc.AccuracyResult) -> Unit {
       }
     }
     if pair.averages is Some(outputs) {
-      for output in outputs {
-        let name = @json.to_json(output.name).stringify()
-        if output.metric is Some(m) {
-          println(
-            "  average \{name} \{m.metric}=\{m.value} threshold=\{m.threshold} passed=\{output.passed}",
-          )
-        } else if output.decision is Some(d) {
-          println(
-            "  average \{name} \{d.check_error_stat} abs=\{d.abs_diff} rel=\{d.rel_diff} passed=\{output.passed}",
-          )
-        }
-      }
+      show_averages(outputs)
     }
   }
   if report.stopped_early {
     println("Stopped after first failure")
   }
   show_result(report.first_failure)
+}
+
+///|
+fn show_averages(outputs : Array[@mtc.Average]) -> Unit {
+  for output in outputs {
+    let name = @json.to_json(output.name).stringify()
+    if output.metric is Some(m) {
+      println(
+        "  average \{name} \{m.metric}=\{m.value} threshold=\{m.threshold} passed=\{output.passed}",
+      )
+    } else if output.decision is Some(d) {
+      println(
+        "  average \{name} \{d.check_error_stat} abs=\{d.abs_diff} rel=\{d.rel_diff} passed=\{output.passed}",
+      )
+    }
+  }
 }
