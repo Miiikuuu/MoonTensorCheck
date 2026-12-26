@@ -68,8 +68,16 @@ async fn ShapeSample::specialize(
   targets : Array[String]?,
 ) -> @onnx.Model {
   let feed = self.first(graph)
+  // A former graph output can become an intermediate of the extracted
+  // subgraph. Drop stale shapes on both kinds of declarations before
+  // annotating just the cut points and original inputs from this feed.
+  let source = if targets is Some(_) {
+    graph.clear_inferred_shapes()
+  } else {
+    graph
+  }
   @onnxrt.fallback_inference(
-    graph,
+    source,
     feed,
     outputs?=targets,
     settings=@onnxrt.options(threads=1),

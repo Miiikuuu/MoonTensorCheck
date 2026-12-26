@@ -118,6 +118,7 @@ pub struct LintSummary {
 type Model
 pub fn Model::annotate(Self, ArrayView[@common.TensorSpec]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::captures(Self) -> Map[Int32, Array[String]] raise @moon_tensor_check.InputError
+pub fn Model::clear_inferred_shapes(Self) -> Self raise @moon_tensor_check.InputError
 pub fn Model::embed_external(Self, ArrayView[Bytes]) -> Self raise @moon_tensor_check.InputError
 pub fn Model::external_data(Self) -> Array[ExternalData] raise @moon_tensor_check.InputError
 pub fn Model::external_layout(Self, String, size_threshold? : Int32, all_tensors_to_one_file? : Bool) -> ExternalLayout raise @moon_tensor_check.InputError

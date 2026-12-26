@@ -274,6 +274,41 @@ pub fn Model::mark_outputs(
 }
 
 ///|
+/// Forget stale top-level output and intermediate shapes after changing
+/// graph inputs. Preserve tensor types, input aliases, initializer shapes
+/// and other metadata. Refill the selected output shapes before export.
+pub fn Model::clear_inferred_shapes(
+  self : Model,
+) -> Model raise @mtc.InputError {
+  let inputs = Map([])
+  for port in self.info.inputs {
+    inputs[port.name] = true
+  }
+  for weight in self.info.initializers {
+    inputs[weight.name] = true
+  }
+  let mut graph = self.graph
+  for tag in [12, 13] {
+    let entries = []
+    for item in graph.all(tag) {
+      let port = item.message()
+      if !inputs.contains(port.text(1)) &&
+        port.sub(2) is Some(kind) &&
+        kind.sub(1) is Some(tensor) &&
+        tensor.one(2) is Some(_) {
+        let unshaped = tensor.replacing(2, [])
+        let updated = kind.replacing(1, [unshaped.nested()])
+        entries.push(port.replacing(2, [updated.nested()]).nested())
+      } else {
+        entries.push(item)
+      }
+    }
+    graph = graph.replacing(tag, entries)
+  }
+  self.edit_graph(graph)
+}
+
+///|
 /// Build a temporary inference graph with untyped outputs for selected
 /// tensors, defaulting to the output of every top-level layer.
 /// Discard old output and intermediate declarations only in this probe,

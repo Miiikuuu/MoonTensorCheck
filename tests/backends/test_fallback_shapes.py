@@ -115,6 +115,36 @@ class FallbackInference(GraphCase):
         oracle = self.reference("sanitize", "--override-inputs", "x:[4,2]", model=self.baseline)
         self.assertEqual(contract(got), contract(oracle))
 
+    def test_subset_probe_invalidates_stale_internal_and_former_output_shapes(self):
+        model = graph(
+            [
+                node("Relu", ["x"], ["positive"]),
+                node("Neg", ["positive"], ["former"]),
+                node("Abs", ["former"], ["y"]),
+            ],
+            [port("x", FP, [1, 2])],
+            [port("former", FP, [1, 2]), port("y", FP, [1, 2])],
+        )
+        model.graph.value_info.append(port("positive", FP, [1, 2]))
+        model.graph.value_info[0].doc_string = "keep intermediate"
+        model.graph.output[0].doc_string = "keep former output"
+        self.save(model)
+        original = self.model.read_bytes()
+        got = self.edit("extract", "--shape", "x", "3,2", "--outputs", "y")
+        self.assertEqual(contract(got)["y"], port("y", FP, [3, 2]).type)
+        internal = {v.name: v for v in got.graph.value_info}
+        self.assertEqual(internal["positive"].doc_string, "keep intermediate")
+        self.assertEqual(internal["former"].doc_string, "keep former output")
+        for entry in internal.values():
+            self.assertEqual(entry.type.tensor_type.elem_type, FP)
+            self.assertFalse(entry.type.tensor_type.HasField("shape"))
+        inferred = onnx.shape_inference.infer_shapes(got, strict_mode=True)
+        for name in ["positive", "former"]:
+            self.assertEqual(contract(inferred)[name], port(name, FP, [3, 2]).type)
+        x = np.arange(-3, 3, dtype="f").reshape(3, 2)
+        np.testing.assert_array_equal(execute(self.output, {"x": x})[0], np.maximum(x, 0))
+        self.assertEqual(self.model.read_bytes(), original)
+
     def test_trusted_loader_reads_one_row_without_lookahead(self):
         self.enterContext(patch.dict(os.environ, MTC_PYTHON=sys.executable))
         self.save(coords())
