@@ -227,12 +227,49 @@ class RecordedAscend(unittest.TestCase):
             "910b4", {"ascend-origin": 97, "ascend-fp16": 107}, control_atol="0.05"
         )
 
+    def test_mnist_a3_9382_offline(self):
+        self.check_recording(
+            "a3-9382",
+            {"ascend-origin": 97, "ascend-fp16": 107, "ascend-mixed-bfloat16": 110},
+            control_atol="0.5",
+        )
+
     def test_mnist_950pr_offline(self):
         self.check_recording(
             "950pr",
             {"ascend-origin": 101, "ascend-fp16": 110, "ascend-mixed-bfloat16": 110},
             control_atol="0.5",
         )
+
+    def test_two_captures_pair_matching_precision_modes(self):
+        source = EXAMPLES / "ascend" / "mnist-a3-9382.json"
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        copy = work / "second.json"
+        second = json.loads(source.read_bytes())
+        # Change a single BF16 score so pairing a mode with itself cannot pass unnoticed.
+        bf16 = second["runners"][3]
+        self.assertEqual(bf16["name"], "ascend-mixed-bfloat16")
+        bf16["iterations"][0]["outputs"]["tensors"][0]["data"][0] += 1.0
+        copy.write_text(json.dumps(second), encoding="utf8")
+        pairs = [(1, 5), (2, 6), (3, 7)]
+        flags = [arg for i, j in pairs for arg in ("--pair", str(i), str(j))]
+        result = invoke(
+            "run",
+            "--load-outputs",
+            source,
+            copy,
+            *flags,
+            "--atol",
+            "0",
+            "--rtol",
+            "0",
+            "--json",
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        rows = json.loads(result.stdout)["pairs"]
+        self.assertEqual([(r["reference_index"], r["actual_index"]) for r in rows], pairs)
+        self.assertEqual([r["matched"] for r in rows], [11, 11, 10])
+        self.assertEqual(rows[2]["iterations"][0]["checks"][0]["stats"]["mismatches"], 1)
 
     def check_recording(self, device, expected, *, control_atol):
         folder = EXAMPLES / "ascend"

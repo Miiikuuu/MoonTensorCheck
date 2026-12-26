@@ -4,7 +4,7 @@
 
 - Check [physical Ascend boards](docs/ASCEND.md#check-an-a3-or-950-target) with `inspect board --ascend`. Allow ATC conversion to take a target from `--npu-id` and optional `--chip-id`. Keep the logical runtime device separate.
 - Read an OM file's embedded target with `inspect model MODEL.om --atc`. Reject mismatched SoCs before loading AscendCL. Expose both checks in [MoonBit](backend/ascend/pkg.generated.mbti).
-- Add [MNIST compilation reports and optional mixed BF16](examples/ascend/verify_mnist.py), including target readback and SHA-256 digests. Verify 12 offline builds for A3, 950PR and 950DT. Replay [950PR logits](examples/ascend/mnist-950pr.json) for all three modes. A3 and 950DT still need device runs.
+- Add [MNIST compilation reports and optional mixed BF16](examples/ascend/verify_mnist.py), including target readback and SHA-256 digests. Verify 12 offline builds for A3, 950PR and 950DT. Replay [A3 9382](examples/ascend/mnist-a3-9382.json) and [950PR](examples/ascend/mnist-950pr.json) logits for all three modes. See the [two-chip check](docs/ASCEND.md#compare-two-a3-chips). The 9381 and 950DT targets have offline coverage only.
 
 ## 0.45.0
 
