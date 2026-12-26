@@ -18,7 +18,7 @@ pub fn inspect(Model, settings? : Options) -> ModelInfo raise @moon_tensor_check
 
 pub fn open_packed(Model, settings? : Options) -> PackedSession raise @moon_tensor_check.InputError
 
-pub fn options(provider? : String, device? : Int32, threads? : Int32, optimization? : String, library? : String, allow_cpu_fallback? : Bool) -> Options raise @moon_tensor_check.InputError
+pub fn options(provider? : String, providers? : ArrayView[String], device? : Int32, threads? : Int32, optimization? : String, library? : String, allow_cpu_fallback? : Bool) -> Options raise @moon_tensor_check.InputError
 
 pub fn runner(Model, name? : String, settings? : Options) -> @base.Runner raise @moon_tensor_check.InputError
 
@@ -39,6 +39,7 @@ pub struct ModelInfo {
 }
 
 type Options
+pub fn Options::resolve_providers(Self, ArrayView[String]) -> Array[String] raise @moon_tensor_check.InputError
 
 type PackedSession
 pub fn PackedSession::close(Self) -> Unit

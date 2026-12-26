@@ -205,7 +205,12 @@ static int load_ports(Runtime *r, Ports *ports, int input) {
 }
 
 static int get_providers(Runtime *r) {
-  return ok(r, r->api->GetAvailableProviders(&r->providers, &r->provider_count));
+  if (!r->api->GetAvailableProviders || !r->api->ReleaseAvailableProviders)
+    return fail(r, "ONNX Runtime does not expose provider discovery");
+  if (!ok(r, r->api->GetAvailableProviders(&r->providers, &r->provider_count))) return 0;
+  if (!r->providers || r->provider_count <= 0)
+    return fail(r, "ONNX Runtime returned no execution providers");
+  return 1;
 }
 
 MOONBIT_FFI_EXPORT Runtime *mtc_ort_probe(moonbit_bytes_t library) {
@@ -227,63 +232,102 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_ort_version(Runtime *r) {
   return text_bytes(r->version);
 }
 
-static int configure_provider(Runtime *r, OrtSessionOptions *options, int provider,
-                              int device) {
-  if (provider == 0) return 1;
+// CPU is implicit at the end of a chain. Earlier positions require the
+// separate CPU factory export so that ORT receives the exact requested order.
+typedef OrtStatus *(ORT_API_CALL *AppendCPU)(OrtSessionOptions *, int);
+
+static int append_provider(Runtime *r, OrtSessionOptions *options, const char *name,
+                           int device, int last) {
   const OrtApi *api = r->api;
-  const char *expected = provider == 1 ? "CUDAExecutionProvider" : "TensorrtExecutionProvider";
-  if (!get_providers(r)) return 0;
-  int found = 0;
-  for (int i = 0; i < r->provider_count; ++i)
-    found |= strcmp(expected, r->providers[i]) == 0;
-  if (!found) {
-    snprintf(r->error, sizeof(r->error), "%s is unavailable in this ONNX Runtime build", expected);
-    return 0;
+  if (strcmp(name, "CPUExecutionProvider") == 0) {
+    if (last) return 1;
+#ifdef _WIN32
+    AppendCPU append = (AppendCPU)GetProcAddress(r->library, "OrtSessionOptionsAppendExecutionProvider_CPU");
+#else
+    AppendCPU append = (AppendCPU)dlsym(r->library, "OrtSessionOptionsAppendExecutionProvider_CPU");
+#endif
+    if (!append)
+      return fail(r, "this ONNX Runtime build requires CPU last in the priority list");
+    return ok(r, append(options, 1));
   }
   char id[16];
   snprintf(id, sizeof(id), "%d", device);
   const char *keys[] = {"device_id"};
   const char *values[] = {id};
   int success;
-  if (provider == 1) {
+  if (strcmp(name, "CUDAExecutionProvider") == 0) {
+    if (!api->CreateCUDAProviderOptions || !api->UpdateCUDAProviderOptions ||
+        !api->SessionOptionsAppendExecutionProvider_CUDA_V2 || !api->ReleaseCUDAProviderOptions)
+      return fail(r, "ONNX Runtime does not expose the CUDA provider API");
     OrtCUDAProviderOptionsV2 *cuda = NULL;
     if (!ok(r, api->CreateCUDAProviderOptions(&cuda))) return 0;
     success = ok(r, api->UpdateCUDAProviderOptions(cuda, keys, values, 1)) &&
               ok(r, api->SessionOptionsAppendExecutionProvider_CUDA_V2(options, cuda));
     api->ReleaseCUDAProviderOptions(cuda);
-  } else {
+  } else if (strcmp(name, "TensorrtExecutionProvider") == 0) {
+    if (!api->CreateTensorRTProviderOptions || !api->UpdateTensorRTProviderOptions ||
+        !api->SessionOptionsAppendExecutionProvider_TensorRT_V2 || !api->ReleaseTensorRTProviderOptions)
+      return fail(r, "ONNX Runtime does not expose the TensorRT provider API");
     OrtTensorRTProviderOptionsV2 *trt = NULL;
     if (!ok(r, api->CreateTensorRTProviderOptions(&trt))) return 0;
     success = ok(r, api->UpdateTensorRTProviderOptions(trt, keys, values, 1)) &&
               ok(r, api->SessionOptionsAppendExecutionProvider_TensorRT_V2(options, trt));
     api->ReleaseTensorRTProviderOptions(trt);
+  } else if (strcmp(name, "CANNExecutionProvider") == 0) {
+    if (!api->CreateCANNProviderOptions || !api->UpdateCANNProviderOptions ||
+        !api->SessionOptionsAppendExecutionProvider_CANN || !api->ReleaseCANNProviderOptions)
+      return fail(r, "ONNX Runtime does not expose the CANN provider API");
+    OrtCANNProviderOptions *cann = NULL;
+    if (!ok(r, api->CreateCANNProviderOptions(&cann))) return 0;
+    success = ok(r, api->UpdateCANNProviderOptions(cann, keys, values, 1)) &&
+              ok(r, api->SessionOptionsAppendExecutionProvider_CANN(options, cann));
+    api->ReleaseCANNProviderOptions(cann);
+  } else {
+    // Use the name returned by GetAvailableProviders, never arbitrary user
+    // text. Propagate any unsupported provider or registration error.
+    if (!api->SessionOptionsAppendExecutionProvider)
+      return fail(r, "ONNX Runtime does not expose generic provider registration");
+    success = ok(r, api->SessionOptionsAppendExecutionProvider(options, name, NULL, NULL, 0));
   }
   return success;
 }
 
-MOONBIT_FFI_EXPORT Runtime *mtc_ort_open(moonbit_bytes_t path, moonbit_bytes_t model,
-                                         moonbit_bytes_t library, int32_t optimization,
-                                         int32_t threads, int32_t provider, int32_t device,
-                                         int32_t disable_cpu) {
-  Runtime *r = moonbit_make_external_object(mtc_ort_close, sizeof(Runtime));
-  memset(r, 0, sizeof(*r));
+static int configure_providers(Runtime *r, OrtSessionOptions *options,
+                               const int32_t *indices, int device) {
+  size_t count = Moonbit_array_length(indices);
+  if (!count) return fail(r, "empty ONNX Runtime provider list");
+  for (size_t i = 0; i < count; ++i) {
+    int index = indices[i];
+    if (index < 0 || index >= r->provider_count || !r->providers[index])
+      return fail(r, "invalid ONNX Runtime provider index");
+    if (!append_provider(r, options, r->providers[index], device, i + 1 == count))
+      return 0;
+  }
+  return 1;
+}
+
+// The provider indices and session use the same library handle as the
+// preceding probe. A failed registration never falls through to inference.
+MOONBIT_FFI_EXPORT void mtc_ort_create_session(Runtime *r, moonbit_bytes_t path,
+                                               moonbit_bytes_t model, int32_t optimization,
+                                               int32_t threads, const int32_t *providers,
+                                               int32_t device, int32_t disable_cpu) {
   const uint16_t little = 1;
   if (*(const uint8_t *)&little != 1) {
     fail(r, "ONNX Runtime requires a little-endian host");
-    return r;
+    return;
   }
-  if (!open_library(r, (const char *)library)) return r;
   const OrtApi *api = r->api;
   OrtSessionOptions *options = NULL;
   if (!ok(r, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "MoonTensorCheck", &r->env)) ||
       !ok(r, api->GetAllocatorWithDefaultOptions(&r->allocator)) ||
       !ok(r, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &r->cpu)) ||
-      !ok(r, api->CreateSessionOptions(&options))) return r;
+      !ok(r, api->CreateSessionOptions(&options))) return;
   if (ok(r, api->SetSessionGraphOptimizationLevel(options, (GraphOptimizationLevel)optimization)) &&
       (!threads || ok(r, api->SetIntraOpNumThreads(options, threads))) &&
       (!disable_cpu || ok(r, api->AddSessionConfigEntry(
           options, "session.disable_cpu_ep_fallback", "1"))) &&
-      configure_provider(r, options, provider, device)) {
+      configure_providers(r, options, providers, device)) {
     if (Moonbit_array_length(model)) {
       ok(r, api->CreateSessionFromArray(r->env, model, (size_t)Moonbit_array_length(model),
                                          options, &r->session));
@@ -300,11 +344,10 @@ MOONBIT_FFI_EXPORT Runtime *mtc_ort_open(moonbit_bytes_t path, moonbit_bytes_t m
   }
   api->ReleaseSessionOptions(options);
   if (!r->session || !load_ports(r, &r->inputs, 1) || !load_ports(r, &r->outputs, 0))
-    return r;
-  if (!r->inputs.count) return r;
+    return;
+  if (!r->inputs.count) return;
   r->buffers = calloc(r->inputs.count, sizeof(void *));
   if (!r->buffers) fail(r, "cannot allocate ONNX Runtime input references");
-  return r;
 }
 
 MOONBIT_FFI_EXPORT moonbit_bytes_t mtc_ort_error(Runtime *r) {
