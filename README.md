@@ -249,7 +249,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.35.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.36.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -340,6 +340,8 @@ git diff --exit-code -- examples
 The tests convert both inputs to float64 and call Polygraphy’s `SimpleCompareFunc` with the actual values first and the reference second. They check the overall verdict and available maximum errors, then compare each element separately to verify mismatch counts and indices. Independent tests cover strict name matching, exit codes, and input validation.
 
 ### Benchmark against Polygraphy
+
+See [joint validation and scoring](benchmarks/README.md#validation-with-four-criteria) for the time and memory cost of replaying two saved runners. [In-memory validation](benchmarks/README.md#finite-value-scan) isolates the finite-value scan.
 
 With the test dependencies installed, run the same data through both libraries. The [benchmark guide](benchmarks/README.md#english) explains the measurement boundaries, results and how to compare two revisions. The JSON row includes a Python adapter for the MoonTensorCheck format.
 
@@ -597,7 +599,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.35.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.36.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
@@ -688,6 +690,8 @@ git diff --exit-code -- examples
 对照测试将两侧样本都转为 float64，以待测值、基准值的顺序调用 Polygraphy `SimpleCompareFunc`。先核对整体结论和可用的最大误差，再逐元素调用它核对超差数量和坐标。严格名称匹配、退出码和输入校验由本项目独立测试。
 
 ### 与 Polygraphy 比较性能
+
+[联合校验与比较](benchmarks/README.md#联合校验与比较)列出回放两份运行结果的耗时和内存，也单独测量了内存中的有限值检查。
 
 安装测试依赖后，用同一组数据分别测量两个库。[基准指南](benchmarks/README.md#简体中文)说明了计时范围、实测结果和版本间比较方法。JSON 项的 Python 端包含适配 MoonTensorCheck 文件格式的转换步骤。
 

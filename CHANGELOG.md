@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.0
+
+- Use a single ordered comparison for finite values and classify only exceptions. Preserve sample coordinates and counts for every NaN and infinity policy.
+- Add [validation and joint replay benchmarks](benchmarks/README.md#validation-with-four-criteria) with raw measurements. Check verdict and score parity in CI without platform-specific timing limits.
+
 ## 0.35.0
 
 - Add [`run --gen-script FILE`](docs/TEMPLATES.md#replay-a-run-command) and `--gen -` to generate Python that replays a native run. Keep each argument literal and forward the CLI exit code.

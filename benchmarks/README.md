@@ -195,6 +195,46 @@ Append `--split-runners` to the command above and choose a new CSV path. The v0.
 
 These results describe this two-file workload. Each additional source can hold a batch in memory, and retained diagnostics grow with the number of comparisons and samples.
 
+#### Validation with four criteria
+
+Two files each contain one runner. Joint evaluation reads each sample once, checks for NaN and infinity, then computes L2, cosine similarity, PSNR and SNR. The two-pass baseline runs validation first and all four criteria together in a second process. Polygraphy loads each file once, then calls `Comparator.validate` and `Comparator.compare_accuracy`. The harness checks every native validation record, compares the full native reports and verifies every score and decision against Polygraphy 0.53.6.
+
+| Iterations × elements per runner | Two passes | Joint | Polygraphy |
+| --- | ---: | ---: | ---: |
+| [4 × 8,192](joint-4.csv) | 7.3 / 13.252 | 7.3 / 6.602 | 36.1 / 118.573 |
+| [16 × 100,000](joint-16.csv) | 10.2 / 96.727 | 10.3 / 48.173 | 80.6 / 338.022 |
+| [64 × 100,000](joint-64.csv) | 10.4 / 348.605 | 10.3 / 183.945 | 214.7 / 1057.381 |
+
+Cells show median peak RSS in MiB and median wall time in ms across six rotating trials on CPU 6 of an i7-13700H. Use the larger time series to estimate throughput. Startup and scheduling dominate the small case. The two-pass column sums wall times and uses the higher RSS per trial. As above, timing includes startup and I/O. No model runs. The Python worker prints compact scores, while the native CLI prints full diagnostics.
+
+```sh
+moon build --release -j 1
+taskset -c 6 python benchmarks/multiple.py --size 100000 --count 64 --repeats 6 --split-runners --validate --csv target/joint.csv
+```
+
+#### Finite-value scan
+
+The [in-memory harness](main.mbt) measures one float64 output on one runner and checks the full value count. The Python worker calls `Comparator.validate` with both checks on. Each worker constructs one vector before timing. These results include the diagnostics each library normally computes. Polygraphy also computes output statistics. Rows show median peak RSS (MiB) and median time (ms) across [six rotated trials](validation.csv), with one warm-up and 13 measurements per process.
+
+| Elements | Before | After | Polygraphy |
+| ---: | ---: | ---: | ---: |
+| 100,000 | 4.5 / 0.115 | 4.2 / 0.074 | 36.4 / 3.142 |
+| 1,000,000 | 11.3 / 1.068 | 11.2 / 0.719 | 57.0 / 27.479 |
+
+The [validator](../comparator/validate.mbt) uses one ordered comparison for finite values. Only exceptions need a second check to distinguish NaN from infinity. Time fell by 33% for one million finite values. This workload contains no invalid values. [Boundary tests](../ecosystem_test.mbt) separately cover counts and coordinates for mixed arrays.
+
+To reproduce the baseline, compile the same benchmark with the validator from v0.35 in a temporary checkout. Use a new CSV path.
+
+```sh
+base=$(mktemp -d)
+git archive HEAD | tar -x -C "$base"
+git show 89900b3:comparator/validate.mbt > "$base/comparator/validate.mbt"
+(cd "$base" && moon build --release -j 1 benchmarks)
+moon build --release -j 1 benchmarks
+old="$base/_build/native/release/build/benchmarks/benchmarks.exe"
+taskset -c 6 python benchmarks/compare_trials.py --modes validate --sizes 100000 1000000 --trials 6 --repeats 13 --baseline "$old" --output "$base/validation.csv"
+```
+
 ### Synthetic input generation
 
 `python benchmarks/run.py --modes generate --skip-json --sizes 1000000 --repeats 13` measures generating one float64 input from seed 1. Metadata construction is outside the timer. Seventeen sampled values must match exactly. The [differential tests](../tests/test_loader.py) compare entire arrays across dtypes and seeds.
@@ -482,6 +522,12 @@ Outside timing, the benchmark checks ports, producer edges, bounds and both expo
 [多指标基准](#multiple-criteria)用同一个文件计算 L2、余弦相似度、PSNR 和 SNR，逐项核对四次单指标命令的完整报告和 Polygraphy 的分数与判定。每轮每个运行器输出 10 万个 float64 数据。64 轮时，四次命令合计耗时中位数为 695.453 ms，单次多指标比较为 182.719 ms，Polygraphy 为 874.006 ms。峰值 RSS 中位数分别为 10.7、10.8 和 293.6 MiB。每组轮换执行 6 次，包含启动、导入、读文件、比较和输出 JSON 的时间。测量范围不含生成样本、验证报告和模型推理。详见 [16 轮](multiple-16.csv)和 [64 轮](multiple-64.csv)原始记录。
 
 加上 `--split-runners` 并使用新的 CSV 文件名，可以测量[按轮对齐两个文件](#independent-runner-files)的开销。v0.32 用 `run --load-outputs` 读取基准和候选文件。Polygraphy 分别加载两个 `RunResults`，再用相同的四个指标比较。64 轮时，单次多指标比较的峰值 RSS 和耗时中位数分别为 10.2 MiB、177.305 ms，Polygraphy 为 214.8 MiB、847.050 ms。每增加一个来源，可能多保留一个批次。诊断信息也会随样本和指标数量增长。详见 [16 轮](columns-16.csv)和 [64 轮](columns-64.csv)原始记录。
+
+### 联合校验与比较
+
+[联合检查基准](#validation-with-four-criteria)从两个文件读取基准与候选结果，检查 NaN 和无穷值，并计算 L2、余弦相似度、PSNR 和 SNR。六轮测试轮换程序顺序，包含启动、读取和输出，未运行模型。每个运行器 64 轮、每轮 10 万个 float64 元素时，两次读取耗时中位数为 348.605 毫秒，一次联合检查为 183.945 毫秒，Polygraphy 为 1057.381 毫秒。对应的峰值 RSS 中位数分别为 10.4、10.3 和 214.7 MiB。小样本容易受到进程调度影响，详见[四轮原始数据](joint-4.csv)。
+
+[单独测量校验循环](#finite-value-scan)时，各进程在计时前生成一个全为有限值的向量。100 万个 float64 元素的校验从 1.068 毫秒降至 0.719 毫秒，约降低 33%。Polygraphy 的默认校验还包含输出统计，耗时 27.479 毫秒。各程序提供的诊断内容不同，耗时只适用于这里的工作负载。[查看六轮原始测量](validation.csv)。
 
 ### 输出布局与分位数内存开销
 

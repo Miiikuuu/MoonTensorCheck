@@ -95,6 +95,42 @@ test "validation checks NaN by default and check_inf requires all values to be f
 }
 
 ///|
+test "validation separates the largest finite values from signed infinities and NaNs" {
+  let values : ReadOnlyArray[Double] = [
+    @double.max_value,
+    -@double.max_value,
+    0.0,
+    -0.0,
+    1UL.reinterpret_as_double(),
+    -1UL.reinterpret_as_double(),
+    @double.infinity,
+    -@double.infinity,
+    @double.not_a_number,
+    -@double.not_a_number,
+  ]
+  let tensors = @moon_tensor_check.from_tensors([
+    { name: "x", dtype: "float64", shape: [2, 5], data: values, },
+  ])
+  for check_nan in [false, true] {
+    for check_inf in [false, true] {
+      let report = @moon_tensor_check.validate(tensors, check_nan~, check_inf~)
+      let row = report.checks[0]
+      assert_eq((row.inf_count, row.nan_count), (2, 2))
+      let expected = if check_inf {
+        [[1, 1], [1, 2], [1, 3], [1, 4]]
+      } else if check_nan {
+        [[1, 3], [1, 4]]
+      } else {
+        []
+      }
+      assert_eq(report.passed, expected.is_empty())
+      assert_eq(row.invalid, expected.length())
+      assert_eq(row.samples.map(s => s.index), expected)
+    }
+  }
+}
+
+///|
 test "validation limits samples without truncating counts or coordinates" {
   let inputs = @moon_tensor_check.from_tensors([
     {
