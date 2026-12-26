@@ -1,0 +1,8 @@
+numpy==2.5.5
+onnx==1.24.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+scikit-learn==1.10.0
+scipy==1.18.1
+skl2onnx==1.21.0
+xgboost-cpu==3.5.0
