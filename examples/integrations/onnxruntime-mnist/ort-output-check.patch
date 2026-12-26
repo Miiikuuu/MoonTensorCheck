@@ -1,0 +1,31 @@
+diff --git a/tools/python/ort_test_dir_utils.py b/tools/python/ort_test_dir_utils.py
+--- a/tools/python/ort_test_dir_utils.py
++++ b/tools/python/ort_test_dir_utils.py
+@@ -194,4 +194,4 @@
+-def run_test_dir(model_or_dir):
++def run_test_dir(model_or_dir, *, session_factory=None, check_outputs=None):
+     """
+     Run the test/s from a directory in ONNX test format.
+     All subdirectories with a prefix of 'test' are considered test input for one test run.
+@@ -199,4 +199,6 @@
+     :param model_or_dir: Path to onnx model in test directory,
+                          or the test directory name if the directory only contains one .onnx model.
++    :param session_factory: Optional callable that takes a model path and returns a session.
++    :param check_outputs: Optional extra check of (test directory, expected dict, actual dict).
+     :return: None
+     """
+@@ -229,4 +231,4 @@
+-    sess = ort.InferenceSession(model_path)
+-
++    sess = (session_factory or ort.InferenceSession)(model_path)
++
+     for d in test_dirs:
+         print(d)
+@@ -262,4 +264,7 @@
+                         failed = True
++        if check_outputs is not None:
++            named_outputs = dict(zip(output_names, run_outputs, strict=True))
++            check_outputs(d, expected_outputs, named_outputs)
+         if failed:
+             raise ValueError("FAILED due to output mismatch.")
+         else:

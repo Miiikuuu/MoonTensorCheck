@@ -100,6 +100,19 @@ jobs:
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
+      - name: Run the pinned ONNX Runtime MNIST example and replay offline
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+          example=examples/integrations/onnxruntime-mnist/run.py
+          work=$(mktemp -d)
+          python "$example" --mtc "$cli" --work "$work"
+          python "$example" --mtc "$cli" --work "$work" --offline
+          cmp "$work"/run-*/reports/summary.json
 
   frameworks:
     runs-on: ubuntu-latest

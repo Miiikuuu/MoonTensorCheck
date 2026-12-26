@@ -73,6 +73,7 @@ The comparison library runs independently. Each guide lists the optional depende
 
 | Task | Guides |
 | --- | --- |
+| Check a real model regression | [Apply a local patch to ONNX Runtime and check all ten MNIST scores](examples/integrations/onnxruntime-mnist/README.md#english) |
 | Share a reproducible run | [`run --gen-script replay.py`](docs/TEMPLATES.md#replay-a-run-command) · [Editable Python entry point](tools/template/run.mbt) |
 | Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
@@ -425,6 +426,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 
 | 任务 | 指南 |
 | --- | --- |
+| 接入真实模型回归测试 | [在 ONNX Runtime 本地副本中核对 MNIST 的十个分类分数](examples/integrations/onnxruntime-mnist/README.md#简体中文) |
 | 分享可复现的运行命令 | [`run --gen-script replay.py`](docs/TEMPLATES.md#回放运行命令) · [可编辑的 Python 入口](tools/template/run.mbt) |
 | 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
