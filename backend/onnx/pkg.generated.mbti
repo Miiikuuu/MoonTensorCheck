@@ -71,6 +71,11 @@ pub struct ExternalRange {
   length : Int64
 }
 
+pub(all) enum FoldPartitioning {
+  Basic
+  Recursive
+}
+
 #derive(@json.ToJson)
 pub struct GraphInfo {
   name : String
@@ -119,7 +124,7 @@ pub fn Model::external_layout(Self, String, size_threshold? : Int32, all_tensors
 pub fn Model::external_ranges(Self) -> Array[ExternalRange] raise @moon_tensor_check.InputError
 pub fn Model::externalize(Self, String, size_threshold? : Int32) -> ExternalModel raise @moon_tensor_check.InputError
 pub fn Model::extract(Self, inputs? : Array[String], outputs? : Array[String], trim_inputs? : Bool) -> Self raise @moon_tensor_check.InputError
-pub fn Model::fold_constants(Self, (Self) -> Array[@moon_tensor_check.PackedTensor] raise @moon_tensor_check.InputError, fold_shapes? : Bool, size_threshold? : Int32) -> Self raise @moon_tensor_check.InputError
+pub fn Model::fold_constants(Self, (Self) -> Array[@moon_tensor_check.PackedTensor] raise @moon_tensor_check.InputError, fold_shapes? : Bool, size_threshold? : Int32, partitioning? : FoldPartitioning, on_failure? : (ReadOnlyArray[String], String) -> Unit) -> Self raise @moon_tensor_check.InputError
 pub fn Model::info(Self) -> GraphInfo
 pub fn Model::input_metadata(Self) -> @common.TensorMetadata raise @moon_tensor_check.InputError
 pub fn Model::insert(Self, String, inputs~ : ArrayView[String], outputs~ : ArrayView[String], name? : String, domain? : String, attributes? : Map[String, AttributeValue]) -> Self raise @moon_tensor_check.InputError

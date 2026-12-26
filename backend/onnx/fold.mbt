@@ -218,14 +218,102 @@ fn Model::constant_outputs(
 }
 
 ///|
-/// Replace input-independent values by initializers. The evaluator receives
-/// a zero-input graph with only the required outputs. The size threshold
-/// limits bytes retained per initializer, not the evaluator's working memory.
+/// Evaluate constant producers independently. Recursive also tries the
+/// constant inputs of a failed producer. No mode suppresses a graph
+/// extraction error or an invalid evaluator result.
+pub(all) enum FoldPartitioning {
+  Basic
+  Recursive
+}
+
+///|
+fn check_folded_outputs(
+  names : Array[String],
+  outputs : Array[@mtc.PackedTensor],
+) -> Unit raise @mtc.InputError {
+  guard outputs.length() == names.length() else {
+    raise @mtc.InvalidInput(
+      "constant evaluator returned the wrong number of outputs",
+    )
+  }
+  for i, tensor in outputs {
+    guard tensor.name == names[i] else {
+      raise @mtc.InvalidInput(
+        "constant evaluator returned unexpected output \{tensor.name}",
+      )
+    }
+  }
+}
+
+///|
+// All leaves in this work list were proven deterministic by constant_outputs.
+// A failed leaf may expose more producers. Schedule each node once even if
+// many leaves read it, and keep sibling outputs in the same evaluation.
+fn Model::fold_partitions(
+  self : Model,
+  names : Array[String],
+  mode : FoldPartitioning,
+  evaluate : (Model) -> Array[@mtc.PackedTensor] raise @mtc.InputError,
+  size_threshold : Int32,
+  on_failure : ((ReadOnlyArray[String], String) -> Unit)?,
+) -> Model raise @mtc.InputError {
+  let deps = self.dependencies()
+  let queued = FixedArray::make(self.info.nodes.length(), false)
+  let work = []
+  fn enqueue(name : String) -> Unit {
+    if deps.producer.get(name) is Some(index) && !queued[index] {
+      queued[index] = true
+      work.push(index)
+    }
+  }
+
+  for name in names {
+    enqueue(name)
+  }
+  let replacements = []
+  let mut cursor = 0
+  while cursor < work.length() {
+    let index = work[cursor]
+    cursor += 1
+    let node = self.info.nodes[index]
+    let targets = node.outputs.iter().filter(name => !name.is_empty()).collect()
+    let probe = self.extract_impl(inputs=[], outputs=targets, probe=true)
+    let outputs = evaluate(probe) catch {
+      @mtc.InvalidInput(reason) => {
+        if on_failure is Some(report) {
+          report(ReadOnlyArray::from_array(targets), reason)
+        }
+        if mode is Recursive {
+          for name in deps.reads[index] {
+            enqueue(name)
+          }
+        }
+        continue
+      }
+    }
+    check_folded_outputs(targets, outputs)
+    for tensor in outputs {
+      if tensor.data.length() <= size_threshold {
+        replacements.push(tensor)
+      }
+    }
+  }
+  self.freeze(replacements)
+}
+
+///|
+/// Replace input-independent values by initializers. Each probe has no
+/// inputs. By default the evaluator runs once and any error propagates.
+/// Set partitioning to keep successful regions and use on_failure to
+/// observe evaluator errors. The size threshold limits retained bytes per
+/// initializer. Evaluation itself can allocate larger working buffers.
 pub fn Model::fold_constants(
   self : Model,
   evaluate : (Model) -> Array[@mtc.PackedTensor] raise @mtc.InputError,
   fold_shapes~ : Bool = true,
   size_threshold~ : Int32 = @int.MAX_VALUE,
+  partitioning? : FoldPartitioning,
+  on_failure? : (ReadOnlyArray[String], String) -> Unit,
 ) -> Model raise @mtc.InputError {
   guard size_threshold >= 0 && self.info.ir_version >= 4 else {
     raise @mtc.InvalidInput(
@@ -240,19 +328,13 @@ pub fn Model::fold_constants(
   if names.is_empty() {
     return model
   }
-  let probe = model.extract_impl(inputs=[], outputs=names, probe=true)
-  let outputs = evaluate(probe)
-  guard outputs.length() == names.length() else {
-    raise @mtc.InvalidInput(
-      "constant evaluator returned the wrong number of outputs",
+  if partitioning is Some(mode) {
+    return model.fold_partitions(
+      names, mode, evaluate, size_threshold, on_failure,
     )
   }
-  for i, tensor in outputs {
-    guard tensor.name == names[i] else {
-      raise @mtc.InvalidInput(
-        "constant evaluator returned unexpected output \{tensor.name}",
-      )
-    }
-  }
+  let probe = model.extract_impl(inputs=[], outputs=names, probe=true)
+  let outputs = evaluate(probe)
+  check_folded_outputs(names, outputs)
   model.freeze(outputs.filter(t => t.data.length() <= size_threshold))
 }

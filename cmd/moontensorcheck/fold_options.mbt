@@ -3,6 +3,7 @@
 ///|
 priv struct FoldOptions {
   fold_shapes : Bool
+  partitioning : @onnx.FoldPartitioning?
   per_pass : Bool
   passes : Int32?
   threshold : Int32?
@@ -27,17 +28,31 @@ fn byte_count(s : String) -> Int32 raise @mtc.InputError {
 }
 
 ///|
-fn FoldOptions::apply(
+async fn FoldOptions::apply(
   self : FoldOptions,
   source : @onnx.Model,
-) -> @onnx.Model raise @mtc.InputError {
+) -> @onnx.Model {
   let mut graph = source
+  let mut failures = 0
+  let mut first = None
+  let mut refresh = self.per_pass && self.fold_shapes
   let limit = self.passes.unwrap_or(@int.MAX_VALUE)
   for _ in 0..<limit {
-    if self.fold_shapes &&
-      self.per_pass &&
-      graph.info().nodes.any(n => n.op == "Shape") {
-      graph = infer_graph(graph)
+    if refresh && graph.info().nodes.any(n => n.op == "Shape") {
+      graph = infer_graph(graph) catch {
+        @mtc.InvalidInput(message) => {
+          guard self.partitioning is Some(_) else {
+            raise @mtc.InvalidInput(message)
+          }
+          // A rejected whole-graph shape probe must not prevent isolated
+          // evaluation of unrelated constant regions. Keep declared types.
+          @stdio.stderr.text.write(
+            "warning: using declared shapes during partitioned folding: \{message}\n",
+          )
+          refresh = false
+          graph
+        }
+      }
     }
     let count = graph.info().nodes.length()
     let updated = @onnxrt.fold_constants(
@@ -45,11 +60,23 @@ fn FoldOptions::apply(
       settings=@onnxrt.options(threads=1),
       fold_shapes=self.fold_shapes,
       size_threshold?=self.threshold,
+      partitioning?=self.partitioning,
+      on_failure=(names, reason) => {
+        if first is None {
+          first = Some("\{@json.to_json(names).stringify()} \{reason}")
+        }
+        failures += 1
+      },
     )
     graph = updated
     if graph.info().nodes.length() >= count || graph.info().nodes.is_empty() {
       break
     }
+  }
+  if first is Some(example) {
+    @stdio.stderr.text.write(
+      "warning: \{failures} failed constant evaluation(s), first output group \{example}\n",
+    )
   }
   graph
 }
