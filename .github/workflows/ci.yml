@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Run unit tests and build native CLI
         run: |
-          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/ascend/acl.c backend/trt/bridge.c backend/pluginref/normalize.c internal/worker/*.c
+          cc -Wall -Wextra -Werror -std=c11 -I"$(dirname "$(command -v moon)")/../include" -fsyntax-only backend/ascend/acl.c backend/onnxrt/ort.c backend/trt/bridge.c backend/pluginref/normalize.c internal/worker/*.c
           bash tests/native/check.sh
           moon test --deny-warn
           moon test --release --deny-warn
@@ -104,6 +104,10 @@ jobs:
           python benchmarks/runner.py --sizes 4096 --repeats 2
           python benchmarks/runner.py --backend pluginref --sizes 4096 --repeats 2
           python benchmarks/graph.py --sizes 4096 --repeats 2 --modes extract prune bounds --controls 4
+      - name: Probe a verified ONNX Runtime CANN build without an NPU
+        env:
+          PYTHONPATH: tests
+        run: python tests/backends/cann_wheel.py --download --expect-missing-sdk
       - name: Check model export, serving and image preprocessing on real CPU libraries
         env:
           OMP_NUM_THREADS: "1"

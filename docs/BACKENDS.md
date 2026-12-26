@@ -65,6 +65,25 @@ moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-i
 
 Cached runs open one model at a time. `--stream` keeps the active sessions open, reads one file at a time and writes each iteration to a separate JSON file in an empty directory. Large JSON input lists and saved run matrices in `--load-inputs` or `--load-outputs` use the [indexed reader](INDEXED_RUNS.md#replay-a-single-file-of-inputs). The active batch and the largest sample still need to fit in memory. Use `--fail-fast` with streamed directories to skip later files after a failure. Streaming excludes warm-up. A single unchecked runner emits one JSON document per line in streaming JSON mode.
 
+### Provider priority
+
+Use `--providers tensorrt cuda cpu` or `--execution-providers tensorrt cuda cpu` to give each ONNX Runtime session one ordered list. TensorRT gets first choice of supported nodes, then CUDA, then CPU. To compare two independent sessions, keep using `--provider cpu --provider cuda`. Choose one form per command.
+
+```sh
+moon run cmd/moontensorcheck -- inspect runtime --providers CPU --json
+moon run cmd/moontensorcheck -- run examples/ascend/changed.onnx --load-inputs examples/ascend/inputs.json --execution-providers cpu --graph-optimization-level ORT_ENABLE_EXTENDED --threads 1 --json
+```
+
+`inspect runtime` resolves the requested names against the loaded library. The extra `selected_providers` field shows the plan. It does not initialize devices or report node placement. Exact names win, then the first advertised name containing the fragment, ignoring case. Unknown and duplicate providers fail. The four optimization levels are `ORT_DISABLE_ALL`, `ORT_ENABLE_BASIC`, `ORT_ENABLE_EXTENDED` and `ORT_ENABLE_ALL` (default). The short names `disabled`, `basic`, `extended` and `all` also work.
+
+MoonBit callers can use `let opts = @onnxrt.options(providers=["cuda", "cpu"], device=0)` and preview the priority with `opts.resolve_providers(available)`. The runtime supplies CPU last by default. Placing it earlier requires the runtime's CPU registration export. With `--no-cpu-fallback`, omit CPU from the priority list. Unavailable libraries or registration failures stop the run.
+
+#### ONNX Runtime CANN
+
+For an ONNX graph on Ascend, select a CANN build via `MTC_ONNXRUNTIME_LIBRARY` and use `--providers cann cpu --device 0`. The [CANN provider](https://onnxruntime.ai/docs/execution-providers/community-maintained/CANN-ExecutionProvider.html#device_id) receives the same device index. Use `--providers cann --no-cpu-fallback` to require full acceleration. For compiled OM models use [AscendCL](ASCEND.md#english).
+
+On Linux x86_64 or aarch64 with a built CLI, `PYTHONPATH=tests python tests/backends/cann_wheel.py --download` verifies the [1.24.4 wheel](https://pypi.org/project/onnxruntime-cann/1.24.4/) and checks five CPU outputs without installing it. Use `--wheel PATH` for an offline copy. CI adds `--expect-missing-sdk` on a host without AscendCL to check the error path. NPU execution through this provider still needs hardware verification. On a configured host run `PYTHONPATH=tests python tests/backends/accelerator.py cann`.
+
 ### Use an accelerator
 
 For a compiled Huawei Ascend model, [run the OM file with AscendCL](ASCEND.md#english). Pass the original ONNX file first to compare the same inputs with ONNX Runtime, or bring saved CPU outputs to the NPU host.
@@ -154,6 +173,25 @@ moon run cmd/moontensorcheck -- --runs target/mtc-demo/runs --validate --check-i
 ```
 
 缓存模式每次打开一个模型。`--stream` 同时保持多个模型会话，逐文件读取输入，并在空目录中为每一轮单独写入 JSON。`--load-inputs` 或 `--load-outputs` 传入的大型 JSON 输入列表和运行结果矩阵采用[索引读取](INDEXED_RUNS.md#回放单个输入文件)。内存仍需容纳当前批次和最大单个样本。配合 `--fail-fast` 即可在失败后跳过后续文件。流式模式不预热。单个运行器不执行校验时，流式 JSON 每行输出一个结果。
+
+### 执行提供程序优先级
+
+用 `--providers tensorrt cuda cpu` 或 `--execution-providers tensorrt cuda cpu` 给每个 ONNX Runtime 会话设置同一份优先级列表。TensorRT 先选择支持的节点，再由 CUDA 和 CPU 依次接手。要对照两个独立会话，请继续用 `--provider cpu --provider cuda`。两种写法互斥。
+
+```sh
+moon run cmd/moontensorcheck -- inspect runtime --providers CPU --json
+moon run cmd/moontensorcheck -- run examples/ascend/changed.onnx --load-inputs examples/ascend/inputs.json --execution-providers cpu --graph-optimization-level ORT_ENABLE_EXTENDED --threads 1 --json
+```
+
+`inspect runtime` 根据已加载的动态库解析名称。新增的 `selected_providers` 字段只展示计划，不初始化设备，也不代表节点实际分配。先按全名精确匹配，再忽略大小写，选取运行库列表中第一个包含指定片段的名称。缺失或重复的提供程序都会报错。四档图优化为 `ORT_DISABLE_ALL`、`ORT_ENABLE_BASIC`、`ORT_ENABLE_EXTENDED` 和默认的 `ORT_ENABLE_ALL`，也可简写为 `disabled`、`basic`、`extended` 和 `all`。
+
+MoonBit 中可用 `let opts = @onnxrt.options(providers=["cuda", "cpu"], device=0)` 配置会话，用 `opts.resolve_providers(available)` 预览优先级。运行库默认把 CPU 放在末尾。要把 CPU 提前，运行库须导出 CPU 注册函数。使用 `--no-cpu-fallback` 时请从优先级列表移除 CPU。动态库缺失或注册失败都会中止执行。
+
+#### 通过 ONNX Runtime 使用 CANN
+
+要在昇腾上跑 ONNX 模型，先将 `MTC_ONNXRUNTIME_LIBRARY` 指向带 CANN 支持的运行库，再用 `--providers cann cpu --device 0` 将设备编号传给 [CANN 执行提供程序](https://onnxruntime.ai/docs/execution-providers/community-maintained/CANN-ExecutionProvider.html#device_id)。要求全图加速时用 `--providers cann --no-cpu-fallback`。已编译的 OM 模型使用 [AscendCL](ASCEND.md#简体中文)。
+
+在 Linux x86_64 或 aarch64 上构建 CLI 后，运行 `PYTHONPATH=tests python tests/backends/cann_wheel.py --download` 校验 [1.24.4 安装包](https://pypi.org/project/onnxruntime-cann/1.24.4/)，免安装核对 5 轮 CPU 输出。离线时可用 `--wheel PATH`。CI 在没有 AscendCL 的机器上加 `--expect-missing-sdk` 验证错误路径。该提供程序的 NPU 推理仍待实机验证，可在已配置的机器上执行 `PYTHONPATH=tests python tests/backends/accelerator.py cann`。
 
 ### 使用加速器
 
