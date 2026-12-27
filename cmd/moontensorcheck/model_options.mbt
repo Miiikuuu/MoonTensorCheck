@@ -50,6 +50,7 @@ let model_usage =
   #|  --providers EP...              Provider priority in each session (--execution-providers)
   #|  --no-cpu-fallback              Require non-CPU providers to handle all nodes
   #|  --device N --threads N          Logical GPU/NPU device and CPU intra-op thread count
+  #|  --devices ID...                 One device per live runner in order. Use 0 for CPU.
   #|  --optimization LEVEL           disabled, basic, extended or all
   #|  --graph-optimization-level LEVEL  Use ONNX Runtime enum names
   #|    ORT_DISABLE_ALL, ORT_ENABLE_BASIC, ORT_ENABLE_EXTENDED, ORT_ENABLE_ALL
@@ -98,6 +99,7 @@ priv struct BackendOptions {
   mut raw_om_names : Bool
   mut no_cpu_fallback : Bool
   mut device : Int32?
+  devices : Array[Int32]
   mut threads : Int32?
   mut optimization : String?
 }
@@ -110,6 +112,7 @@ fn BackendOptions::new() -> BackendOptions {
     raw_om_names: false,
     no_cpu_fallback: false,
     device: None,
+    devices: [],
     threads: None,
     optimization: None,
   }
@@ -151,11 +154,7 @@ fn BackendOptions::consume(
       let mut end = i + 1
       while end < args.length() {
         let value = args[end]
-        if value.has_prefix("-") ||
-          value.to_lower().has_suffix(".onnx") ||
-          engine_path(value) ||
-          om_path(value) ||
-          rtx_path(value) {
+        if value.has_prefix("-") || is_backend_model_path(value) {
           break
         }
         self.priority.push(value)
@@ -197,7 +196,9 @@ fn BackendOptions::options(
     [name] => name.to_lower() is ("cpu" | "cpuexecutionprovider")
     _ => false
   }
-  let device = if (with_npu || self.providers.length() > 1) && cpu {
+  let device = if !self.devices.is_empty() {
+    self.devices[index]
+  } else if (with_npu || self.providers.length() > 1) && cpu {
     0
   } else {
     self.device.unwrap_or(0)
@@ -456,6 +457,7 @@ async fn parse_inference(
         continue end
       }
       "--pluginref" if !pluginref => pluginref = true
+      "--devices" => continue backend.read_devices(args, i)
       "--polygraphy" => polygraphy = true
       "--stream" => streaming = true
       "--sequential-runners" => sequential = true
@@ -551,6 +553,7 @@ async fn parse_inference(
     raise @mtc.InvalidInput("--pluginref requires an ONNX model")
   }
   frameworks.append(selected)
+  backend.validate_devices(selected[:])
   let models = selected.map(s => s.path)
   guard (!models.is_empty() || !load_outputs.is_empty()) &&
     (names.is_empty() || names.length() == models.length()) else {

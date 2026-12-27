@@ -31,6 +31,80 @@ priv struct RunnerSpec {
 }
 
 ///|
+// Variable-length provider and device lists can precede the model paths.
+fn is_backend_model_path(value : String) -> Bool {
+  value.to_lower().has_suffix(".onnx") ||
+  engine_path(value) ||
+  om_path(value) ||
+  rtx_path(value)
+}
+
+///|
+fn BackendOptions::read_devices(
+  self : BackendOptions,
+  args : ArrayView[String],
+  i : Int32,
+) -> Int32 raise @mtc.InputError {
+  guard self.devices.is_empty() else {
+    raise @mtc.InvalidInput("duplicate --devices")
+  }
+  let limit = list_end(args, i + 1)
+  let mut end = i + 1
+  while end < limit && !is_backend_model_path(args[end]) {
+    let device = integer_option(args, i, None, offset=end - i)
+    guard device >= 0 else {
+      raise @mtc.InvalidInput("--devices requires non-negative device IDs")
+    }
+    self.devices.push(device)
+    end += 1
+  }
+  guard end > i + 1 else {
+    raise @mtc.InvalidInput(
+      "--devices requires a device ID for each live runner",
+    )
+  }
+  end
+}
+
+///|
+// Resolve IDs after one model has expanded into its final set of runners.
+// An isolated worker must use the original runner index, even for a subset.
+fn BackendOptions::device_for(self : BackendOptions, index : Int32) -> Int32? {
+  if self.devices.is_empty() {
+    self.device
+  } else {
+    Some(self.devices[index])
+  }
+}
+
+///|
+fn BackendOptions::validate_devices(
+  self : BackendOptions,
+  selected : ArrayView[RunnerSpec],
+) -> Unit raise @mtc.InputError {
+  if self.devices.is_empty() {
+    return
+  }
+  guard self.device is None else {
+    raise @mtc.InvalidInput("choose --device or --devices")
+  }
+  guard self.devices.length() == selected.length() else {
+    raise @mtc.InvalidInput("--devices expects one ID for each live runner")
+  }
+  for i, spec in selected {
+    match spec.kind {
+      Ort => ignore(self.options(index=i))
+      Ascend => ignore(self.ascend_options(index=i))
+      Trt | Rtx => ()
+      PluginRef | Pyt | Tf =>
+        raise @mtc.InvalidInput(
+          "--devices supports ONNX Runtime, AscendCL, TensorRT and TensorRT-RTX",
+        )
+    }
+  }
+}
+
+///|
 // Expand one model into multiple backend requests before allocating any
 // engines. Use stable ORT, TensorRT, RTX, reference ordering for runner names.
 fn BackendOptions::plan(
@@ -45,7 +119,7 @@ fn BackendOptions::plan(
   guard has_om || !self.raw_om_names else {
     raise @mtc.InvalidInput("--ascend-raw-names requires a .om model")
   }
-  if has_om {
+  if has_om && self.devices.is_empty() {
     ignore(self.ascend_options())
   }
   let direct = trt.flags.contains("--trt")

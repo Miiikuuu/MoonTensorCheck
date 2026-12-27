@@ -80,6 +80,8 @@ MoonBit callers can use `let opts = @onnxrt.options(providers=["cuda", "cpu"], d
 
 Add `--verify` to try registration on temporary session options without opening a graph. For example, run `moon run cmd/moontensorcheck -- inspect runtime --providers cann cpu --verify --device 0 --json`. Success adds `registration_checked: true`. A missing provider library can fail here even when the build advertises the provider. Only an actual model run checks operator support and device execution.
 
+For a registration check, `device_id` in the JSON report records the requested logical ID. To compare sessions on distinct devices, [use `run --devices`](DEVICES.md#english). Place the IDs after the model paths. Each live runner takes one ID. The mapping also applies to AscendCL, TensorRT and TensorRT-RTX.
+
 #### ONNX Runtime CANN
 
 For an ONNX graph on Ascend, select a CANN build via `MTC_ONNXRUNTIME_LIBRARY` and use `--providers cann cpu --device 0`. The [CANN provider](https://onnxruntime.ai/docs/execution-providers/community-maintained/CANN-ExecutionProvider.html#device_id) receives the same device index. Use `--providers cann --no-cpu-fallback` to require full acceleration. For compiled OM models use [AscendCL](ASCEND.md#english).
@@ -190,6 +192,8 @@ moon run cmd/moontensorcheck -- run examples/ascend/changed.onnx --load-inputs e
 MoonBit 中可用 `let opts = @onnxrt.options(providers=["cuda", "cpu"], device=0)` 配置会话，用 `opts.resolve_providers(available)` 预览优先级。运行库默认把 CPU 放在末尾。要把 CPU 提前，运行库须导出 CPU 注册函数。使用 `--no-cpu-fallback` 时请从优先级列表移除 CPU。动态库缺失或注册失败都会中止执行。
 
 加 `--verify` 可在不加载计算图时，用临时会话配置检查注册。例如执行 `moon run cmd/moontensorcheck -- inspect runtime --providers cann cpu --verify --device 0 --json`。成功后返回 `registration_checked: true`。即使安装包列出了提供程序，缺少其依赖库也会在注册时被发现。确认具体算子支持和设备执行仍需运行模型。
+
+注册检查成功时，JSON 中的 `device_id` 记录请求的逻辑编号。可用 [`run --devices`](DEVICES.md#简体中文) 比较不同设备的会话。在模型路径后按顺序为每个实际运行器指定一个编号。同样适用于 AscendCL、TensorRT 和 TensorRT-RTX。
 
 #### 通过 ONNX Runtime 使用 CANN
 

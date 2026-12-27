@@ -146,6 +146,7 @@ fn inspect_ort_runtime(args : ArrayView[String]) -> Int32 raise @mtc.InputError 
       fields["selected_providers"] = @json.to_json(names)
       if verify {
         fields["registration_checked"] = @json.to_json(true)
+        fields["device_id"] = @json.to_json(backend.device.unwrap_or(0))
       }
     }
     println(doc.stringify())

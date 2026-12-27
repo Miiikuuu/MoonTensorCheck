@@ -93,7 +93,7 @@ async fn RunnerPlan::build(
     }
     if kind is Ascend {
       runners.push(
-        @ascend.runner(path, name~, settings=backend.ascend_options()),
+        @ascend.runner(path, name~, settings=backend.ascend_options(index=i)),
       )
     } else if kind is Pyt {
       runners.push(@pyt.runner(self.frameworks.torch(path), name~))
@@ -107,10 +107,16 @@ async fn RunnerPlan::build(
       runners.push(@pluginref.runner(model, name~))
     } else if kind is Rtx {
       runners.push(
-        self.rtx.runner(path, name, trt, backend.device, generation.shapes),
+        self.rtx.runner(
+          path,
+          name,
+          trt,
+          backend.device_for(i),
+          generation.shapes,
+        ),
       )
     } else if kind is Trt {
-      let settings = trt.settings(backend.device)
+      let settings = trt.settings(backend.device_for(i))
       let source : @trt.Source = match trt_graphs.get(path) {
         None => File(path)
         Some(bytes) => Memory(bytes)

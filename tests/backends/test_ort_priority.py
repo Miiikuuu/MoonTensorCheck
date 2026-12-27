@@ -53,8 +53,10 @@ class OrtPriority(GraphCase):
         )
         self.assertEqual(result["selected_providers"], expected)
         self.assertTrue(result["registration_checked"])
+        self.assertEqual(result["device_id"], 0)
         plan = self.report("inspect", "runtime", "--providers", *names)
         self.assertNotIn("registration_checked", plan)
+        self.assertNotIn("device_id", plan)
         for flags in [
             ["--verify"],
             ["--providers", "cpu", "--device", "0"],
