@@ -106,6 +106,8 @@ The [template walkthrough](TEMPLATES.md) separates script generation from execut
 
 ## TensorRT boundary
 
+[Builder controls](TENSORRT.md#builder-controls) map selected [CreateConfig][trt-config] arguments to an immutable [MoonBit snapshot](../backend/trt/controls.mbt). The [native dispatcher](../backend/trt/native/controls.hpp) verifies each requested setting through the TensorRT 10 SDK and returns the accepted settings as build metadata. A missing field in the response to a request with controls fails before the caller saves the engine. The [editable template](../tools/template/config.mbt) applies the same flags and preserves the difference between omitted and empty tactic sources.
+
 The [C interface](../backend/trt/mtc_trt.h) isolates optional CUDA and TensorRT dependencies. MoonBit holds the checked runner contract, options, I/O and replay parsing. The C++ module owns the runtime, engine, context, pinned and device memory. All buffers are released by session close. An ABI check and idempotent finalizer handle mismatched or unavailable modules. A regular native build needs no SDK headers.
 
 The [hardware walkthrough](TENSORRT.md) covers SDK versions, profiles, precision flags, plugin trust and testing. The [runner benchmark](../benchmarks/runner.py) includes CPU transfers. [Tactic tests](../tests/test_tactics.py) check integer identifiers that differ beyond binary64 precision. Polygraphy compatibility uses TensorRT 10's legacy algorithm selector only on request. Inspector layer JSON has a different schema from the builder's replay files.

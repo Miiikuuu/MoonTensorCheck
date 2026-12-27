@@ -186,6 +186,9 @@ fn parse_tuning(raw : ArrayView[String]) -> TuneArgs raise @mtc.InputError {
       | "--precision-constraints"
       | "--memory-pool-limit"
       | "--builder-optimization-level"
+      | "--max-aux-streams"
+      | "--tiling-optimization-level"
+      | "--hardware-compatibility-level"
       | "--avg-timing-iters"
       | "--profiling-verbosity") else {
       raise @mtc.InvalidInput("unsupported autotuning option: \{key}")

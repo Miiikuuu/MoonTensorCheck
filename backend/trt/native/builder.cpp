@@ -2,6 +2,7 @@
 // TensorRT network parsing and serialization. The MoonBit layer validates
 // user options. Network-specific checks stay next to the actual SDK calls.
 #include "calibration.hpp"
+#include "controls.hpp"
 #include "selector.hpp"
 #include "session.hpp"
 #include <set>
@@ -260,6 +261,10 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
   require(config != nullptr, "cannot create builder configuration");
   configure(*config, options);
+  const auto controls = options.find("controls");
+  const bool use_controls = controls != options.end() && !controls->is_null();
+  if (use_controls)
+    apply_builder_controls(*config, *controls);
   set_precision(*network, options.at("precisions"));
   auto *last =
       add_profiles(*builder, *network, *config, options.at("profiles"));
@@ -283,7 +288,8 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     config->setAlgorithmSelector(selector.get());
   }
   const std::string load_cache = options.at("timing_cache");
-  if (!load_cache.empty() || options.at("collect_timing").get<bool>()) {
+  if (!load_cache.empty() || options.at("collect_timing").get<bool>() ||
+      (use_controls && controls->at("error_on_timing_cache_miss").get<bool>())) {
     const Bytes data = load_cache.empty() ? Bytes{} : read_file(load_cache);
     cache.reset(config->createTimingCache(data.empty() ? nullptr : data.data(),
                                           data.size()));
@@ -312,6 +318,8 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   if (options.contains("preview_features") &&
       !options.at("preview_features").is_null())
     result["preview_features"] = options.at("preview_features");
+  if (use_controls)
+    result["controls"] = *controls;
   if (!selected.empty())
     result["selected_outputs"] = selected;
   if (!io.is_null())

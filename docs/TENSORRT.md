@@ -41,6 +41,32 @@ Repeat the min, opt and max groups to build multiple profiles, then select a zer
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
+### Builder controls
+
+Generate an editable configuration without installing TensorRT. This example limits inference to one stream and selects two convolution tactic sources. Apply the same flags when building an ONNX model with `convert` or `run --trt`. Use `@trt.config(controls=@trt.builder_controls(max_aux_streams=0))` in MoonBit. Rebuild the optional module before using these controls. The builder checks the values returned by the SDK. The caller rejects missing or inconsistent build metadata before saving the plan.
+
+```sh
+moon run cmd/moontensorcheck -- template trt-config -o single.py --max-aux-streams 0 --tiling-optimization-level fast --tactic-sources edge_mask_convolutions jit_convolutions
+```
+
+| Setting | Effect |
+| --- | --- |
+| `--max-aux-streams N` | Set a nonnegative upper limit. Omit it to let TensorRT choose. |
+| `--tactic-sources [NAME...]` | Replace the mask. An empty list sets the mask to zero. Supported names are `CUBLAS`, `CUBLAS_LT`, `CUDNN`, `EDGE_MASK_CONVOLUTIONS` and `JIT_CONVOLUTIONS`. |
+| `--tiling-optimization-level` | Choose `none`, `fast`, `moderate` or `full`. |
+| `--hardware-compatibility-level` | Choose `none`, `ampere_plus` or `same_compute_capability`. Both compatibility modes disable cuBLAS, cuBLASLt and cuDNN tactic sources. |
+| `--fp8` and `--direct-io` | Enable the TensorRT 10 FP8 plugin flag or enforce specified boundary formats. FP8 conflicts with strong typing and `ampere_plus`. |
+| `--exclude-lean-runtime` | Omit the embedded lean runtime in a `--version-compatible` plan. Deployment must supply a compatible runtime. |
+| `--error-on-timing-cache-miss` and `--disable-compilation-cache` | Fail on a missing tactic timing or omit JIT code from the cache. Load a populated cache for reuse. A strict build starts with an empty cache if no file is given. Both flags conflict with tactic recording and replay. |
+
+The [template test](../tests/test_trt_controls.py) compares generated settings with Polygraphy. With the SDK installed, run the following test to verify C++ dispatch and failure handling without a CUDA device. [Device tests](../tests/accelerators/test_tensorrt.py) build separate plans and compare inference on the same inputs.
+
+```sh
+cmake -S backend/trt/native -B target/trt-controls -DMTC_TRT_CONTROL_TESTS=ON
+cmake --build target/trt-controls --target test_controls --parallel 1
+ctest --test-dir target/trt-controls -R '^builder_controls$' --output-on-failure --no-tests=error
+```
+
 ### Execution memory
 
 Choose [activation storage and weight residency](TRT_MEMORY.md#english) separately. Weight streaming is opt-in and may increase host RAM usage. An engine can use the file reader below with all weights resident on the GPU.
@@ -113,6 +139,32 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。支持主机和设备上的线性输入输出，设备端另有[通道布局转换](TRT_IO.md#执行通道布局转换)，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### 构建参数
+
+无需安装 TensorRT 即可生成可编辑配置。以下示例限制推理只使用一个流，并选择两种卷积算法来源。在 `convert` 或 `run --trt` 中构建 ONNX 模型时可使用相同参数。MoonBit 用户可调用 `@trt.config(controls=@trt.builder_controls(max_aux_streams=0))`。使用新参数前请重新编译可选模块。构建器会核对 SDK 返回值，若构建元数据缺失或不一致，调用方会在保存引擎前报错。
+
+```sh
+moon run cmd/moontensorcheck -- template trt-config -o single.py --max-aux-streams 0 --tiling-optimization-level fast --tactic-sources edge_mask_convolutions jit_convolutions
+```
+
+| 设置 | 效果 |
+| --- | --- |
+| `--max-aux-streams N` | 非负辅助流上限。省略时由 TensorRT 选择。 |
+| `--tactic-sources [NAME...]` | 替换算法来源掩码。留空时设为零。支持 `CUBLAS`、`CUBLAS_LT`、`CUDNN`、`EDGE_MASK_CONVOLUTIONS` 和 `JIT_CONVOLUTIONS`。 |
+| `--tiling-optimization-level` | 可选 `none`、`fast`、`moderate` 或 `full`。 |
+| `--hardware-compatibility-level` | 可选 `none`、`ampere_plus` 或 `same_compute_capability`。后两项会禁用 cuBLAS、cuBLASLt 和 cuDNN 算法来源。 |
+| `--fp8` 和 `--direct-io` | 启用 TensorRT 10 的 FP8 插件标记，或要求遵守指定的输入输出格式。FP8 与强类型及 `ampere_plus` 冲突。 |
+| `--exclude-lean-runtime` | 在 `--version-compatible` 引擎中省略内嵌的精简运行时。部署时需提供兼容的运行时。 |
+| `--error-on-timing-cache-miss` 和 `--disable-compilation-cache` | 缺少算法计时记录时失败，或禁止缓存即时编译结果。复用时请加载已有缓存，严格模式省略文件时从空缓存开始。两项均与算法记录和回放冲突。 |
+
+[模板测试](../tests/test_trt_controls.py)会和 Polygraphy 核对生成的设置。安装 SDK 后可用以下命令在没有 CUDA 设备的环境验证 C++ 调用和错误处理。[设备测试](../tests/accelerators/test_tensorrt.py)会分别构建引擎，并用同一份输入比较推理结果。
+
+```sh
+cmake -S backend/trt/native -B target/trt-controls -DMTC_TRT_CONTROL_TESTS=ON
+cmake --build target/trt-controls --target test_controls --parallel 1
+ctest --test-dir target/trt-controls -R '^builder_controls$' --output-on-failure --no-tests=error
+```
 
 ### 推理显存
 

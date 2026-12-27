@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.55.0
+
+- Set [TensorRT builder controls](docs/TENSORRT.md#builder-controls) in MoonBit, from the CLI or in generated Python configurations. Limit auxiliary streams, select tactics, control timing and compilation caches and set hardware and tiling levels.
+- Support `--fp8`, `--direct-io` and `--exclude-lean-runtime` on compatible builds. Reject conflicting settings and check the SDK's response before saving an engine.
+- Compare generated options with Polygraphy 0.53.6 on CPU, test native dispatch against TensorRT headers and include an opt-in device comparison.
+
 ## 0.54.0
 
 - Reuse a comparison script's [per-output threshold rules](docs/OUTPUT_SCRIPTS.md#reuse-a-threshold-rule) in `check accuracy`. The worker receives distinct output names in one request. MoonBit rechecks the selected scores without invoking the raw comparison.

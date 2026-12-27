@@ -23,6 +23,10 @@ let model_usage =
   #|  --allocation-strategy MODE      TensorRT activations: static, profile or runtime
   #|  --weight-streaming              Build with --strongly-typed for streamed weights
   #|  --preview-features [NAME...]    TensorRT builder previews
+  #|  --max-aux-streams N --tactic-sources [NAME...]   TensorRT build controls
+  #|  --tiling-optimization-level LEVEL --hardware-compatibility-level LEVEL
+  #|  --direct-io --fp8 --exclude-lean-runtime --disable-compilation-cache
+  #|  --error-on-timing-cache-miss   Reject new timings when building with a cache
   #|  --weight-streaming-budget SIZE  GPU weights: -2 off, -1 auto, bytes or 0..100%
   #|  --rtx                           TensorRT-RTX (see convert --convert-to rtx --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model
