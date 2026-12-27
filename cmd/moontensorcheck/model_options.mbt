@@ -3,6 +3,8 @@
 ///|
 let model_usage =
   #|Usage: moontensorcheck inspect model MODEL.onnx [--graph] [--json] [--save-input-metadata FILE]
+  #|       moontensorcheck inspect model MODEL.onnx --display-as trt [--show layers]
+  #|       Use --trt or --convert-to trt for the same model inspection.
   #|       moontensorcheck inspect model MODEL.om --atc [--soc-version SOC | --npu-id N [--chip-id N]] [--json]
   #|  --atc                          Read the OM build target without loading AscendCL
   #|  --graph or --show layers attrs weights  Inspect ONNX directly without a runtime

@@ -4,6 +4,8 @@
 
 ## English
 
+For a specific workflow, start with [command tests, missing option spellings and library boundaries](POLYGRAPHY_COVERAGE.md#english). The table below gives the history of each feature.
+
 The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/TensorRT/tree/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy). The [porting guide](PORTING.md) maps implemented behavior to specific upstream files. Each stage keeps the MoonBit comparison library usable without a model runtime. The original [review proposal](../项目简介.md) covers the narrower first milestone.
 
 | Stage | Scope | Verification |
@@ -67,11 +69,14 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.56, TensorRT ONNX parsing | [Parser masks and plugin InstanceNormalization](TENSORRT.md#onnx-parser-flags) | [Option precedence against Polygraphy](../tests/test_trt_parser.py) and [opt-in native and plugin plans against CPU](../tests/accelerators/test_network.py) |
 | v0.57, Mooncakes | [Library and native CLI installation](REVIEW.md#verify-the-package) | [Archive and downstream checks](../tests/verify_package.py), [executable quick start](../README.mbt.md) |
 | v0.58, per-runner device selection | [Compare logical devices with fixed feeds and replay offline](DEVICES.md#english) | [CPU and Polygraphy parity](../tests/backends/test_devices.py), [simulated NPU contexts](../tests/test_ascend.py) and [missing CANN SDK](../tests/backends/cann_wheel.py) |
+| v0.59, command inventory | [Option aliases and TensorRT model display](TENSORRT.md#polygraphy-aliases) and the [upstream inventory](POLYGRAPHY_COVERAGE.md#english) | [Templates and offline dispatch](../tests/test_trt_aliases.py), [command paths and source counts](../tests/test_inventory.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
 
 ## 简体中文
+
+查找具体用法时，可先看[各命令的测试、待核对参数和库的支持范围](POLYGRAPHY_COVERAGE.md#简体中文)。下表按开发阶段记录功能变化。
 
 迁移目标是固定版本的 Polygraphy 0.53.6。[源码映射](PORTING.md)记录实现位置、数值语义和差异。[申报书](../项目简介.md)只描述首版目标。各阶段都保持核心比较库可独立使用。
 
@@ -136,6 +141,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.56，TensorRT 解析 ONNX | [标记组合与插件版 InstanceNormalization](TENSORRT.md#onnx-解析参数) | [与 Polygraphy 核对参数优先级](../tests/test_trt_parser.py)，可选[原生引擎和插件引擎与 CPU 对照](../tests/accelerators/test_network.py) |
 | v0.57，Mooncakes | [独立安装库与原生 CLI](REVIEW.md#验证安装包) | [打包和下游验证](../tests/verify_package.py)、[可运行的最小样例](../README.mbt.md) |
 | v0.58，按运行器选择设备 | [用固定输入核对逻辑设备并离线复查](DEVICES.md#简体中文) | [CPU 与 Polygraphy 对照](../tests/backends/test_devices.py)、[模拟 NPU 上下文](../tests/test_ascend.py)和[缺少 CANN SDK](../tests/backends/cann_wheel.py) |
+| v0.59，命令核对 | [参数别名和 TensorRT 模型查看](TENSORRT.md#polygraphy-参数别名)及[上游清单](POLYGRAPHY_COVERAGE.md#简体中文) | [模板和离线分发](../tests/test_trt_aliases.py)、[命令路径和源码统计](../tests/test_inventory.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

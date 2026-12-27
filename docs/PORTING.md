@@ -1,5 +1,7 @@
 # Polygraphy porting guide
 
+The [command and library inventory](POLYGRAPHY_COVERAGE.md#english) maps the supported workflows, their behavior tests and the remaining gaps in the pinned upstream release.
+
 MoonTensorCheck runs models and compares saved outputs and in-memory tensors. Its numerical reference is [NVIDIA Polygraphy 0.53.6][version] from TensorRT commit [`98adec8234`][revision]. The [test dependencies](../tests/requirements.txt) pin the same release. The port covers floating-point elementwise and aggregate comparisons, four built-in scalar metrics, optional LPIPS, Top-K, ranked indices, multi-runner comparisons and validation. Model execution, GPU backends, calibration and the other Polygraphy metrics are outside v0.1.
 
 ## Package boundaries

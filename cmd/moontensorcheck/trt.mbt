@@ -238,12 +238,22 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   let mut dump = None
   let mut combine = None
   let mut visual = None
+  let mut display_trt = args.contains("--trt")
   for i = 0; i < args.length(); i = i + 1 {
     let next = trt.consume(args, i)
     if next != i {
       continue next
     }
     match args[i] {
+      "--display-as" | "--convert-to" if command == "model" => {
+        guard !display_trt && i + 1 < args.length() && args[i + 1] == "trt" else {
+          raise @mtc.InvalidInput(
+            "choose one of --trt, --display-as trt or --convert-to trt",
+          )
+        }
+        display_trt = true
+        continue i + 2
+      }
       "--device" => {
         device = Some(integer_option(args, i, device))
         continue i + 2

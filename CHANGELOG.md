@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.59.0
+
+- Accept seven additional [Polygraphy option spellings](docs/TENSORRT.md#polygraphy-aliases) for TensorRT inspection, network I/O, workspace limits, calibration and tactic files.
+- Link each upstream leaf command to a [behavior test and its limits](docs/POLYGRAPHY_COVERAGE.md#english). Compare the guide with the pinned CLI and library sources in CI.
+
 ## 0.58.0
 
 - Assign a logical device ID to each live ONNX Runtime, AscendCL, TensorRT or TensorRT-RTX runner with `run --devices`. Preserve the original mapping when running workers in isolation.

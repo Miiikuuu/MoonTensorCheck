@@ -83,6 +83,8 @@ async fn inspect_command(args : ArrayView[String]) -> Int32 {
   if args is ["model", .. tail] &&
     (
       tail.contains("--trt") ||
+      tail.contains("--display-as") ||
+      tail.contains("--convert-to") ||
       tail.contains("--combine-tensor-info") ||
       (tail.length() > 0 && engine_path(tail[0]))
     ) {

@@ -9,6 +9,8 @@ let trt_usage =
   #|       moontensorcheck run MODEL.engine [--optimization-profile N]
   #|       moontensorcheck inspect runtime --trt
   #|       moontensorcheck inspect capability MODEL.onnx
+  #|       moontensorcheck inspect model MODEL.onnx --display-as trt [--show layers]
+  #|       Use --trt or --convert-to trt for the same model inspection.
   #|       moontensorcheck inspect model MODEL.engine [--show layers] [--combine-tensor-info FILE] [--save-visual FILE.html] [--json]
   #|       moontensorcheck inspect model LAYERS.json --trt --show layers --combine-tensor-info FILE [--json]
   #|       moontensorcheck inspect model MODEL.onnx|REPORT.json --trt --save-visual FILE.html [--json]
@@ -26,8 +28,8 @@ let trt_usage =
   #|  --mark-unfused-tensors-as-debug-tensors   Request available unfused tensors
   #|  --decomposable-attentions         Allow attention kernel decomposition
   #|  --debug-tensor-limit SIZE         Run only. Per-iteration bytes, default 8M, 0 disables
-  #|  --tensor-datatypes NAME:TYPE...    Override named network input or output types
-  #|  --all-tensor-datatypes TYPE        Set every network I/O datatype
+  #|  --tensor-datatypes NAME:TYPE...    Override named network I/O types (--tensor-dtypes)
+  #|  --all-tensor-datatypes TYPE        Set all I/O types (--all-tensor-dtypes)
   #|  --tensor-formats NAME:[FMT,...]... Allowed formats for named network ports
   #|  --all-tensor-formats FMT...        Allowed formats for all network ports
   #|  --fp16 --bf16 --int8 --tf32 --fp8 --sparse-weights --strongly-typed
@@ -44,13 +46,14 @@ let trt_usage =
   #|  --calibration-cache PATH           Read or create TensorRT INT8 scales
   #|  --calibration-data PATH            Input file or directory of batches
   #|  --data-loader-script FILE.py[:FUNC]  Trusted input factory for convert --int8
-  #|  --calibration-base-class NAME      Default IInt8EntropyCalibrator2
+  #|  --calibration-base-class NAME      Default IInt8EntropyCalibrator2 (--calib-base-cls)
   #|  --quantile Q --regression-cutoff R Legacy calibration parameters
   #|  --precision-constraints prefer|obey --layer-precisions LAYER:DTYPE...
   #|  --builder-optimization-level 0..5 --avg-timing-iters N
-  #|  --memory-pool-limit workspace:SIZE   Bytes or K, M, G suffix
+  #|  --memory-pool-limit workspace:SIZE   Bytes or K, M, G suffix (--pool-limit)
   #|  --load-timing-cache FILE --save-timing-cache FILE
   #|  --load-tactics FILE --save-tactics FILE   Use instead of a timing cache
+  #|    Also accepts --load-tactic-replay FILE and --save-tactic-replay FILE
   #|  --profiling-verbosity none|layer_names_only|detailed
   #|  --device N --plugins PATH... --allow-host-code
   #|  --onnx-flags NAME...               NATIVE_INSTANCENORM, ENABLE_PLUGIN_OVERRIDE
@@ -134,6 +137,12 @@ fn TrtArgs::consume(
   let flag = match args[i] {
     "--profile" => "--optimization-profile"
     "--sparse" => "--sparse-weights"
+    "--pool-limit" => "--memory-pool-limit"
+    "--calib-base-cls" => "--calibration-base-class"
+    "--load-tactic-replay" => "--load-tactics"
+    "--save-tactic-replay" => "--save-tactics"
+    "--tensor-dtypes" => "--tensor-datatypes"
+    "--all-tensor-dtypes" => "--all-tensor-datatypes"
     value => value
   }
   match flag {

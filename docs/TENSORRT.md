@@ -41,6 +41,25 @@ Repeat the min, opt and max groups to build multiple profiles, then select a zer
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
+### Polygraphy aliases
+
+For model inspection, `--display-as trt`, `--convert-to trt` and `--trt` select the same TensorRT view. Pick one. To try this without an SDK, use the [saved network](../examples/trt/network.json) and a new output file.
+
+```sh
+moon run cmd/moontensorcheck -- inspect model examples/trt/network.json --display-as trt --save-visual network.html --json
+```
+
+These [tested spellings](../tests/test_trt_aliases.py) use the same validation as their longer or shorter equivalents. The pool limit applies to `workspace`. Calibration requires `--int8` and tactic recording requires an engine build.
+
+| Polygraphy option | Equivalent option |
+| --- | --- |
+| `--pool-limit` | `--memory-pool-limit` |
+| `--calib-base-cls` | `--calibration-base-class` |
+| `--tensor-dtypes` | `--tensor-datatypes` |
+| `--all-tensor-dtypes` | `--all-tensor-datatypes` |
+| `--load-tactic-replay` | `--load-tactics` |
+| `--save-tactic-replay` | `--save-tactics` |
+
 ### ONNX parser flags
 
 Choose how TensorRT imports an ONNX graph before engine optimization. The following command writes a Python network template without opening the model or loading TensorRT.
@@ -151,6 +170,25 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。支持主机和设备上的线性输入输出，设备端另有[通道布局转换](TRT_IO.md#执行通道布局转换)，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### Polygraphy 参数别名
+
+检查模型时，`--display-as trt`、`--convert-to trt` 和 `--trt` 都选择 TensorRT 视图，三者任选其一。使用[已保存的网络](../examples/trt/network.json)和新的输出文件即可离线体验，无需 SDK。
+
+```sh
+moon run cmd/moontensorcheck -- inspect model examples/trt/network.json --display-as trt --save-visual network.html --json
+```
+
+以下[已测试的别名](../tests/test_trt_aliases.py)与原参数共用校验逻辑。内存池限制适用于 `workspace`。校准需要 `--int8`，记录策略需要构建引擎。
+
+| Polygraphy 参数 | 等效参数 |
+| --- | --- |
+| `--pool-limit` | `--memory-pool-limit` |
+| `--calib-base-cls` | `--calibration-base-class` |
+| `--tensor-dtypes` | `--tensor-datatypes` |
+| `--all-tensor-dtypes` | `--all-tensor-datatypes` |
+| `--load-tactic-replay` | `--load-tactics` |
+| `--save-tactic-replay` | `--save-tactics` |
 
 ### ONNX 解析参数
 
