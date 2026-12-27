@@ -14,7 +14,7 @@ Read JSON, NPY, NPZ, ONNX TensorProto and in-memory tensors. The [v0.1 review ba
 
 [Quick start](#quick-start) · [Three examples](#three-reproducible-examples) · [Model tools](#model-tools) · [MoonBit API](#use-the-moonbit-library) · [Benchmarks](benchmarks/README.md#english)
 
-[Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and Polygraphy source map](docs/PORTING.md)
+[Workflows](docs/WORKFLOWS.md#english) · [Migration status](docs/MIGRATION.md#english) · [Polygraphy commands and limits](docs/POLYGRAPHY_COVERAGE.md#english) · [Contributing](CONTRIBUTING.md) · [Architecture and source map](docs/PORTING.md)
 
 ### Quick start
 
@@ -274,7 +274,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.58.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+For this local workspace, add `"Miiikuuu/moon_tensor_check@0.59.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -392,7 +392,7 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 [快速开始](#快速开始) · [三个场景](#三个可复现的场景) · [模型工具](#模型工具) · [MoonBit 接口](#从-moonbit-调用) · [性能基准](benchmarks/README.md#简体中文)
 
-[使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与 Polygraphy 源码映射](docs/PORTING.md)
+[使用示例](docs/WORKFLOWS.md#简体中文) · [迁移进度](docs/MIGRATION.md#简体中文) · [Polygraphy 命令和支持范围](docs/POLYGRAPHY_COVERAGE.md#简体中文) · [贡献指南](CONTRIBUTING.md#简体中文) · [模块结构与源码映射](docs/PORTING.md)
 
 ### 快速开始
 
@@ -652,7 +652,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.58.0"`，在调用方的 `moon.pkg` 中导入库。
+使用上述本地工作区时，在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.59.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

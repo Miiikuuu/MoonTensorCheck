@@ -3,6 +3,8 @@
 ///|
 let data_usage =
   #|Usage: moontensorcheck data COMMAND FILE... -o OUTPUT [options]
+  #|       moontensorcheck data concat FILE... -o OUTPUT
+  #|       moontensorcheck data merge FILE... -o OUTPUT [--overwrite]
   #|  generate METADATA -o OUTPUT   Generate reproducible model inputs
   #|  adapt METADATA INPUT -o FILE  Adapt cached inputs for another runner
   #|  metadata FILE -o SPEC         Infer metadata from a sample
