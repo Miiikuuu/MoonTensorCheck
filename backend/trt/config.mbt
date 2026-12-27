@@ -113,6 +113,7 @@ struct Config {
   optimization_level : Int32
   timing_iterations : Int32
   preview_features : ReadOnlyArray[String]?
+  controls : BuilderControls?
   verbosity : String
   timing_cache : String
   collect_timing : Bool
@@ -146,6 +147,7 @@ pub fn config(
   optimization_level~ : Int32 = 3,
   timing_iterations~ : Int32 = 1,
   preview_features? : ReadOnlyArray[String],
+  controls? : BuilderControls,
   verbosity~ : String = "detailed",
   timing_cache? : String,
   collect_timing~ : Bool = false,
@@ -159,6 +161,20 @@ pub fn config(
   }
   guard calibration is None || int8 else {
     raise @mtc.InvalidInput("calibration requires INT8")
+  }
+  if controls is Some(c) {
+    guard !c.exclude_lean_runtime || version_compatible else {
+      raise @mtc.InvalidInput(
+        "--exclude-lean-runtime requires --version-compatible",
+      )
+    }
+    guard !c.fp8 || !strongly_typed else {
+      raise @mtc.InvalidInput("strong typing conflicts with --fp8")
+    }
+    guard (!c.error_on_timing_cache_miss && !c.disable_compilation_cache) ||
+      (tactics is None && !collect_tactics) else {
+      raise @mtc.InvalidInput("tactic selection disables timing cache controls")
+    }
   }
   guard !strongly_typed ||
     (
@@ -232,6 +248,7 @@ pub fn config(
     workspace: workspace.to_double(),
     optimization_level,
     timing_iterations,
+    controls,
     preview_features: match preview_features {
       None => None
       Some(names) => Some(preview_names(names))

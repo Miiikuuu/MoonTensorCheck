@@ -191,6 +191,7 @@ pub fn build(
   guard metadata is Object(fields) else {
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
   }
+  verify_controls(fields, spec.controls)
   guard !spec.weight_streaming || fields.get("weight_streaming") is Some(True) else {
     raise @mtc.InvalidInput(
       "missing TensorRT weight streaming, rebuild the optional module",

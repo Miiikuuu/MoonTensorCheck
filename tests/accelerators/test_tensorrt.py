@@ -18,6 +18,45 @@ PLUGIN_WORKER = ["--allow-python", "--python-plugins", EXAMPLES / "plugins/qdp/c
 
 
 class NativeTensorRT(EngineTest):
+    def test_builder_controls_match_a_polygraphy_plan_on_the_same_inputs(self):
+        native = self.root / "single-stream.engine"
+        oracle = self.root / "upstream.engine"
+        options = [
+            *BOUNDS,
+            "--max-aux-streams",
+            "0",
+            "--tiling-optimization-level",
+            "fast",
+            "--disable-compilation-cache",
+            "--hardware-compatibility-level",
+            "none",
+            "--tactic-sources",
+            "edge_mask_convolutions",
+            "jit_convolutions",
+        ]
+        built = report("convert", self.model, "-o", native, *options)
+        controls = built["controls"]
+        self.assertEqual(controls["max_aux_streams"], 0)
+        self.assertEqual(controls["tiling_optimization_level"], "FAST")
+        self.assertEqual(controls["hardware_compatibility_level"], "NONE")
+        self.assertTrue(controls["disable_compilation_cache"])
+        self.assertEqual(
+            controls["tactic_sources"], ["EDGE_MASK_CONVOLUTIONS", "JIT_CONVOLUTIONS"]
+        )
+        upstream("convert", self.model, "--convert-to", "trt", "-o", oracle, *options)
+        result = report(
+            "run",
+            native,
+            oracle,
+            "--input-shapes",
+            "x:[4,2]",
+            "--iterations",
+            "3",
+            "--stream",
+            *EXACT,
+        )
+        self.assert_exact(result, 3)
+
     def test_runtime_network_profiles_and_inspector(self):
         runtime = report("inspect", "runtime", "--trt")
         self.assertTrue(runtime["devices"][0]["name"])

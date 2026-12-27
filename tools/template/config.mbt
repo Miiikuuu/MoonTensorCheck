@@ -122,6 +122,35 @@ pub fn trt_config(
     #|    config.int8_calibrator = Calibrator()
     #|
     #|
+    #|def _controls(config, controls):
+    #|    for key, enum in (
+    #|        ("hardware_compatibility_level", "HardwareCompatibilityLevel"),
+    #|        ("tiling_optimization_level", "TilingOptimizationLevel"),
+    #|    ):
+    #|        if key in controls:
+    #|            level = getattr(getattr(trt, enum), controls[key])
+    #|            setattr(config, key, level)
+    #|            if getattr(config, key) != level:
+    #|                raise ValueError(f"TensorRT rejected {key}")
+    #|    if "max_aux_streams" in controls:
+    #|        config.max_aux_streams = controls["max_aux_streams"]
+    #|        if config.max_aux_streams != controls["max_aux_streams"]:
+    #|            raise ValueError("TensorRT rejected auxiliary stream limit")
+    #|    if "tactic_sources" in controls:
+    #|        mask = 0
+    #|        for name in controls["tactic_sources"]:
+    #|            mask |= 1 << int(getattr(trt.TacticSource, name))
+    #|        if not config.set_tactic_sources(mask) or config.get_tactic_sources() != mask:
+    #|            raise ValueError("TensorRT rejected tactic sources")
+    #|    for key in ("fp8", "direct_io", "exclude_lean_runtime",
+    #|                "error_on_timing_cache_miss", "disable_compilation_cache"):
+    #|        if controls.get(key):
+    #|            flag = getattr(trt.BuilderFlag, key.upper())
+    #|            config.set_flag(flag)
+    #|            if not config.get_flag(flag):
+    #|                raise ValueError(f"TensorRT rejected {key}")
+    #|
+    #|
     #|def load_config(builder, network):
     #|    """Create a builder configuration. Add custom options before returning."""
     #|    config = builder.create_builder_config()
@@ -145,13 +174,16 @@ pub fn trt_config(
     #|    ):
     #|        if SETTINGS[key]:
     #|            config.set_flag(option)
+    #|    controls = SETTINGS.get("controls", {})
+    #|    _controls(config, controls)
     #|    config.builder_optimization_level = SETTINGS["optimization_level"]
     #|    config.avg_timing_iterations = SETTINGS["timing_iterations"]
     #|    config.profiling_verbosity = getattr(trt.ProfilingVerbosity, SETTINGS["verbosity"].upper())
     #|    if SETTINGS["workspace"]:
     #|        config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, int(SETTINGS["workspace"]))
-    #|    if SETTINGS["timing_cache"]:
-    #|        cache = config.create_timing_cache(Path(SETTINGS["timing_cache"]).read_bytes())
+    #|    if SETTINGS["timing_cache"] or controls.get("error_on_timing_cache_miss"):
+    #|        path = SETTINGS["timing_cache"]
+    #|        cache = config.create_timing_cache(Path(path).read_bytes() if path else b"")
     #|        if not config.set_timing_cache(cache, False):
     #|            raise ValueError("Incompatible timing cache")
     #|    profile = _profiles(builder, network, config)

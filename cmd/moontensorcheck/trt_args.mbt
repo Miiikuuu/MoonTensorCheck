@@ -30,7 +30,13 @@ let trt_usage =
   #|  --all-tensor-datatypes TYPE        Set every network I/O datatype
   #|  --tensor-formats NAME:[FMT,...]... Allowed formats for named network ports
   #|  --all-tensor-formats FMT...        Allowed formats for all network ports
-  #|  --fp16 --bf16 --int8 --tf32 --sparse-weights --strongly-typed
+  #|  --fp16 --bf16 --int8 --tf32 --fp8 --sparse-weights --strongly-typed
+  #|  --direct-io --version-compatible --exclude-lean-runtime
+  #|  --max-aux-streams N               Maximum auxiliary streams, 0 for a single stream
+  #|  --tactic-sources [NAME...]        Replace the default tactic source mask
+  #|  --tiling-optimization-level none|fast|moderate|full
+  #|  --hardware-compatibility-level none|ampere_plus|same_compute_capability
+  #|  --error-on-timing-cache-miss --disable-compilation-cache
   #|  --weight-streaming                 Enable streaming in a strongly typed engine
   #|  --weight-streaming-budget SIZE     Run/inspect a plan with -2, -1, bytes or 0..100%
   #|  --allocation-strategy MODE         static (default), profile or runtime
@@ -56,6 +62,7 @@ priv struct TrtArgs {
   values : Map[String, String]
   shapes : Map[String, Array[Map[String, ReadOnlyArray[Int32]]]]
   mut preview_features : ReadOnlyArray[String]?
+  mut tactic_sources : ReadOnlyArray[String]?
   plugins : Array[String]
   python_plugins : Array[String]
   precisions : Map[String, String]
@@ -71,6 +78,7 @@ fn TrtArgs::new() -> TrtArgs {
     values: {},
     shapes: {},
     preview_features: None,
+    tactic_sources: None,
     plugins: [],
     python_plugins: [],
     precisions: {},
@@ -133,6 +141,11 @@ fn TrtArgs::consume(
     | "--decomposable-attentions"
     | "--weight-streaming"
     | "--version-compatible"
+    | "--fp8"
+    | "--direct-io"
+    | "--exclude-lean-runtime"
+    | "--error-on-timing-cache-miss"
+    | "--disable-compilation-cache"
     | "--refittable"
     | "--sparse-weights"
     | "--fp16"
@@ -142,14 +155,20 @@ fn TrtArgs::consume(
       self.flags[flag] = true
       i + 1
     }
-    "--preview-features" => {
-      guard self.preview_features is None else {
-        raise @mtc.InvalidInput("duplicate --preview-features")
-      }
+    "--preview-features" | "--tactic-sources" => {
       let end = list_end(args, i + 1)
-      self.preview_features = Some(
-        ReadOnlyArray::from_array(args[i + 1:end].to_owned()),
-      )
+      let names = ReadOnlyArray::from_array(args[i + 1:end].to_owned())
+      if flag == "--preview-features" {
+        guard self.preview_features is None else {
+          raise @mtc.InvalidInput("duplicate --preview-features")
+        }
+        self.preview_features = Some(names)
+      } else {
+        guard self.tactic_sources is None else {
+          raise @mtc.InvalidInput("duplicate --tactic-sources")
+        }
+        self.tactic_sources = Some(names)
+      }
       end
     }
     "--optimization-profile"
@@ -169,6 +188,9 @@ fn TrtArgs::consume(
     | "--precision-constraints"
     | "--memory-pool-limit"
     | "--builder-optimization-level"
+    | "--max-aux-streams"
+    | "--tiling-optimization-level"
+    | "--hardware-compatibility-level"
     | "--avg-timing-iters"
     | "--profiling-verbosity" => {
       guard !self.values.contains(flag) &&
@@ -373,6 +395,50 @@ fn workspace_bytes(value : String) -> Int64 raise @mtc.InputError {
 }
 
 ///|
+fn TrtArgs::controls(
+  self : TrtArgs,
+) -> @trt.BuilderControls? raise @mtc.InputError {
+  let max_aux_streams = self.number("--max-aux-streams")
+  let tiling_optimization_level = self.values.get("--tiling-optimization-level")
+  let hardware_compatibility_level = self.values.get(
+    "--hardware-compatibility-level",
+  )
+  let fp8 = self.flags.contains("--fp8")
+  let direct_io = self.flags.contains("--direct-io")
+  let exclude_lean_runtime = self.flags.contains("--exclude-lean-runtime")
+  let error_on_timing_cache_miss = self.flags.contains(
+    "--error-on-timing-cache-miss",
+  )
+  let disable_compilation_cache = self.flags.contains(
+    "--disable-compilation-cache",
+  )
+  if max_aux_streams is None &&
+    self.tactic_sources is None &&
+    tiling_optimization_level is None &&
+    hardware_compatibility_level is None &&
+    !fp8 &&
+    !direct_io &&
+    !exclude_lean_runtime &&
+    !error_on_timing_cache_miss &&
+    !disable_compilation_cache {
+    return None
+  }
+  Some(
+    @trt.builder_controls(
+      max_aux_streams?,
+      tactic_sources?=self.tactic_sources,
+      tiling_optimization_level?,
+      hardware_compatibility_level?,
+      fp8~,
+      direct_io~,
+      exclude_lean_runtime~,
+      error_on_timing_cache_miss~,
+      disable_compilation_cache~,
+    ),
+  )
+}
+
+///|
 fn TrtArgs::builder(
   self : TrtArgs,
   replay : @tactics.Replay?,
@@ -410,6 +476,7 @@ fn TrtArgs::builder(
     optimization_level?=self.number("--builder-optimization-level"),
     timing_iterations?=self.number("--avg-timing-iters"),
     preview_features?=self.preview_features,
+    controls?=self.controls(),
     verbosity?=self.values.get("--profiling-verbosity"),
     timing_cache?=self.values.get("--load-timing-cache"),
     collect_timing=self.values.contains("--save-timing-cache"),
@@ -449,6 +516,7 @@ fn TrtArgs::has_builder_args(
   ) ||
   !self.shapes.is_empty() ||
   self.preview_features is Some(_) ||
+  self.tactic_sources is Some(_) ||
   !self.precisions.is_empty() ||
   self.flags
   .keys()
@@ -479,6 +547,7 @@ fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.io_options.is_empty() &&
   self.values.is_empty() &&
   self.preview_features is None &&
+  self.tactic_sources is None &&
   self.shapes.is_empty() &&
   self.precisions.is_empty() &&
   self.plugins.is_empty() &&
