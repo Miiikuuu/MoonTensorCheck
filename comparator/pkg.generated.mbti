@@ -40,6 +40,8 @@ pub fn evaluation_stream(ArrayView[CompareFunc], iteration_functions? : ArrayVie
 
 pub fn from_runs(ArrayView[RunnerResults]) -> RunResults raise InputError
 
+pub fn from_scores(Map[String, SavedScore]) -> Comparison raise InputError
+
 pub fn from_tensors(ArrayView[Tensor]) -> Tensors raise InputError
 
 pub fn from_verdicts(Map[String, Bool]) -> Comparison raise InputError

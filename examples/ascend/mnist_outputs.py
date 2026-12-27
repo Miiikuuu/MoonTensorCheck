@@ -30,3 +30,24 @@ def compare_outputs(reference, candidate):
         "confidence": left.shape == right.shape
         and np.allclose(left, right, rtol=0, atol=0.002),
     }
+
+
+class DigitDrift:
+    """Keep the L2 norms of the mismatch mask and confidence difference."""
+
+    def thresholds_for(self, name):
+        from polygraphy.comparator import L2Threshold
+
+        return L2Threshold(0.002 if name == "confidence" else 0.0)
+
+    def __call__(self, reference, candidate):
+        from polygraphy.comparator import L2Result
+
+        scores = {}
+        for name in ("digit", "confidence"):
+            left, right = reference[name], candidate[name]
+            if left.shape != right.shape:
+                raise ValueError(f"{name}: batch sizes differ")
+            delta = (left != right).astype(np.float64) if name == "digit" else left - right
+            scores[name] = L2Result(float(np.linalg.norm(delta)), self.thresholds_for(name))
+        return scores

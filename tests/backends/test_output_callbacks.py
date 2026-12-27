@@ -103,6 +103,53 @@ class LiveOutputCallbacks(unittest.TestCase):
                         self.assertEqual(tensor["shape"], [n, 2])
                         self.assertEqual(tensor["data"][:2], [-0.5, -0.25])
 
+    def test_streaming_inference_preserves_script_scores_and_thresholds(self):
+        from polygraphy.comparator import AccuracyResults
+
+        with self.script.open("a", encoding="utf8") as f:
+            f.write(
+                textwrap.dedent("""
+                from polygraphy.comparator import L2Result, L2Threshold
+
+                class Distance:
+                    def thresholds_for(self, name):
+                        return L2Threshold(1e-5)
+
+                    def __call__(self, a, b):
+                        assert a.runtime is not None and b.runtime is not None
+                        value = np.linalg.norm(a["total"] - b["total"])
+                        return {"drift": L2Result(value, self.thresholds_for("drift"))}
+            """)
+            )
+        saved = self.root / "scores.json"
+        result = self.result(
+            self.model,
+            self.model,
+            *self.source,
+            "--name",
+            "cpu",
+            "--name",
+            "copy",
+            "--stream",
+            POST,
+            self.script,
+            COMPARE,
+            f"{self.script}:Distance",
+            "--check-average",
+            "--save-accuracy-results",
+            saved,
+        )
+        (pair,) = result["pairs"]
+        (average,) = pair["averages"]
+        self.assertEqual(average["count"], 3)
+        self.assertEqual(average["metric"]["value"], 0)
+        (accuracy,) = AccuracyResults.load(str(saved))
+        self.assertEqual(accuracy.aggregation, "average")
+        self.assertEqual(len(accuracy[("cpu", "copy")]), 3)
+        for row in accuracy[("cpu", "copy")]:
+            self.assertEqual(row["drift"].l2_norm, 0)
+            self.assertEqual(row["drift"].thresholds.threshold, 1e-5)
+
     def test_single_runner_and_alignment_with_saved_runner(self):
         raw = self.root / "baseline.json"
         single = self.result(

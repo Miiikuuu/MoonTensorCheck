@@ -38,14 +38,29 @@ moon run cmd/moontensorcheck -- run --load-outputs examples/runs/three.json --po
 ```
 
 - `--postprocess-func-script FILE.py[:FUNC]` defaults to `postprocess_outputs(row)`. Each visited runner is transformed once per sample before validation and comparison. Return a nonempty mapping of unique output names to dense numeric or Boolean arrays. Returning the edited row works. The original runner name, timing and raw `--save-outputs` capture are retained.
-- `--compare-func-script FILE.py[:FUNC]` defaults to `compare_outputs(left, right)`. The first runner in a pair is on the left. Return a nonempty ordered mapping of named checks to Python or NumPy booleans. Each check can use several tensors. Every check must pass. A false decision exits with 1. Exceptions and malformed results exit with 2.
+- `--compare-func-script FILE.py[:FUNC]` defaults to `compare_outputs(left, right)`. The first runner in a pair is on the left. Return a nonempty ordered mapping of named checks to Python or NumPy booleans or the supported scores below. Each check can use several tensors. A failed comparison exits with 1. Exceptions and malformed results exit with 2.
 - A row provides ordered NumPy arrays by name, `runner_name` and `runtime` in seconds or `None`. Each callback gets its own data. Pass a function, a callable object or a callable class with a no-argument constructor. The worker keeps state across iterations. Avoid retaining arrays if memory is limited.
 - A script replaces the corresponding built-in stage. The CLI warns if the script overrides explicit options. Use `--validate` with a comparison script for joint checks. With `--fail-fast`, subsequent samples are skipped. With `--use-subprocess`, only the parent invokes output callbacks.
-- `--save-accuracy-results` exports boolean decisions that Polygraphy can load. They carry no numeric scores for `check accuracy`, `--check-average` or error plots. Re-run the script on raw outputs to change its threshold. Custom Polygraphy score objects are outside this interface.
+- Polygraphy can load `--save-accuracy-results` files containing booleans, scores or both. Re-run the script on raw outputs to change a boolean decision. Script results lack the raw differences required for error plots.
+
+### Save and recheck scores
+
+Install `polygraphy==0.53.6` in the worker interpreter for this example. Choose a new output file. The first command compares the recorded A3 outputs with the CPU reference and saves two L2 norms per sample. `digit` measures the mask of changed predictions and `confidence` measures the difference in winning probabilities. The second command checks each sample separately using only the saved scores.
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/ascend/mnist-a3-9382.json --pair 0 3 --postprocess-func-script examples/ascend/mnist_outputs.py --compare-func-script examples/ascend/mnist_outputs.py:DigitDrift --check-average --save-accuracy-results drift.json --json
+moon run cmd/moontensorcheck -- check accuracy drift.json --metric l2 --threshold 0 --threshold-for confidence 0.002 --per-sample --json
+```
+
+All 11 samples pass. The mean confidence difference is about 0.000157. Remove `--threshold-for confidence 0.002` from the second command to see the zero tolerance reject a nonzero drift. The example uses one image per sample. Larger batches combine the differences within each batch using the L2 norm.
+
+Use `L2Result`, `CosineSimilarityResult`, `PsnrResult`, `SnrResult`, `PerceptualMetricsResult` or `OutputCompareResult` from `polygraphy.comparator` with the matching threshold object. Provide numeric measurements. An unavailable error statistic may omit both its absolute and relative values. Only `elemwise` uses the stored boolean. Other decisions follow the score and threshold. Arbitrary objects and dictionaries that mimic results are rejected.
+
+For `--check-average`, implement `thresholds_for(name)` and provide a scalar default for `name=""`. Keep the same measurement and bounds for each output across samples. Booleans, elementwise checks and `--fail-fast` cannot be averaged. To change thresholds offline, use one metric family or one set of error statistics per saved criterion.
 
 ### Use the native library
 
-The [script package](../comparator/script/pkg.generated.mbti) accepts an optional interpreter and a per-request timeout in milliseconds, defaulting to 120000. A MoonBit callback can also use `@mtc.from_verdicts` directly. Combine tensor-only functions and `iteration_functions` in that order. Names must be unique across both groups.
+The [script package](../comparator/script/pkg.generated.mbti) accepts an optional interpreter and a per-request timeout in milliseconds, defaulting to 120000. A MoonBit callback can use `@mtc.from_verdicts` or `@mtc.from_scores({ "drift": Scalar("l2", 0.001, 0.002) })` directly. Combine tensor-only functions and `iteration_functions` in that order. Names must be unique across both groups.
 
 ```moonbit
 import {
@@ -116,14 +131,29 @@ moon run cmd/moontensorcheck -- run --load-outputs examples/runs/three.json --po
 ```
 
 - `--postprocess-func-script FILE.py[:FUNC]` 默认调用 `postprocess_outputs(row)`。每轮对每个访问到的运行器处理一次，再校验、比较。返回非空映射，键为唯一的输出名，值为数值或布尔稠密数组，也可直接返回修改后的行。保留原来的运行器名称、耗时和 `--save-outputs` 原始记录。
-- `--compare-func-script FILE.py[:FUNC]` 默认调用 `compare_outputs(left, right)`。每对运行器按指定顺序传入。返回非空有序映射，键为检查名，值为 Python 或 NumPy 布尔值。每项可使用多个张量，所有检查都要通过。判定失败返回 1，脚本异常或返回值不合法返回 2。
+- `--compare-func-script FILE.py[:FUNC]` 默认调用 `compare_outputs(left, right)`。每对运行器按指定顺序传入。返回非空有序映射，键为检查名，值为 Python 或 NumPy 布尔值或下文列出的评分对象。每项可使用多个张量。判定失败返回 1，脚本异常或返回值不合法返回 2。
 - 每行可按名称有序访问 NumPy 数组，另有 `runner_name` 和以秒为单位的 `runtime`，未知耗时为 `None`。每次回调收到独立数据。可指定函数、可调用对象或可无参构造的可调用类。脚本跨轮次保留状态，内存有限时请避免存留数组。
 - 脚本替代对应的内置步骤，显式选项被覆盖时 CLI 会提示。比较脚本可搭配 `--validate` 联合检查。`--fail-fast` 在首个失败后跳过后续样本。`--use-subprocess` 只在父进程调用输出回调。
-- `--save-accuracy-results` 可导出 Polygraphy 能读取的布尔判定。这些结果没有可供 `check accuracy`、`--check-average` 或误差图使用的数值分数。调整阈值时请用原始输出重跑。当前接口不接收 Polygraphy 的自定义评分对象。
+- `--save-accuracy-results` 导出的布尔判定、评分及混合结果均可用 Polygraphy 读取。更改布尔判定需要用原始输出重跑脚本。脚本结果缺少绘制误差图所需的逐元素差值。
+
+### 保存评分并复查
+
+在工作进程所用的 Python 环境中安装 `polygraphy==0.53.6`，选择尚不存在的输出文件。第一条命令把 A3 已保存的输出与 CPU 基准进行比较，每个样本保留两个 L2 范数。`digit` 对预测结果是否发生变化的掩码求范数，`confidence` 对获胜类别的概率差求范数。第二条命令仅用评分文件逐个复查样本。
+
+```sh
+moon run cmd/moontensorcheck -- --runs examples/ascend/mnist-a3-9382.json --pair 0 3 --postprocess-func-script examples/ascend/mnist_outputs.py --compare-func-script examples/ascend/mnist_outputs.py:DigitDrift --check-average --save-accuracy-results drift.json --json
+moon run cmd/moontensorcheck -- check accuracy drift.json --metric l2 --threshold 0 --threshold-for confidence 0.002 --per-sample --json
+```
+
+11 个样本全部通过，平均置信度偏差约为 0.000157。从第二条命令中去掉 `--threshold-for confidence 0.002`，即可看到零容差下的失败结果。本例每个样本只有一张图片。使用更大批次时，L2 范数会合并同一批中的偏差。
+
+可返回 `polygraphy.comparator` 中的 `L2Result`、`CosineSimilarityResult`、`PsnrResult`、`SnrResult`、`PerceptualMetricsResult` 或 `OutputCompareResult`，同时提供对应的阈值对象和数值。没有计算的误差统计可成对省略绝对误差和相对误差。只有 `elemwise` 使用保留的布尔判定，其余判定均由分数和阈值计算。接口拒绝任意对象和仿造结果的字典。
+
+使用 `--check-average` 时请实现 `thresholds_for(name)`，并为 `name=""` 提供默认的标量判定规则。同一输出在各轮的指标和阈值需一致。布尔值、逐元素判定和 `--fail-fast` 无法用于平均判定。需要离线调整阈值时，每组结果应使用同一类指标或误差统计。
 
 ### 在原生库中使用
 
-[脚本包](../comparator/script/pkg.generated.mbti)可指定解释器和每次请求的超时毫秒数，默认为 120000。纯 MoonBit 回调可以直接使用 `@mtc.from_verdicts`。混用两类函数时先执行普通张量函数，再执行 `iteration_functions`，两组之间的名称也要唯一。
+[脚本包](../comparator/script/pkg.generated.mbti)可指定解释器和每次请求的超时毫秒数，默认为 120000。纯 MoonBit 回调可以直接使用 `@mtc.from_verdicts` 或 `@mtc.from_scores({ "drift": Scalar("l2", 0.001, 0.002) })`。混用两类函数时先执行普通张量函数，再执行 `iteration_functions`，两组之间的名称也要唯一。
 
 ```moonbit
 import {

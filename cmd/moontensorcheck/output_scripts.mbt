@@ -6,13 +6,20 @@
 priv struct OutputScripts {
   mut postprocess : @output_script.Script?
   mut compare : @output_script.Script?
+  mut check_average : Bool
   mut active : @output_script.Hooks?
   warnings : Array[String]
 }
 
 ///|
 fn OutputScripts::new() -> OutputScripts {
-  { postprocess: None, compare: None, active: None, warnings: [], }
+  {
+    postprocess: None,
+    compare: None,
+    check_average: false,
+    active: None,
+    warnings: [],
+  }
 }
 
 ///|
@@ -32,6 +39,7 @@ fn OutputScripts::open(
   let hooks = @output_script.open(
     postprocess?=self.postprocess,
     compare?=self.compare,
+    check_average=self.check_average,
   )
   self.active = Some(hooks)
   hooks

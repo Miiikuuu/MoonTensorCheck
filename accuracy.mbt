@@ -36,6 +36,15 @@ pub fn saved_accuracy(
 }
 
 ///|
+/// Decode one mapping of output names to Polygraphy result objects or
+/// Boolean verdicts, using the same validation as saved accuracy records.
+pub fn parse_comparison(row : Map[String, Json]) -> Comparison raise InputError {
+  @tensor_json.parse_comparison(row) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
 /// Read a native run comparison report or Polygraphy AccuracyResult(s).
 pub fn parse_accuracy(text : String) -> Array[SavedAccuracy] raise InputError {
   @tensor_json.parse_accuracy(text) catch {

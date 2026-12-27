@@ -6,7 +6,6 @@ import {
   "Miiikuuu/moon_tensor_check/comparator",
   "Miiikuuu/moon_tensor_check/data",
   "Miiikuuu/moon_tensor_check/datatype",
-  "Miiikuuu/moon_tensor_check/json",
 }
 
 // Values
@@ -64,6 +63,8 @@ pub fn from_feed_dict(@comparator.Tensors) -> @common.TensorMetadata
 
 pub fn from_runs(ArrayView[@comparator.RunnerResults]) -> @comparator.RunResults raise InputError
 
+pub fn from_scores(Map[String, @comparator.SavedScore]) -> @comparator.Comparison raise InputError
+
 pub fn from_tensors(ArrayView[@comparator.Tensor]) -> @comparator.Tensors raise InputError
 
 pub fn from_verdicts(Map[String, Bool]) -> @comparator.Comparison raise InputError
@@ -96,11 +97,13 @@ pub fn parse(String) -> @comparator.Tensors raise InputError
 
 pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise InputError
 
+pub fn parse_comparison(Map[String, @moonbitlang/core/json.Json]) -> @comparator.Comparison raise InputError
+
 pub fn parse_data(String) -> @data.Dataset raise InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise InputError
 
-pub fn parse_inspection_bytes(BytesView, feed? : Bool) -> @json.InspectionSource raise InputError
+pub fn parse_inspection_bytes(BytesView, feed? : Bool) -> @Miiikuuu/moon_tensor_check/json.InspectionSource raise InputError
 
 pub fn parse_metadata(String) -> @common.TensorMetadata raise InputError
 
@@ -222,7 +225,7 @@ pub using @comparator {type IndexDecision}
 
 pub using @comparator {type IndexSample}
 
-pub using @json {type InspectionSource}
+pub using @Miiikuuu/moon_tensor_check/json {type InspectionSource}
 
 pub using @comparator {type InvalidValue}
 

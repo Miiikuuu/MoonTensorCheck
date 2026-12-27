@@ -109,6 +109,29 @@ fn parse_score(
 }
 
 ///|
+fn parse_score_row(
+  row : Map[String, Json],
+) -> Map[String, @comparator.SavedScore] raise @comparator.InputError {
+  let scores = Map([])
+  for name, field in row {
+    scores[name] = parse_score(field) catch {
+      @comparator.InvalidInput(msg) =>
+        raise @comparator.InvalidInput("\{name}: \{msg}")
+    }
+  }
+  scores
+}
+
+///|
+/// Decode one ordered mapping of named Polygraphy comparison results.
+/// Accept only known result and threshold pairs or Boolean verdicts.
+pub fn parse_comparison(
+  row : Map[String, Json],
+) -> @comparator.Comparison raise @comparator.InputError {
+  @comparator.from_scores(parse_score_row(row))
+}
+
+///|
 fn parse_poly_accuracy(
   value : Json,
 ) -> @comparator.SavedAccuracy raise @comparator.InputError {
@@ -131,16 +154,7 @@ fn parse_poly_accuracy(
     let ((reference, actual), rows) = entry
     let reference_index = index(reference)
     let actual_index = index(actual)
-    let iterations = rows.map(row => {
-      let scores = Map([])
-      for name, field in row {
-        scores[name] = parse_score(field) catch {
-          @comparator.InvalidInput(msg) =>
-            raise @comparator.InvalidInput("\{name}: \{msg}")
-        }
-      }
-      scores
-    })
+    let iterations = rows.map(parse_score_row)
     @comparator.SavedPair::{
       reference,
       actual,

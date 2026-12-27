@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn open(postprocess? : Script, compare? : Script, interpreter? : String, timeout_ms? : Int32) -> Hooks raise @moon_tensor_check.InputError
+pub fn open(postprocess? : Script, compare? : Script, check_average? : Bool, interpreter? : String, timeout_ms? : Int32) -> Hooks raise @moon_tensor_check.InputError
 
 // Errors
 

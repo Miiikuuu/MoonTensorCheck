@@ -323,7 +323,7 @@ class OutputScripts(unittest.TestCase):
         for args in [
             (RUN, RUN, COMPARE, source),
             ("check", "accuracy", RUN, POST, source),
-            ("--runs", RUN, COMPARE, source, "--check-average"),
+            ("--runs", RUN, COMPARE, source, "--check-average", "--fail-fast"),
             ("--runs", RUN, COMPARE, source, "--save-heatmaps", self.root / "plots"),
             ("--runs", RUN, COMPARE, source, COMPARE, source),
             ("--runs", RUN, POST, source, POST, source),
