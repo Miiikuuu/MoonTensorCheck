@@ -114,6 +114,7 @@ struct Config {
   timing_iterations : Int32
   preview_features : ReadOnlyArray[String]?
   controls : BuilderControls?
+  parser : OnnxParserOptions?
   verbosity : String
   timing_cache : String
   collect_timing : Bool
@@ -148,6 +149,7 @@ pub fn config(
   timing_iterations~ : Int32 = 1,
   preview_features? : ReadOnlyArray[String],
   controls? : BuilderControls,
+  parser? : OnnxParserOptions,
   verbosity~ : String = "detailed",
   timing_cache? : String,
   collect_timing~ : Bool = false,
@@ -249,6 +251,7 @@ pub fn config(
     optimization_level,
     timing_iterations,
     controls,
+    parser: parser.map(p => p.for_build(version_compatible~, controls?)),
     preview_features: match preview_features {
       None => None
       Some(names) => Some(preview_names(names))

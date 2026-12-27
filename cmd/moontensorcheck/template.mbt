@@ -6,7 +6,7 @@ let template_usage =
   #|         [--shape-inference] [--fold-constants] [--cleanup] [--save-model PATH]
   #|       moontensorcheck template shard-hints MODEL.onnx -o HINTS.json [options]
   #|       moontensorcheck template trt-network [MODEL.onnx] -o FILE.py
-  #|         [--strongly-typed] [--plugins LIB...]
+  #|         [--strongly-typed] [--plugins LIB...] [--onnx-flags NAME...] [--plugin-instancenorm]
   #|       moontensorcheck template trt-config -o FILE.py [builder options]
   #|         [--input-shapes NAME:[D,...]...] [--int8 --calibration-cache CACHE]
   #|  The scripts use ONNX GraphSurgeon or TensorRT directly.
@@ -26,7 +26,14 @@ fn render_template(
   let mut target = None
   for i = 0; i < args.length(); i = i + 1 {
     if kind == "trt-config" ||
-      (kind == "trt-network" && args[i] is ("--plugins" | "--strongly-typed")) {
+      (
+        kind == "trt-network" &&
+        args[i]
+        is ("--plugins"
+        | "--strongly-typed"
+        | "--onnx-flags"
+        | "--plugin-instancenorm")
+      ) {
       let next = trt.consume(args, i)
       if next != i {
         continue next
@@ -76,6 +83,7 @@ fn render_template(
       @template.trt_network(
         source?,
         plugins=trt.plugins,
+        parser?=trt.parser(),
         strongly_typed=trt.flags.contains("--strongly-typed"),
       )
     "trt-config" => {
@@ -94,6 +102,8 @@ fn render_template(
       }
       guard trt.plugins.is_empty() &&
         trt.python_plugins.is_empty() &&
+        trt.onnx_flags is None &&
+        !trt.flags.contains("--plugin-instancenorm") &&
         (
           !trt.flags.contains("--strongly-typed") ||
           trt.flags.contains("--weight-streaming")

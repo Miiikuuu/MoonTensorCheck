@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.56.0
+
+- Choose [TensorRT ONNX parser flags](docs/TENSORRT.md#onnx-parser-flags) during inspection, conversion and inference or when generating a Python network template.
+- Support plugin-based `InstanceNormalization`. Reject conflicts with compatible engines and check the parser's flags before parsing the model.
+- Compare generated settings against Polygraphy 0.53.6, exercise native dispatch on CPU and provide a separate device test for native and plugin inference.
+
 ## 0.55.0
 
 - Set [TensorRT builder controls](docs/TENSORRT.md#builder-controls) in MoonBit, from the CLI or in generated Python configurations. Limit auxiliary streams, select tactics, control timing and compilation caches and set hardware and tiling levels.

@@ -10,9 +10,12 @@ pub fn trt_network(
   source? : String,
   plugins~ : ArrayView[String] = [],
   strongly_typed~ : Bool = false,
+  parser? : @trt.OnnxParserOptions,
 ) -> String raise @mtc.InputError {
   if source is Some(path) {
     check_path(path)
+  } else if parser is Some(_) {
+    raise @mtc.InvalidInput("TensorRT parser flags require an ONNX source")
   }
   for path in plugins {
     check_path(path)
@@ -46,6 +49,20 @@ pub fn trt_network(
     #|    parser = None
     #|    if source is not None:
     #|        parser = trt.OnnxParser(network, LOGGER)
+    #|        settings = SETTINGS.get("onnx_parser")
+    #|        if settings is not None:
+    #|            mask = int(parser.flags)
+    #|            if settings["flags"]:
+    #|                mask = 0
+    #|                for name in settings["flags"]:
+    #|                    mask |= 1 << int(getattr(trt.OnnxParserFlag, name))
+    #|                parser.flags = mask
+    #|            if settings["plugin_instancenorm"]:
+    #|                native = trt.OnnxParserFlag.NATIVE_INSTANCENORM
+    #|                parser.clear_flag(native)
+    #|                mask &= ~(1 << int(native))
+    #|            if int(parser.flags) != mask:
+    #|                raise ValueError("TensorRT rejected ONNX parser flags")
     #|        if not parser.parse_from_file(source):
     #|            errors = [str(parser.get_error(i)) for i in range(parser.num_errors)]
     #|            raise ValueError("\n".join(errors) or "Cannot parse ONNX model")
@@ -66,6 +83,11 @@ pub fn trt_network(
         Json::null()
       },
       "plugins": @json.to_json(plugins.to_owned()),
+      "onnx_parser": if parser is Some(options) {
+        @json.to_json(options)
+      } else {
+        Json::null()
+      },
       "strongly_typed": @json.to_json(strongly_typed),
     },
     imports,

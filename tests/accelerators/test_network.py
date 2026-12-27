@@ -69,6 +69,61 @@ class NetworkView(unittest.TestCase):
                 self.assertEqual(params[key], oracle_params[key], (layer.name, key))
         return actual
 
+    def test_instancenorm_native_and_plugin_use_the_same_inputs(self):
+        model = self.root / "instance.onnx"
+        shape = [1, 2, 4, 4]
+        tensors = [
+            numpy_helper.from_array(np.array(values, np.float32), name=name)
+            for name, values in (("scale", [0.5, 1.0]), ("bias", [0.1, -0.25]))
+        ]
+        onnx.save(
+            graph(
+                [node("InstanceNormalization", ["x", "scale", "bias"], ["y"], name="norm")],
+                [port("x", FP, shape)],
+                [port("y", FP, shape)],
+                tensors,
+            ),
+            model,
+        )
+        plans = []
+        for kind, flags in [
+            ("native", ["--onnx-flags", "native_instancenorm"]),
+            ("plugin", ["--plugin-instancenorm"]),
+        ]:
+            parsed = report("inspect", "model", model, "--trt", *flags)
+            self.assertEqual(
+                any(layer["op"].startswith("PLUGIN") for layer in parsed["layers"]),
+                kind == "plugin",
+            )
+            capability = report("inspect", "capability", model, *flags)
+            self.assertTrue(capability["supported"])
+            engine = self.root / f"{kind}.engine"
+            built = report("convert", model, "-o", engine, *flags)
+            self.assertEqual(built["onnx_parser"], parsed["onnx_parser"])
+            self.assertEqual(capability["onnx_parser"], parsed["onnx_parser"])
+            plans.append(engine)
+        result = report(
+            "run",
+            model,
+            *plans,
+            "--threads",
+            "1",
+            "--iterations",
+            "3",
+            "--pair",
+            "0",
+            "1",
+            "--pair",
+            "0",
+            "2",
+            "--atol",
+            "1e-4",
+            "--rtol",
+            "1e-4",
+            "--stream",
+        )
+        self.assertEqual([p["matched"] for p in result["pairs"]], [3, 3])
+
     def test_dynamic_outputs_and_offline_replay(self):
         invoke(sys.executable, EXAMPLES / "onnxrt/generate.py", self.root / "models")
         path = self.root / "models/changed.onnx"

@@ -145,17 +145,19 @@ pub fn network(
   io? : IOConstraints,
   diagnostics? : Diagnostics,
   strongly_typed~ : Bool = false,
+  parser? : OnnxParserOptions,
   attributes~ : Bool = false,
 ) -> Json raise @mtc.InputError {
   let handle = acquire(
     "network",
     Some(source),
     settings,
-    build=config(outputs?, io?, diagnostics?, strongly_typed~),
+    build=config(outputs?, io?, diagnostics?, strongly_typed~, parser?),
     attributes~,
   )
   defer handle.close()
   let result = handle.json()
+  verify_parser(result, parser)
   verify_selection(result, outputs)
   verify_io(result, io)
   verify_diagnostics(result, diagnostics)
@@ -168,10 +170,18 @@ pub fn network(
 pub fn capability(
   source : Source,
   settings? : Options,
+  parser? : OnnxParserOptions,
 ) -> Json raise @mtc.InputError {
-  let handle = acquire("capability", Some(source), settings, build=config())
+  let handle = acquire(
+    "capability",
+    Some(source),
+    settings,
+    build=config(parser?),
+  )
   defer handle.close()
-  handle.json()
+  let result = handle.json()
+  verify_parser(result, parser)
+  result
 }
 
 ///|
@@ -192,6 +202,7 @@ pub fn build(
     raise @mtc.InvalidInput("invalid TensorRT build metadata")
   }
   verify_controls(fields, spec.controls)
+  verify_parser(metadata, spec.parser)
   guard !spec.weight_streaming || fields.get("weight_streaming") is Some(True) else {
     raise @mtc.InvalidInput(
       "missing TensorRT weight streaming, rebuild the optional module",

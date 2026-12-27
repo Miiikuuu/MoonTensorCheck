@@ -22,6 +22,9 @@ pub fn trt_config(
   if options.get("diagnostics") is Some(Object(_)) {
     raise @mtc.InvalidInput("configure TensorRT diagnostics on the network")
   }
+  guard !options.contains("parser") else {
+    raise @mtc.InvalidInput("set ONNX parser flags on the network template")
+  }
   if options.get("io") is Some(Object(_)) {
     raise @mtc.InvalidInput(
       "set I/O constraints on the network before configuring the builder",

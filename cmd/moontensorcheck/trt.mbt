@@ -301,7 +301,10 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
   guard !trt.values.contains("--debug-tensor-limit") else {
     raise @mtc.InvalidInput("--debug-tensor-limit requires run")
   }
-  guard !trt.has_builder_args(allow_network=parsed_network) else {
+  guard !trt.has_builder_args(
+    allow_network=parsed_network,
+    allow_parser=command == "capability",
+  ) else {
     raise @mtc.InvalidInput("inspect does not accept builder options")
   }
   guard !trt.has_memory_options() || (command == "model" && !parsed_network) else {
@@ -333,7 +336,8 @@ async fn inspect_trt(command : String, args : ArrayView[String]) -> Int32 {
         @trt.inspect(File(path), settings~, layers~)
       ("model", Some(path)) if metadata is None && dump is None =>
         trt.parsed_network(File(path), settings, attributes=layers)
-      ("capability", Some(path)) => @trt.capability(File(path), settings~)
+      ("capability", Some(path)) =>
+        @trt.capability(File(path), settings~, parser?=trt.parser())
       _ => raise @mtc.InvalidInput(trt_usage)
     }
   }
