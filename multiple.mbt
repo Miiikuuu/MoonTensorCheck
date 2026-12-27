@@ -35,6 +35,18 @@ pub fn from_verdicts(
 }
 
 ///|
+/// Build a comparison from named scalar scores, paired error summaries
+/// or verdicts. Scores retain their bounds for averaging and later rechecks.
+/// Missing statistics and invalid metric thresholds raise InputError.
+pub fn from_scores(
+  scores : Map[String, SavedScore],
+) -> Comparison raise InputError {
+  @comparator.from_scores(scores) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
 fn iteration_callbacks(
   functions : ArrayView[IterationCompareFunc],
 ) -> Array[@comparator.IterationCompareFunc] {

@@ -1,6 +1,7 @@
 import {
   "Miiikuuu/moon_tensor_check" @mtc,
   "Miiikuuu/moon_tensor_check/internal/worker",
+  "moonbitlang/core/json",
 }
 
 supported_targets = "-all+native"

@@ -263,7 +263,10 @@ python benchmarks/fold_partitions.py --branches 2 8 --repeats 3
 
 ```sh
 python benchmarks/output_scripts.py --cycles 1 10 --repeats 4
+python benchmarks/output_scripts.py --scores --cycles 1 10 --repeats 4
 ```
+
+With `--scores`, the callbacks save L2 measurements and compare averages. The benchmark checks each threshold and compares all saved confidence differences between the two CLIs.
 
 Each cycle replays the same 11 [A3 MNIST samples](../examples/ascend/mnist-a3-9382.json) against the CPU reference. Both CLIs read identical Polygraphy JSON, apply the same [two Python callbacks](../examples/ascend/mnist_outputs.py) and save an accuracy report. The benchmark alternates execution order, discards the first trial per CLI and prints median milliseconds. It includes process startup and file I/O. Data generation, verification and model inference are outside the timing. Every saved row must pass the digit and confidence checks.
 
@@ -602,7 +605,10 @@ python benchmarks/fold_partitions.py --branches 2 8 --repeats 3
 
 ```sh
 python benchmarks/output_scripts.py --cycles 1 10 --repeats 4
+python benchmarks/output_scripts.py --scores --cycles 1 10 --repeats 4
 ```
+
+加上 `--scores` 后，回调保存 L2 测量值并按平均值判定。基准会检查每个阈值，并逐项核对两套 CLI 保存的置信度偏差。
 
 每个周期用同一组 11 个 [A3 MNIST 样本](../examples/ascend/mnist-a3-9382.json)对比 CPU 结果。两个 CLI 读取同一份 Polygraphy JSON，执行相同的[两个 Python 回调](../examples/ascend/mnist_outputs.py)并保存报告。轮换执行顺序，每个 CLI 去掉首轮预热，输出耗时中位数，单位为毫秒。计时包括启动和文件读写，数据生成、结果核对和模型推理均不计入。每轮保存的数字和置信度检查都必须通过。
 

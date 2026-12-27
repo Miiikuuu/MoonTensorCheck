@@ -65,8 +65,8 @@ class OutputScriptApi(unittest.TestCase):
             script = EXAMPLES / "ascend/mnist_outputs.py"
             local = Path(folder, "classes.py")
             local.write_text(python, encoding="utf8")
-            commands = blocks(english, "sh")
-            self.assertEqual(len(commands), 2)
+            commands = [line for block in blocks(english, "sh") for line in block.splitlines()]
+            self.assertEqual(len(commands), 4)
             for command in commands:
                 argv = shlex.split(command.removeprefix("moon run cmd/moontensorcheck -- "))
                 args = []
@@ -75,6 +75,8 @@ class OutputScriptApi(unittest.TestCase):
                         arg = str(ROOT / arg)
                     elif arg.startswith("classes.py:"):
                         arg = str(local) + arg[len("classes.py") :]
+                    elif arg == "drift.json":
+                        arg = str(Path(folder) / arg)
                     args.append(arg)
                 out = invoke(*args)
                 self.assertEqual(out.returncode, 0, out.stderr + out.stdout[:300])
@@ -118,6 +120,17 @@ test "standalone script comparison and shutdown" {
   hooks.close()
   ignore(@test.expect_error(() => hooks.postprocess("A", row)))
   ignore(@test.expect_error(() => @script.open()))
+  let scores = @mtc.from_scores({ "drift": Scalar("l2", 0.001, 0.002) })
+  assert_true(scores.passed)
+  let scored = @script.open(
+    compare={ path, function: "DigitDrift" },
+    check_average=true,
+  )
+  defer scored.close()
+  let processed = { ..row, outputs, }
+  let comparison = scored.compare("A", processed, "B", processed)
+  assert_true(comparison.passed)
+  assert_true(comparison.checks[1].metric is Some({ value: 0.0, .. }))
 }
 """.replace("SCRIPT_PATH", path)
         with patch.dict(os.environ, MTC_PYTHON=sys.executable):

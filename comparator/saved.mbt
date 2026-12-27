@@ -187,19 +187,58 @@ pub fn SavedAccuracy::validate(self : SavedAccuracy) -> Unit raise InputError {
         guard !name.is_blank() else {
           raise InvalidInput("blank saved output name")
         }
-        match score {
-          Verdict(_) => ()
-          Scalar(metric, value, threshold) => {
-            guard metric != "l2" || !(value < 0) else {
-              raise InvalidInput("L2 distance cannot be negative")
-            }
-            check_metric_bound(metric, threshold)
-          }
-          Errors(s) => s.validate()
-        }
+        score.validate()
       }
     }
   }
+}
+
+///|
+fn SavedScore::validate(self : SavedScore) -> Unit raise InputError {
+  match self {
+    Verdict(_) => ()
+    Scalar(metric, value, threshold) => {
+      guard metric != "l2" || !(value < 0) else {
+        raise InvalidInput("L2 distance cannot be negative")
+      }
+      check_metric_bound(metric, threshold)
+    }
+    Errors(s) => s.validate()
+  }
+}
+
+///|
+/// Build the same ordered checks as a live comparison from a callback's
+/// measurements. Scalar verdicts are derived from the supplied bounds.
+/// Retain a stored verdict only for elementwise checks and bare booleans.
+pub fn from_scores(
+  scores : Map[String, SavedScore],
+) -> Comparison raise InputError {
+  guard !scores.is_empty() else {
+    raise InvalidInput("expected at least one comparison score")
+  }
+  let checks = []
+  for name, score in scores {
+    guard !name.is_blank() else {
+      raise InvalidInput("comparison score names must be nonblank")
+    }
+    score.validate() catch {
+      InvalidInput(message) => raise InvalidInput("\{name}: \{message}")
+    }
+    let output = score.inspect(name)
+    let base = named_check(name, output.passed)
+    if output.summary is Some(summary) {
+      checks.push({
+        ..base,
+        summary: Some({ ..summary, values: summary.values.copy(), }),
+        atol: Some(summary.atol),
+        rtol: Some(summary.rtol),
+      })
+    } else {
+      checks.push({ ..base, metric: output.metric, })
+    }
+  }
+  comparison_from_checks(checks)
 }
 
 ///|

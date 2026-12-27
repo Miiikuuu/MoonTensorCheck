@@ -16,6 +16,8 @@ pub fn parse(String) -> @comparator.Tensors raise @comparator.InputError
 
 pub fn parse_accuracy(String) -> Array[@comparator.SavedAccuracy] raise @comparator.InputError
 
+pub fn parse_comparison(Map[String, @moonbitlang/core/json.Json]) -> @comparator.Comparison raise @comparator.InputError
+
 pub fn parse_data(String) -> @data.Dataset raise @comparator.InputError
 
 pub fn parse_data_bytes(BytesView) -> @data.Dataset raise @comparator.InputError

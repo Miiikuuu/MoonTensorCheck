@@ -24,11 +24,15 @@ struct Hooks {
 pub fn open(
   postprocess? : Script,
   compare? : Script,
+  check_average~ : Bool = false,
   interpreter? : String,
   timeout_ms? : Int32,
 ) -> Hooks raise @mtc.InputError {
   guard postprocess is Some(_) || compare is Some(_) else {
     raise @mtc.InvalidInput("expected at least one output script")
+  }
+  guard !check_average || compare is Some(_) else {
+    raise @mtc.InvalidInput("averaging requires a comparison script")
   }
   for spec in [postprocess, compare] {
     if spec is Some(s) {
@@ -46,6 +50,7 @@ pub fn open(
     {
       "postprocess": @worker.optional(postprocess),
       "compare": @worker.optional(compare),
+      "check_average": @json.to_json(check_average),
     },
     interpreter?,
     timeout_ms?,
@@ -82,7 +87,7 @@ pub fn Hooks::postprocess(
 }
 
 ///|
-/// Invoke the configured comparator and validate its named boolean results.
+/// Invoke the comparator and validate the named scores or boolean verdicts.
 pub fn Hooks::compare(
   self : Hooks,
   left : String,

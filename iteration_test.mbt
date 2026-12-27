@@ -102,6 +102,67 @@ test "postprocessed runs retain identity and times and reject empty outputs" {
 }
 
 ///|
+test "scored callbacks copy summaries and recompute scalar decisions" {
+  let values = { "max": (0.4, 0.5), "mean": (0.1, 0.2) }
+  let summary : @moon_tensor_check.ErrorSummary = {
+    values,
+    error_quantile: None,
+    check_error_stat: "mean",
+    atol: 0.1,
+    rtol: 0.0,
+    passed: false,
+  }
+  let checks = @moon_tensor_check.from_scores({
+    "error": Errors(summary),
+    "distance": Scalar("l2", 0.6, 0.5),
+    "digit": Verdict(true),
+    "exact": Errors({ ..summary, check_error_stat: "elemwise", }),
+  })
+  values["mean"] = (4.0, 5.0)
+  assert_eq(checks.first_failure, Some("distance"))
+  assert_true(
+    checks.checks.map(c => c.name) == ["error", "distance", "digit", "exact"],
+  )
+  let first = checks.checks[0]
+  assert_true(first.decision() is Some({ passed: true, abs_diff: 0.1, .. }))
+  assert_true(first.summary is Some({ passed: true, .. }))
+  assert_eq(first.atol, Some(0.1))
+  assert_true(checks.checks[1].metric is Some({ passed: false, .. }))
+  assert_true(checks.checks[3].summary is Some({ passed: false, .. }))
+  assert_true(checks.checks[3].decision() is None)
+}
+
+///|
+test "scored callbacks reject empty, ambiguous and invalid evidence" {
+  ignore(@test.expect_error(() => @moon_tensor_check.from_scores({})))
+  ignore(
+    @test.expect_error(() => {
+      @moon_tensor_check.from_scores({ " ": Verdict(true) })
+    }),
+  )
+  for
+    score in [
+      @moon_tensor_check.SavedScore::Scalar("l2", -1.0, 0.0),
+      Scalar("l2", 0.5, -1.0),
+      Scalar("unsupported", 1.0, 0.0),
+      Errors({
+        values: {},
+        error_quantile: None,
+        check_error_stat: "max",
+        atol: 0.0,
+        rtol: 0.0,
+        passed: true,
+      }),
+    ] {
+    ignore(
+      @test.expect_error(() => {
+        @moon_tensor_check.from_scores({ "score": score })
+      }),
+    )
+  }
+}
+
+///|
 test "iteration decisions cannot be empty, ambiguous or averaged" {
   ignore(@test.expect_error(() => @moon_tensor_check.from_verdicts({})))
   ignore(

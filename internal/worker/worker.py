@@ -214,7 +214,7 @@ def process_iterations(channel, request, session, np, shared):
     if request["operation"] == "postprocess":
         write_outputs(channel, session.postprocess(*rows), 0.0, np, shared)
     else:
-        document(channel, {"verdicts": session.compare(*rows)})
+        document(channel, {"scores": session.compare(*rows)})
 
 
 def activate(channel, shared, np, create_session):

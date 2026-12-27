@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0
+
+- Accept [named Polygraphy scores](docs/OUTPUT_SCRIPTS.md#save-and-recheck-scores) from comparison scripts. Save the original thresholds, check averages and re-evaluate measurements offline.
+- Add `from_scores` and `parse_comparison` for MoonBit callers. Validate metric and threshold pairs, preserve elementwise decisions and copy the supplied error statistics.
+- Compare the [MNIST example](examples/ascend/mnist_outputs.py) with Polygraphy on recorded A3 outputs. Check every saved confidence score in the [CLI benchmark](benchmarks/README.md#python-output-callbacks).
+
 ## 0.52.0
 
 - Enable [static ONNX shape inference](docs/GRAPH.md#infer-shapes-with-onnx) for graph editing, ONNX conversion and subgraph reduction with `--no-onnxruntime-shape-inference`. The optional Python `onnx` package handles inference without running the model.

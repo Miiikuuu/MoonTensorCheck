@@ -52,7 +52,7 @@ pub fn Session::postprocess(
 ///|
 #derive(FromJson)
 priv struct ScriptDecisions {
-  verdicts : Map[String, Bool]
+  scores : Map[String, Json]
 }
 
 ///|
@@ -80,7 +80,10 @@ pub fn Session::compare(
   handle.send_tensors(b)
   let response = handle.response()
   let result : ScriptDecisions = @json.from_json(response) catch {
-    e => raise @mtc.InvalidInput("invalid script verdicts: \{e}")
+    e => raise @mtc.InvalidInput("invalid script scores: \{e}")
   }
-  @mtc.from_verdicts(result.verdicts)
+  @mtc.parse_comparison(result.scores) catch {
+    @mtc.InvalidInput(msg) =>
+      raise @mtc.InvalidInput("invalid script scores: \{msg}")
+  }
 }
