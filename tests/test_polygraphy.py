@@ -403,6 +403,12 @@ class PolygraphyParity(unittest.TestCase):
                 )
             return self.check_pair(*paths, **options)["checks"][0]["stats"]
 
+    def test_mooncakes_score_example_checks_each_limit_independently(self):
+        for atol, rtol, mismatches in [(0.25, 0.25, 1), (0.5, 0.25, 0), (0.25, 0.5, 0)]:
+            with self.subTest(atol=atol, rtol=rtol):
+                stats = self.check_vectors([0, 1], [0, 1.5], atol=atol, rtol=rtol)
+                self.assertEqual(stats["mismatches"], mismatches)
+
     def test_tolerance_boundaries_and_random_values(self):
         self.check_vectors(
             [0, 0, 1, -8, 7, 8], [0, 2**-53, 1.2, -9, 8, 7], atol=0.125, rtol=0.125
