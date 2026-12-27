@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.57.0
+
+- Package the MoonBit library and native CLI together for Mooncakes. Include the embedded adapters, offline graph viewer and third-party licenses.
+- Add a [tested score regression](README.mbt.md) and [independent installation checks](docs/REVIEW.md#verify-the-package) for the library and CLI. CI verifies the compiler floor, archive contents and four expected outcomes of the three examples.
+
 ## 0.56.0
 
 - Choose [TensorRT ONNX parser flags](docs/TENSORRT.md#onnx-parser-flags) during inspection, conversion and inference or when generating a Python network template.

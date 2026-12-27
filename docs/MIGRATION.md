@@ -65,6 +65,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.54, script thresholds | [Recheck scores with the same Python rule](OUTPUT_SCRIPTS.md#reuse-a-threshold-rule) | [Cross-CLI thresholds, aggregation and invalid policies](../tests/test_script_thresholds.py) |
 | v0.55, TensorRT builder controls | [Streams, tactic sources, tiling, hardware compatibility and cache policy](TENSORRT.md#builder-controls) | [Polygraphy template parity](../tests/test_trt_controls.py), [SDK dispatch without a GPU](../tests/accelerators/controls.cpp) and [opt-in plan comparison](../tests/accelerators/test_tensorrt.py) |
 | v0.56, TensorRT ONNX parsing | [Parser masks and plugin InstanceNormalization](TENSORRT.md#onnx-parser-flags) | [Option precedence against Polygraphy](../tests/test_trt_parser.py) and [opt-in native and plugin plans against CPU](../tests/accelerators/test_network.py) |
+| v0.57, Mooncakes | [Library and native CLI installation](REVIEW.md#verify-the-package) | [Archive and downstream checks](../tests/verify_package.py), [executable quick start](../README.mbt.md) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -132,6 +133,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.54，脚本阈值 | [用同一段 Python 规则复查评分](OUTPUT_SCRIPTS.md#复用阈值规则) | [双 CLI 对照阈值、聚合方式和异常规则](../tests/test_script_thresholds.py) |
 | v0.55，TensorRT 构建参数 | [流、算法来源、分块、硬件兼容性和缓存策略](TENSORRT.md#构建参数) | [Polygraphy 模板对照](../tests/test_trt_controls.py)、[无 GPU 的 SDK 调用验证](../tests/accelerators/controls.cpp)和[可选的引擎实测](../tests/accelerators/test_tensorrt.py) |
 | v0.56，TensorRT 解析 ONNX | [标记组合与插件版 InstanceNormalization](TENSORRT.md#onnx-解析参数) | [与 Polygraphy 核对参数优先级](../tests/test_trt_parser.py)，可选[原生引擎和插件引擎与 CPU 对照](../tests/accelerators/test_network.py) |
+| v0.57，Mooncakes | [独立安装库与原生 CLI](REVIEW.md#验证安装包) | [打包和下游验证](../tests/verify_package.py)、[可运行的最小样例](../README.mbt.md) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。
