@@ -10,13 +10,15 @@ if [[ $# == 0 ]]; then
 elif [[ $# == 1 && $1 == --built-release ]]; then
     # CI has just built the full project. Reuse that exact executable.
     cli=_build/native/release/build/cmd/moontensorcheck/moontensorcheck.exe
+elif [[ $# == 2 && $1 == --cli ]]; then
+    cli=$2
 else
-    printf '%s\n' 'Usage: bash examples/review.sh [--built-release]' >&2
+    printf '%s\n' 'Usage: bash examples/review.sh [--built-release | --cli PATH]' >&2
     exit 2
 fi
 
 if [[ ! -x "$cli" ]]; then
-    printf 'Missing CLI %s. Run without --built-release to build it.\n' "$cli" >&2
+    printf 'Missing CLI %s. Run without arguments to build it.\n' "$cli" >&2
     exit 2
 fi
 

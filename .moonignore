@@ -1,0 +1,34 @@
+# Distribute the library, CLI and their build inputs. The full examples,
+# benchmarks, integration tests and long-form guides live on GitHub.
+/*
+!/LICENSE
+!/NOTICE
+!/README.mbt.md
+!/moon.mod
+!/moon.pkg
+!/*.mbt
+!/*.mbti
+!/backend/
+!/cmd/
+!/common/
+!/comparator/
+!/cuda/
+!/data/
+!/datatype/
+!/internal/
+!/json/
+!/metrics/
+!/numpy/
+!/tools/
+!/vendor/
+
+# Keep generated MoonBit sources. Registry consumers do not re-run the
+# pre-build steps that embed Python adapters and the offline graph viewer.
+__pycache__/
+*.pyc
+*.o
+*.so
+*.a
+*.dylib
+*.dll
+*.exe

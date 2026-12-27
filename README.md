@@ -1,6 +1,7 @@
 # MoonTensorCheck
 
 [![CI](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Miiikuuu/MoonTensorCheck/actions/workflows/ci.yml)
+[![Mooncakes](https://img.shields.io/badge/Mooncakes-moon__tensor__check-blue)](https://mooncakes.io/docs/Miiikuuu/moon_tensor_check)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 [English](#english) · [简体中文](#简体中文) · [Run the three examples](docs/REVIEW.md#english) · [评审入口 · 一键复现三个场景](docs/REVIEW.md#简体中文)
@@ -19,11 +20,13 @@ Read JSON, NPY, NPZ, ONNX TensorProto and in-memory tensors. The [v0.1 review ba
 
 The [Linux release](https://github.com/Miiikuuu/MoonTensorCheck/releases/latest) includes an x86-64 or ARM64 CLI. See [library integrations](examples/integrations/README.md#english) to check a model export, a reloaded booster, image preprocessing or a MoonBit matrix calculation.
 
-Run the commands from the repository root.
+Install the [MoonBit toolchain](https://www.moonbitlang.com/download) with `moonc v1.0.0-rc3` or newer and a C compiler. To use the [Mooncakes module](https://mooncakes.io/docs/Miiikuuu/moon_tensor_check) in another project, run `moon add Miiikuuu/moon_tensor_check` there and try the [tested library example](README.mbt.md).
 
-Install the [MoonBit toolchain](https://www.moonbitlang.com/download) and a C compiler. The CLI uses the native backend and has been tested with `moonc v1.0.0-rc3`.
+To reproduce the CLI checks from source, run the following commands. If you have already cloned this repository, start in its root directory and skip the first two lines.
 
 ```sh
+git clone https://github.com/Miiikuuu/MoonTensorCheck.git
+cd MoonTensorCheck
 moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/pass.json
 ```
 
@@ -266,9 +269,11 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 ### Use the MoonBit library
 
+`moon add Miiikuuu/moon_tensor_check` selects the released module. Compare its version with the development checkout using `moon view Miiikuuu/moon_tensor_check`.
+
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.56.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.57.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -346,6 +351,8 @@ moon build --release
 python3 tests/test_cli.py
 ```
 
+On Linux, run `python3 tests/verify_package.py --install-cli` to [test an isolated installation](docs/REVIEW.md#verify-the-package). The check uses a temporary directory and needs no registry credentials.
+
 To regenerate the example data and run the [Polygraphy comparison tests](tests/test_polygraphy.py) on Linux, use Python 3.14. These Python dependencies are only needed for development and verification.
 
 ```sh
@@ -370,6 +377,8 @@ With the test dependencies installed, run the same data through both libraries. 
 
 ### Attribution and license
 
+See [third-party notices](NOTICE) and the [porting guide](docs/PORTING.md).
+
 MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](comparator/compare.mbt) adapts NVIDIA’s [Polygraphy tensor comparator](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py) and retains the upstream copyright and license notices. The two [ONNX Runtime headers](vendor/onnxruntime) retain their [MIT license](vendor/onnxruntime/LICENSE). See also the [project overview in Chinese](项目简介.md).
 
 ---
@@ -388,11 +397,13 @@ MoonTensorCheck is licensed under [Apache-2.0](LICENSE). The [comparison logic](
 
 [Linux 发布包](https://github.com/Miiikuuu/MoonTensorCheck/releases/latest)提供 x86-64 和 ARM64 版 CLI。可用[真实库接入示例](examples/integrations/README.md#简体中文)核对模型导出、树模型重载、图像预处理或 MoonBit 矩阵运算。
 
-请在仓库根目录运行以下命令。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download)（`moonc v1.0.0-rc3` 或更新版本）和 C 编译器。在其他项目中使用 [Mooncakes 模块](https://mooncakes.io/docs/Miiikuuu/moon_tensor_check)时，可直接执行 `moon add Miiikuuu/moon_tensor_check`，再运行[经过测试的库示例](README.mbt.md)。
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和本机 C 编译器。当前已验证 `moonc v1.0.0-rc3`，CLI 使用 native 后端。
+用下面的命令从源码复现 CLI 校验。已克隆仓库时，在仓库根目录跳过前两行。
 
 ```sh
+git clone https://github.com/Miiikuuu/MoonTensorCheck.git
+cd MoonTensorCheck
 moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regression/pass.json
 ```
 
@@ -635,9 +646,11 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 ### 从 MoonBit 调用
 
+`moon add Miiikuuu/moon_tensor_check` 安装已发布的模块。可以运行 `moon view Miiikuuu/moon_tensor_check` 查看已发布版本，与本地开发版核对。
+
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.56.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.57.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {
@@ -715,6 +728,8 @@ moon build --release
 python3 tests/test_cli.py
 ```
 
+在 Linux 上运行 `python3 tests/verify_package.py --install-cli` 可[验证独立安装](docs/REVIEW.md#验证安装包)。脚本使用临时目录，无需登录 Mooncakes。
+
 以下步骤在 Linux 上用 Python 3.14 复现测试数据并执行 [Polygraphy 对照测试](tests/test_polygraphy.py)。仅开发验证需要这些 Python 依赖。
 
 ```sh
@@ -738,6 +753,8 @@ git diff --exit-code -- examples
 ```
 
 ### 来源与许可
+
+参见[第三方声明](NOTICE)和[移植范围](docs/PORTING.md)。
 
 MoonTensorCheck 采用 [Apache-2.0](LICENSE)。[比较逻辑](comparator/compare.mbt) 参考并移植自 NVIDIA [Polygraphy 的张量比较模块](https://github.com/NVIDIA/TensorRT/blob/98adec82349b3ae22aa3f753d733b9a1a84d497d/tools/Polygraphy/polygraphy/comparator/compare.py)，保留上游版权与许可声明。随附的两个 [ONNX Runtime 头文件](vendor/onnxruntime)保留其 [MIT 许可证](vendor/onnxruntime/LICENSE)。另见[项目简介](项目简介.md)。
 

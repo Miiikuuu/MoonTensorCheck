@@ -33,6 +33,7 @@ class Guides(unittest.TestCase):
     def test_local_links(self):
         for file in [
             ROOT / "README.md",
+            ROOT / "README.mbt.md",
             ROOT / "CHANGELOG.md",
             ROOT / "CONTRIBUTING.md",
             ROOT / "benchmarks/README.md",
