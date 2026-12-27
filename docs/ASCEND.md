@@ -152,6 +152,8 @@ Omit the physical selector only if you have checked the device separately. In th
 
 ### Compare two A3 chips
 
+For the five-batch model above, [run the same OM on both chips in one command](DEVICES.md#run-on-a-device-host) and replay the evidence on CPU. The following MNIST comparison uses separate, previously recorded runs.
+
 Check the chip-to-device mapping with `npu-smi info -m`. For example, if the two chips on NPU 0 map to logical devices 0 and 1, use `--npu-id 0 --chip-id 0 --device 0 --with-bf16 --out target/a3-0` in the capture command above. For the second capture use `--npu-id 0 --chip-id 1 --device 1 --with-bf16 --out target/a3-1`. Confirm both runs wrote `outputs.json` and used the same inputs in the same order.
 
 The two files each contain four runners in order. Indices 0 and 4 are the CPU references. Compare the three NPU modes directly with their counterparts in the second file.
@@ -324,6 +326,8 @@ python3 examples/ascend/verify_mnist.py --cli "$MTC" --run-dir "$RUN" \
 仅在已独立检查设备的情况下省略物理编号，此时脚本从[逻辑设备 0](https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0048.html) 读取目标型号。
 
 ### 核对 A3 两颗芯片的输出
+
+对于前面的五批次模型，可以[用一条命令在两颗芯片上运行同一份 OM](DEVICES.md#上机运行)，再在 CPU 上复查结果。下面的 MNIST 示例使用此前分开采集的数据。
 
 先用 `npu-smi info -m` 核对芯片与逻辑设备的映射。假设物理卡 0 的两颗芯片分别映射到逻辑设备 0 和 1，第一次采集时将上方命令的最后一行换成 `--npu-id 0 --chip-id 0 --device 0 --with-bf16 --out target/a3-0`，第二次换成 `--npu-id 0 --chip-id 1 --device 1 --with-bf16 --out target/a3-1`。确认两次都生成了 `outputs.json`，输入内容和顺序一致。
 

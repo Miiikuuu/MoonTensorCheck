@@ -25,6 +25,7 @@ struct aclmdlDataset {
 static int active, live, models, allocations;
 typedef struct {
   int loaded;
+  int32_t logical_device;
   void *device[4];
 } FakeContext;
 static aclrtContext current;
@@ -91,6 +92,7 @@ aclError aclrtCreateContext(aclrtContext *context, int32_t device) {
   if (failed("context"))
     return 42;
   *context = current = reserve(sizeof(FakeContext));
+  ((FakeContext *)current)->logical_device = device;
   return 0;
 }
 aclError aclrtGetCurrentContext(aclrtContext *context) {
@@ -170,6 +172,13 @@ aclError aclDestroyDataBuffer(const aclDataBuffer *buffer) {
 }
 aclError aclmdlLoadFromFile(const char *file, uint32_t *id) {
   assert(active && current && *file);
+  if (matches("binding")) {
+    const char *base = strrchr(file, '/');
+    const char *expected =
+        ((FakeContext *)current)->logical_device ? "slot1.om" : "slot0.om";
+    if (strcmp(base ? base + 1 : file, expected))
+      return 42;
+  }
   if (failed("load") || matches("load"))
     return 42;
   ++models;

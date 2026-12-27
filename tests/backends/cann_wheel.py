@@ -109,6 +109,34 @@ def check(library, expect_missing_sdk):
             if proc.returncode != 2 or proc.stdout or "libascendcl.so" not in proc.stderr:
                 raise AssertionError((proc.returncode, proc.stderr, proc.stdout[:256]))
         print("Missing libascendcl.so stopped registration and both sessions before inference.")
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "devices"
+            probe = subprocess.run(
+                [
+                    sys.executable,
+                    EXAMPLES / "devices/verify.py",
+                    "--provider",
+                    "cann",
+                    "--devices",
+                    "0",
+                    "1",
+                    "--output",
+                    output,
+                ],
+                capture_output=True,
+                env=env,
+                text=True,
+                timeout=60,
+            )
+            report = json.loads((output / "summary.json").read_text(encoding="utf8"))
+            if (
+                probe.returncode != 2
+                or "libascendcl.so" not in probe.stderr
+                or report["status"] != "incomplete"
+                or (output / "outputs.json").exists()
+            ):
+                raise AssertionError((probe.returncode, probe.stderr, report))
+            print("The two-device check rejected missing CANN without writing a capture.")
 
 
 def main():

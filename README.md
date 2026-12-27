@@ -88,6 +88,7 @@ The comparison library runs independently. Each guide lists the optional depende
 | Export model inputs as `.bin` files | [`run --save-input-blob DIR`](docs/BACKENDS.md#capture-input-bytes) · [Read and write raw tensors in MoonBit](storage.mbt) |
 | Compare the same inputs across runtimes | [ONNX Runtime on CPU and GPU](docs/BACKENDS.md#english) · [PyTorch and TensorFlow](docs/FRAMEWORKS.md#english) · [LPIPS image scores](docs/PERCEPTUAL.md#english) |
 | Set the execution order within one ONNX Runtime session | [Provider priority, graph optimization and CANN](docs/BACKENDS.md#provider-priority) |
+| Compare several logical devices | [Per-runner device IDs, CANN and CUDA probes, offline replay](docs/DEVICES.md#english) |
 | Inspect and modify ONNX models | [Trace outputs, extract subgraphs and fold constants](docs/GRAPH.md#english) · [Limit data-dependent sizes](docs/GRAPH.md#limit-data-dependent-sizes) · [Reproduce and reduce failures](docs/DEBUG.md#english) |
 | Work with external weights | [Split, repack and edit ONNX graphs with missing weight files](docs/GRAPH.md#split-and-repack-an-onnx-model) |
 | Fold independent constant branches | [Isolate evaluation failures](docs/GRAPH.md#isolate-constant-evaluation-failures) · [Compare CLI performance](benchmarks/README.md#partitioned-constant-folding) |
@@ -269,11 +270,11 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 ### Use the MoonBit library
 
-`moon add Miiikuuu/moon_tensor_check` selects the released module. Compare its version with the development checkout using `moon view Miiikuuu/moon_tensor_check`.
+`moon add Miiikuuu/moon_tensor_check` selects the released module. Compare its version with the development checkout using `moon view Miiikuuu/moon_tensor_check`. For 0.57.0, see the [correction to the tolerance example](https://github.com/Miiikuuu/MoonTensorCheck/issues/18).
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.57.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.58.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -465,6 +466,7 @@ moon run cmd/moontensorcheck -- examples/regression/reference.json examples/regr
 | 按轮导出模型输入为 `.bin` 文件 | [`run --save-input-blob DIR`](docs/BACKENDS.md#导出原始输入字节) · [用 MoonBit 读写原始张量](storage.mbt) |
 | 用相同输入对照不同推理环境 | [ONNX Runtime 的 CPU 和 GPU 推理](docs/BACKENDS.md#简体中文) · [PyTorch 和 TensorFlow](docs/FRAMEWORKS.md#简体中文) · [用 LPIPS 比较图像](docs/PERCEPTUAL.md#简体中文) |
 | 在一个 ONNX Runtime 会话中指定执行顺序 | [执行提供程序优先级、图优化和 CANN](docs/BACKENDS.md#执行提供程序优先级) |
+| 核对多个逻辑设备的结果 | [指定各运行器的设备、检查 CANN 和 CUDA、离线复查](docs/DEVICES.md#简体中文) |
 | 查看和编辑 ONNX 模型 | [追踪输出、提取子图和折叠常量](docs/GRAPH.md#简体中文) · [限制依赖输入数据的尺寸](docs/GRAPH.md#限制依赖输入数据的尺寸) · [复现并缩减故障](docs/DEBUG.md#简体中文) |
 | 处理外部权重 | [拆分和重新打包 ONNX 模型，缺少权重时裁剪子图](docs/GRAPH.md#拆分和重新打包-onnx-模型) |
 | 分别折叠常量分支 | [隔离常量求值失败](docs/GRAPH.md#隔离常量求值失败) · [对照 CLI 性能](benchmarks/README.md#分区常量折叠) |
@@ -646,11 +648,11 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 ### 从 MoonBit 调用
 
-`moon add Miiikuuu/moon_tensor_check` 安装已发布的模块。可以运行 `moon view Miiikuuu/moon_tensor_check` 查看已发布版本，与本地开发版核对。
+`moon add Miiikuuu/moon_tensor_check` 安装已发布的模块。可以运行 `moon view Miiikuuu/moon_tensor_check` 查看已发布版本，与本地开发版核对。使用 0.57.0 时请参阅[容差示例勘误](https://github.com/Miiikuuu/MoonTensorCheck/issues/18)。
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.57.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.58.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

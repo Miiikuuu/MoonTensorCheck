@@ -24,6 +24,10 @@ The [script](../examples/review.sh) prints each command and checks both its exit
 
 ### Verify the package
 
+The [first public Mooncakes release](https://mooncakes.io/docs/Miiikuuu/moon_tensor_check) is 0.57.0. To repeat its installation check, use [the matching GitHub snapshot](https://github.com/Miiikuuu/MoonTensorCheck/tree/e4243984f9e9b9e89e25650dba26df7cf22f4597). The development branch can be ahead of the registry.
+
+**[0.57.0 documentation correction](https://github.com/Miiikuuu/MoonTensorCheck/issues/18)**. The package guide incorrectly adds the tolerances. In default elementwise mode a finite value passes if `abs_diff <= atol` or `rel_diff <= rtol`. The released library and CLI already use this rule.
+
 Check `moonc -v` for v1.0.0-rc3 or newer. In an existing MoonBit project run `moon add Miiikuuu/moon_tensor_check` and try the [score regression test](../README.mbt.md). Use `moon view Miiikuuu/moon_tensor_check` to compare the public version with [moon.mod](../moon.mod).
 
 To try the published CLI on Linux, run `moon install Miiikuuu/moon_tensor_check/cmd/moontensorcheck`. Reuse it from the repository root with `bash examples/review.sh --cli "$(command -v moontensorcheck)"`.
@@ -63,6 +67,10 @@ bash examples/review.sh
 **验证依据**包括[坐标和错误数断言](../tests/test_cli.py)、[与 Polygraphy 0.53.6 对照](../tests/test_polygraphy.py)、[源码与移植范围](PORTING.md#source-map)、[性能原始数据](../benchmarks/comparison-trials.csv)和[测试条件](../benchmarks/README.md#输出布局与分位数内存开销)。[首版](https://github.com/Miiikuuu/MoonTensorCheck/tree/9d1c14f876da4f0d2b2b80d687fd41ab6f2e2692)聚焦 JSON 张量校验，其他文件格式和模型后端按[迁移进度](MIGRATION.md#简体中文)分阶段扩展。
 
 ### 验证安装包
+
+[Mooncakes 首个公开版本](https://mooncakes.io/docs/Miiikuuu/moon_tensor_check)为 0.57.0。复现该版本的安装验证时，请使用[对应的 GitHub 快照](https://github.com/Miiikuuu/MoonTensorCheck/tree/e4243984f9e9b9e89e25650dba26df7cf22f4597)。仓库开发版可能包含后续功能。
+
+**[0.57.0 文档勘误](https://github.com/Miiikuuu/MoonTensorCheck/issues/18)**。模块简介误将两项容差相加。默认逐元素比较时，有限数值满足 `abs_diff <= atol` 或 `rel_diff <= rtol` 即可通过。已发布的库和命令行工具都使用这一规则。
 
 运行 `moonc -v` 确认编译器为 v1.0.0-rc3 或更新版本。在现有 MoonBit 项目中执行 `moon add Miiikuuu/moon_tensor_check`，再运行[分数回归测试](../README.mbt.md#简体中文)。`moon view Miiikuuu/moon_tensor_check` 可以核对公开版本和仓库 [moon.mod](../moon.mod) 的版本。
 

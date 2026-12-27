@@ -72,6 +72,32 @@ class Ascend(unittest.TestCase):
         raw = self.read("inspect", "model", "demo.om", "--ascend-raw-names")
         self.assertEqual(raw["outputs"][0]["name"], "add:0:y")
 
+    def test_per_runner_device_ids_reach_the_selected_context_in_all_modes(self):
+        self.enterContext(patch.dict(os.environ, MTC_FAKE_ACL_CASE="binding"))
+        models = ("slot1.om", "slot0.om")
+        for mode in [[], ["--stream"], ["--sequential-runners"], ["--use-subprocess"]]:
+            with self.subTest(mode=mode):
+                result = self.read(
+                    "run",
+                    *models,
+                    "--devices",
+                    "1",
+                    "0",
+                    *mode,
+                    "--load-inputs",
+                    self.feeds,
+                    "--atol",
+                    "0",
+                    "--rtol",
+                    "0",
+                )
+                self.assertEqual(result["pairs"][0]["matched"], 1)
+                self.assertTrue(result["passed"])
+        # Reversing the IDs must make the stub reject the model at load time.
+        bad = invoke("run", *models, "--devices", "0", "1", "--load-inputs", self.feeds)
+        self.assertEqual(bad.returncode, 2, bad.stdout)
+        self.assertIn("simulated device error", bad.stderr)
+
     def test_capture_stream_and_isolated_runners_reuse_the_same_feed(self):
         outputs = self.work / "saved.json"
         data = self.read(

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.58.0
+
+- Assign a logical device ID to each live ONNX Runtime, AscendCL, TensorRT or TensorRT-RTX runner with `run --devices`. Preserve the original mapping when running workers in isolation.
+- [Capture and replay five batches](docs/DEVICES.md#english) with the same feeds on CPU and device hosts. Check registration, compare devices, verify saved outputs and detect an injected error. New CANN provider and multi-GPU runs require a suitable host.
+
 ## 0.57.0
 
 - Package the MoonBit library and native CLI together for Mooncakes. Include the embedded adapters, offline graph viewer and third-party licenses.

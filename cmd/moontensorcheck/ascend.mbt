@@ -50,8 +50,9 @@ async fn inspect_ascend_board(args : ArrayView[String]) -> Int32 {
 ///|
 fn BackendOptions::ascend_options(
   self : BackendOptions,
+  index~ : Int32 = 0,
 ) -> @ascend.Options raise @mtc.InputError {
-  @ascend.options(device?=self.device, raw_names=self.raw_om_names)
+  @ascend.options(device?=self.device_for(index), raw_names=self.raw_om_names)
 }
 
 ///|

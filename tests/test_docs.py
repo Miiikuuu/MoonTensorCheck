@@ -71,10 +71,14 @@ class Guides(unittest.TestCase):
         self.assertGreaterEqual(len(re.findall(paths, en)), 12)
         self.assertCountEqual(re.findall(paths, en), re.findall(paths, zh))
 
-    def test_integration_commands_match_in_both_languages(self):
-        text = (ROOT / "examples/integrations/README.md").read_text(encoding="utf8")
-        english, chinese = text.split("## 简体中文\n")
-        commands = r"^```(?:sh|python)\n(.*?)^```$"
-        blocks = re.findall(commands, english, re.MULTILINE | re.DOTALL)
-        self.assertTrue(blocks)
-        self.assertEqual(blocks, re.findall(commands, chinese, re.MULTILINE | re.DOTALL))
+    def test_example_commands_match_in_both_languages(self):
+        for guide in ["examples/integrations/README.md", "docs/DEVICES.md"]:
+            with self.subTest(guide=guide):
+                text = (ROOT / guide).read_text(encoding="utf8")
+                english, chinese = text.split("## 简体中文\n")
+                commands = r"^```(?:sh|python)\n(.*?)^```$"
+                blocks = re.findall(commands, english, re.MULTILINE | re.DOTALL)
+                self.assertTrue(blocks)
+                self.assertEqual(
+                    blocks, re.findall(commands, chinese, re.MULTILINE | re.DOTALL)
+                )

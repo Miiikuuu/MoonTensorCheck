@@ -79,6 +79,42 @@ class RunScript(unittest.TestCase):
         self.assertEqual(missing.returncode, 2)
         self.assertIn("MTC_CLI", missing.stderr)
 
+    def test_device_ids_follow_expanded_runners_without_opening_a_runtime(self):
+        for model, flags in [
+            ("missing.onnx", ["--provider", "cpu", "--provider", "cann", "--provider", "cann"]),
+            ("missing.onnx", ["--onnxrt", "--trt", "--rtx"]),
+            ("first.om", ["second.om", "third.om"]),
+            ("first.plan", ["second.plan", "third.plan"]),
+        ]:
+            with self.subTest(model=model, flags=flags):
+                ids = ["--devices", "0", "2", "1"]
+                for plan in [[model, *flags, *ids], [*ids, model, *flags]]:
+                    args = [*plan, "--sequential-runners"]
+                    script = self.generate(*args)
+                    self.assertEqual(script["command"](CLI), [str(CLI), "run", *args])
+                    self.script.unlink()
+
+    def test_bad_device_lists_cannot_create_scripts_or_activate_runners(self):
+        for args in [
+            ["a.om", "--devices"],
+            ["a.om", "--devices", "-1"],
+            ["a.om", "b.om", "--devices", "0", "-1"],
+            ["a.om", "--devices", "0.5"],
+            ["a.om", "--devices", "1", "--devices", "0"],
+            ["a.om", "--device", "1", "--devices", "0"],
+            ["a.om", "b.om", "--devices", "0"],
+            ["a.onnx", "--provider", "cpu", "--provider", "cuda", "--devices", "1", "0"],
+            ["a.onnx", "b.om", "--devices", "1", "0"],
+            ["a.onnx", "--pluginref", "--devices", "0"],
+            ["--load-outputs", RUN, "--devices", "1"],
+        ]:
+            with self.subTest(args=args):
+                for mode in [[], ["--gen-script", self.script]]:
+                    result = invoke("run", *args, *mode)
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    self.assertIn("device", result.stderr)
+                    self.assertFalse(self.script.exists())
+
     def test_compare_generated_scripts_with_polygraphy(self):
         a = poly_column(self.work / "ref.json", "ref", [1, 2, 3])
         b = poly_column(self.work / "test.json", "test", [1, 2.25, 3])
