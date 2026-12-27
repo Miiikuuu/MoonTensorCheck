@@ -27,6 +27,24 @@ test "explicit parser mask is normalized and compatible builds add native instan
 }
 
 ///|
+test "explicit NONE keeps the requested mask unless version compatibility is active" {
+  let controls = builder_controls(hardware_compatibility_level="none")
+  let parser = onnx_parser_options(flags=["ENABLE_PLUGIN_OVERRIDE"])
+  let normal = config(parser~, controls~).parser.unwrap()
+  assert_true(normal.flags == parser.flags)
+  let portable = config(parser~, controls~, version_compatible=true).parser.unwrap()
+  assert_true(
+    portable.flags is ["ENABLE_PLUGIN_OVERRIDE", "NATIVE_INSTANCENORM"],
+  )
+  let plugin = onnx_parser_options(
+    flags=["ENABLE_PLUGIN_OVERRIDE"],
+    plugin_instancenorm=true,
+  )
+  let enabled = config(parser=plugin, controls~).parser.unwrap()
+  assert_true(enabled.plugin_instancenorm && enabled.flags == parser.flags)
+}
+
+///|
 test "incompatible plugins and unknown parser flags fail without loading an SDK" {
   let parser = onnx_parser_options(plugin_instancenorm=true)
   ignore(config(parser~))

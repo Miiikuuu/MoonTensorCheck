@@ -41,13 +41,13 @@ pub fn OnnxParserOptions::for_build(
   controls? : BuilderControls,
 ) -> OnnxParserOptions raise @mtc.InputError {
   let level = controls.bind(c => c.hardware_compatibility_level)
-  guard !self.plugin_instancenorm ||
-    (!version_compatible && level is (None | Some("NONE"))) else {
+  let unrestricted = !version_compatible && level is (None | Some("NONE"))
+  guard !self.plugin_instancenorm || unrestricted else {
     raise @mtc.InvalidInput(
       "compatible TensorRT engines require native InstanceNormalization",
     )
   }
-  if (!version_compatible && level is None) ||
+  if unrestricted ||
     self.flags.is_empty() ||
     self.flags.contains("NATIVE_INSTANCENORM") {
     return self
