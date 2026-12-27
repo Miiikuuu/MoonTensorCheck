@@ -1,12 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Exercise the builder dispatch against actual TensorRT enums on a CPU host.
 #include "controls.hpp"
+#include "parser.hpp"
 #include <iostream>
 #include <set>
 
 using namespace nvinfer1;
 
 namespace {
+struct Parser {
+  nvonnxparser::OnnxParserFlags flags{5};
+  bool reject{false};
+  void setFlags(nvonnxparser::OnnxParserFlags bits) { flags = bits; }
+  void clearFlag(nvonnxparser::OnnxParserFlag flag) {
+    if (!reject)
+      flags &= ~(1U << static_cast<uint32_t>(flag));
+  }
+  nvonnxparser::OnnxParserFlags getFlags() const { return flags; }
+};
+
+void check_parser() {
+  Parser parser;
+  mtc::Json settings = {{"flags", mtc::Json::array()},
+                        {"plugin_instancenorm", true}};
+  mtc::apply_parser_options(parser, settings);
+  mtc::require(parser.flags == 4, "unrelated parser defaults were lost");
+  settings["flags"] = {"NATIVE_INSTANCENORM", "ENABLE_PLUGIN_OVERRIDE"};
+  mtc::apply_parser_options(parser, settings);
+  mtc::require(parser.flags == 8,
+               "explicit parser flags were not applied first");
+  parser.reject = true;
+  try {
+    mtc::apply_parser_options(parser, settings);
+  } catch (const std::runtime_error &e) {
+    mtc::require(std::string(e.what()).find("parser flags") !=
+                     std::string::npos,
+                 "wrong parser error");
+    return;
+  }
+  throw std::runtime_error("parser rejection was ignored");
+}
+
 struct Recorder {
   int32_t streams{-1};
   TacticSources sources{0};
@@ -91,6 +125,7 @@ void check() {
 int main() {
   try {
     check();
+    check_parser();
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
     return 1;

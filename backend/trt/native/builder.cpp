@@ -3,6 +3,7 @@
 // user options. Network-specific checks stay next to the actual SDK calls.
 #include "calibration.hpp"
 #include "controls.hpp"
+#include "parser.hpp"
 #include "selector.hpp"
 #include "session.hpp"
 #include <set>
@@ -220,9 +221,19 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
   std::unique_ptr<nvonnxparser::IParser> parser(
       nvonnxparser::createParser(*network, logger));
   require(parser != nullptr, "cannot create ONNX parser");
+  const auto parser_options = options.find("parser");
+  const bool configure_parser =
+      parser_options != options.end() && !parser_options->is_null();
+  if (configure_parser)
+    apply_parser_options(*parser, *parser_options);
+  auto save_report = [&](Json result) {
+    if (configure_parser)
+      result["onnx_parser"] = *parser_options;
+    info = result.dump();
+  };
   const std::string path = cfg.at("path");
   if (cfg.at("action") == "capability") {
-    info = capability(*parser, source, path).dump();
+    save_report(capability(*parser, source, path));
     return;
   }
   const bool parsed =
@@ -252,7 +263,7 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
       result["io_constraints"] = std::move(io);
     if (!diagnostics.is_null())
       result["diagnostics"] = std::move(diagnostics);
-    info = result.dump();
+    save_report(std::move(result));
     return;
   }
   std::unique_ptr<Selector> selector;
@@ -326,6 +337,6 @@ void Session::build(const Json &cfg, MtcTrtView source, MtcTrtViews samples) {
     result["io_constraints"] = std::move(io);
   if (!diagnostics.is_null())
     result["diagnostics"] = std::move(diagnostics);
-  info = result.dump();
+  save_report(std::move(result));
 }
 } // namespace mtc

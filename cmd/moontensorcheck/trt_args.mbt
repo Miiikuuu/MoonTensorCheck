@@ -53,6 +53,8 @@ let trt_usage =
   #|  --load-tactics FILE --save-tactics FILE   Use instead of a timing cache
   #|  --profiling-verbosity none|layer_names_only|detailed
   #|  --device N --plugins PATH... --allow-host-code
+  #|  --onnx-flags NAME...               NATIVE_INSTANCENORM, ENABLE_PLUGIN_OVERRIDE
+  #|  --plugin-instancenorm               Prefer the InstanceNormalization plugin
   #|  --python-plugins FILE.py... --allow-python   Register trusted TensorRT plugins
   #|  Use only trusted engines and plugins. See docs/TENSORRT.md for setup.
 
@@ -63,6 +65,7 @@ priv struct TrtArgs {
   shapes : Map[String, Array[Map[String, ReadOnlyArray[Int32]]]]
   mut preview_features : ReadOnlyArray[String]?
   mut tactic_sources : ReadOnlyArray[String]?
+  mut onnx_flags : Array[String]?
   plugins : Array[String]
   python_plugins : Array[String]
   precisions : Map[String, String]
@@ -79,6 +82,7 @@ fn TrtArgs::new() -> TrtArgs {
     shapes: {},
     preview_features: None,
     tactic_sources: None,
+    onnx_flags: None,
     plugins: [],
     python_plugins: [],
     precisions: {},
@@ -141,6 +145,7 @@ fn TrtArgs::consume(
     | "--decomposable-attentions"
     | "--weight-streaming"
     | "--version-compatible"
+    | "--plugin-instancenorm"
     | "--fp8"
     | "--direct-io"
     | "--exclude-lean-runtime"
@@ -154,6 +159,14 @@ fn TrtArgs::consume(
     | "--tf32" => {
       self.flags[flag] = true
       i + 1
+    }
+    "--onnx-flags" => {
+      let end = list_end(args, i + 1)
+      guard self.onnx_flags is None && end > i + 1 else {
+        raise @mtc.InvalidInput("duplicate or empty --onnx-flags")
+      }
+      self.onnx_flags = Some(args[i + 1:end].to_owned())
+      end
     }
     "--preview-features" | "--tactic-sources" => {
       let end = list_end(args, i + 1)
@@ -395,6 +408,22 @@ fn workspace_bytes(value : String) -> Int64 raise @mtc.InputError {
 }
 
 ///|
+fn TrtArgs::parser(
+  self : TrtArgs,
+) -> @trt.OnnxParserOptions? raise @mtc.InputError {
+  let plugin_instancenorm = self.flags.contains("--plugin-instancenorm")
+  if self.onnx_flags is None && !plugin_instancenorm {
+    return None
+  }
+  Some(
+    @trt.onnx_parser_options(
+      flags=self.onnx_flags.unwrap_or([])[:],
+      plugin_instancenorm~,
+    ),
+  )
+}
+
+///|
 fn TrtArgs::controls(
   self : TrtArgs,
 ) -> @trt.BuilderControls? raise @mtc.InputError {
@@ -477,6 +506,7 @@ fn TrtArgs::builder(
     timing_iterations?=self.number("--avg-timing-iters"),
     preview_features?=self.preview_features,
     controls?=self.controls(),
+    parser?=self.parser(),
     verbosity?=self.values.get("--profiling-verbosity"),
     timing_cache?=self.values.get("--load-timing-cache"),
     collect_timing=self.values.contains("--save-timing-cache"),
@@ -505,6 +535,7 @@ fn TrtArgs::selection(
 fn TrtArgs::has_builder_args(
   self : TrtArgs,
   allow_network~ : Bool = false,
+  allow_parser~ : Bool = false,
 ) -> Bool {
   (
     !allow_network &&
@@ -517,11 +548,13 @@ fn TrtArgs::has_builder_args(
   !self.shapes.is_empty() ||
   self.preview_features is Some(_) ||
   self.tactic_sources is Some(_) ||
+  (!allow_network && !allow_parser && self.onnx_flags is Some(_)) ||
   !self.precisions.is_empty() ||
   self.flags
   .keys()
   .any(k => {
     !(k is ("--trt" | "--allow-host-code" | "--allow-python")) &&
+    !((allow_network || allow_parser) && k == "--plugin-instancenorm") &&
     !(allow_network &&
     k
     is ("--strongly-typed"
@@ -548,6 +581,7 @@ fn TrtArgs::is_empty(self : TrtArgs) -> Bool {
   self.values.is_empty() &&
   self.preview_features is None &&
   self.tactic_sources is None &&
+  self.onnx_flags is None &&
   self.shapes.is_empty() &&
   self.precisions.is_empty() &&
   self.plugins.is_empty() &&

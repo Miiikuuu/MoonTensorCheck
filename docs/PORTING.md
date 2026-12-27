@@ -106,6 +106,8 @@ The [template walkthrough](TEMPLATES.md) separates script generation from execut
 
 ## TensorRT boundary
 
+[ONNX parser settings](TENSORRT.md#onnx-parser-flags) adapt [NetworkFromOnnxBase][trt-loader]. The [MoonBit parser options](../backend/trt/parser.mbt) resolve compatibility before inspection and building. The [C++ adapter](../backend/trt/native/parser.hpp) reads the initial mask, applies the final InstanceNormalization override and checks the SDK result. The [template test](../tests/test_trt_parser.py) exercises the same order without an SDK.
+
 [Builder controls](TENSORRT.md#builder-controls) map selected [CreateConfig][trt-config] arguments to an immutable [MoonBit snapshot](../backend/trt/controls.mbt). The [native dispatcher](../backend/trt/native/controls.hpp) verifies each requested setting through the TensorRT 10 SDK and returns the accepted settings as build metadata. A missing field in the response to a request with controls fails before the caller saves the engine. The [editable template](../tools/template/config.mbt) applies the same flags and preserves the difference between omitted and empty tactic sources.
 
 The [C interface](../backend/trt/mtc_trt.h) isolates optional CUDA and TensorRT dependencies. MoonBit holds the checked runner contract, options, I/O and replay parsing. The C++ module owns the runtime, engine, context, pinned and device memory. All buffers are released by session close. An ABI check and idempotent finalizer handle mismatched or unavailable modules. A regular native build needs no SDK headers.

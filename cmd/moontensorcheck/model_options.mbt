@@ -27,6 +27,7 @@ let model_usage =
   #|  --tiling-optimization-level LEVEL --hardware-compatibility-level LEVEL
   #|  --direct-io --fp8 --exclude-lean-runtime --disable-compilation-cache
   #|  --error-on-timing-cache-miss   Reject new timings when building with a cache
+  #|  --onnx-flags NAME... --plugin-instancenorm    TensorRT ONNX parser controls
   #|  --weight-streaming-budget SIZE  GPU weights: -2 off, -1 auto, bytes or 0..100%
   #|  --rtx                           TensorRT-RTX (see convert --convert-to rtx --help)
   #|  --onnxrt --trt                  Compare ONNX Runtime and TensorRT on one ONNX model

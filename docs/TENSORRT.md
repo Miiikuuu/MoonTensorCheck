@@ -41,6 +41,18 @@ Repeat the min, opt and max groups to build multiple profiles, then select a zer
 
 Run `moon run examples/trt` for a self-contained MoonBit example. Add `-- --large` to check every element of a 131,073 × 2 output after a smaller inference and session cleanup.
 
+### ONNX parser flags
+
+Choose how TensorRT imports an ONNX graph before engine optimization. The following command writes a Python network template without opening the model or loading TensorRT.
+
+```sh
+moon run cmd/moontensorcheck -- template trt-network model.onnx --onnx-flags native_instancenorm enable_plugin_override --plugin-instancenorm -o parse.py
+```
+
+`--onnx-flags` replaces the parser mask. The two supported names are case-insensitive. Omit the option to retain the SDK defaults. `--plugin-instancenorm` clears `NATIVE_INSTANCENORM` last, so the example keeps only `ENABLE_PLUGIN_OVERRIDE`. Use trusted plugins and rebuild the optional module to use these flags. A parser without the requested feature fails before reading the graph. DLA-specific flags are unsupported.
+
+Use the same options with `inspect capability`, `inspect model MODEL.onnx --trt`, `convert` or `run MODEL.onnx --trt`. In MoonBit pass `parser=@trt.onnx_parser_options(plugin_instancenorm=true)`. Version-compatible builds and builds targeting other hardware require native InstanceNormalization. They add the native flag to explicit masks and reject `--plugin-instancenorm`. The [offline comparison](../tests/test_trt_parser.py) checks the generated options against Polygraphy. The [device test](../tests/accelerators/test_network.py) compares both engines with CPU output on a compatible installation.
+
 ### Builder controls
 
 Generate an editable configuration without installing TensorRT. This example limits inference to one stream and selects two convolution tactic sources. Apply the same flags when building an ONNX model with `convert` or `run --trt`. Use `@trt.config(controls=@trt.builder_controls(max_aux_streams=0))` in MoonBit. Rebuild the optional module before using these controls. The builder checks the values returned by the SDK. The caller rejects missing or inconsistent build metadata before saving the plan.
@@ -139,6 +151,18 @@ moon run cmd/moontensorcheck -- run target/trt-demo/baseline.onnx --onnxrt --trt
 重复传入最小、最优和最大形状三组参数可构建多套配置。使用从零开始的 `--optimization-profile N` 选择配置。未提供这三组参数时，`--input-shapes` 会将指定输入固定为给定形状，其他动态维默认取 1。形状张量需在配置中指定取值，执行时用 `--values` 提供实际值。支持主机和设备上的线性输入输出，设备端另有[通道布局转换](TRT_IO.md#执行通道布局转换)，类型包括 FP32、FP16、BF16、INT8、UINT8、INT32、INT64 和布尔值，支持由数据决定的输出大小。需要保留原始字节和整数精度时可使用[原始字节接口](../backend/trt/runner.mbt)。
 
 运行 `moon run examples/trt` 可直接执行自带模型的 MoonBit 示例。加上 `-- --large` 后，程序先运行一个 131,073 × 2 的输入，再运行更小的输入，关闭会话后逐个检查首轮输出。
+
+### ONNX 解析参数
+
+在 TensorRT 优化网络前，可以指定 ONNX 图的导入方式。以下命令生成 Python 网络模板，无需读取模型或加载 TensorRT。
+
+```sh
+moon run cmd/moontensorcheck -- template trt-network model.onnx --onnx-flags native_instancenorm enable_plugin_override --plugin-instancenorm -o parse.py
+```
+
+`--onnx-flags` 会替换解析器的整组标记，支持上面两个名称，忽略大小写。省略时保留 SDK 默认设置。`--plugin-instancenorm` 最后清除 `NATIVE_INSTANCENORM`，因此示例只保留 `ENABLE_PLUGIN_OVERRIDE`。请先重新构建可选模块，只加载可信插件。若解析器缺少指定的特性，程序在读取图之前报错。暂不支持 DLA 专用标记。
+
+这些选项同样适用于 `inspect capability`、`inspect model MODEL.onnx --trt`、`convert` 和 `run MODEL.onnx --trt`。MoonBit 可传入 `parser=@trt.onnx_parser_options(plugin_instancenorm=true)`。版本兼容或跨硬件兼容构建会为显式标记补上原生 InstanceNormalization，并拒绝 `--plugin-instancenorm`。[离线测试](../tests/test_trt_parser.py)与 Polygraphy 的模板参数对照，[上机测试](../tests/accelerators/test_network.py)在兼容环境中分别用 CPU 输出校验两个引擎。
 
 ### 构建参数
 

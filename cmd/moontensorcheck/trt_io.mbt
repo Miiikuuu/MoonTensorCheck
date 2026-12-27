@@ -60,6 +60,14 @@ fn TrtArgs::parsed_network(
     outputs?=self.selection(),
     io?=self.io(),
     diagnostics?=self.diagnostics(),
+    parser?=self
+      .parser()
+      .map(p => {
+        p.for_build(
+          version_compatible=self.flags.contains("--version-compatible"),
+          controls?=self.controls(),
+        )
+      }),
     strongly_typed=self.flags.contains("--strongly-typed"),
   )
 }

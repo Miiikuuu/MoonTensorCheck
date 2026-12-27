@@ -132,6 +132,7 @@ fn check_rtx_args(shared : TrtArgs) -> Unit raise @mtc.InputError {
     shared.plugins.is_empty() &&
     shared.preview_features is None &&
     shared.tactic_sources is None &&
+    shared.onnx_flags is None &&
     shared.python_plugins.is_empty() &&
     shared.mark_debug.is_empty() &&
     shared.output_options.is_empty() &&
