@@ -111,6 +111,8 @@ pub fn parse_runs(String) -> @comparator.RunResults raise InputError
 
 pub fn parse_runs_bytes(BytesView) -> @comparator.RunResults raise InputError
 
+pub fn parse_score_threshold(@moonbitlang/core/json.Json) -> @comparator.ScoreThreshold raise InputError
+
 pub fn polygraphy_json(@comparator.RunResults) -> String raise InputError
 
 pub fn postprocess(@comparator.RunResults, (@comparator.Tensors) -> @comparator.Tensors raise InputError) -> @comparator.RunResults raise InputError
@@ -118,6 +120,8 @@ pub fn postprocess(@comparator.RunResults, (@comparator.Tensors) -> @comparator.
 pub fn postprocess_iterations(@comparator.RunResults, (String, @comparator.IterationResult) -> @comparator.Tensors raise InputError) -> @comparator.RunResults raise InputError
 
 pub fn reevaluate(ArrayView[@comparator.SavedAccuracy], metric? : String, threshold? : Double, threshold_by_name? : Map[String, Double], check_error_stat? : String, check_error_stat_by_name? : Map[String, String], atol? : Double, rtol? : Double, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], check_average? : Bool) -> @comparator.AccuracyResult raise InputError
+
+pub fn reevaluate_with_thresholds(ArrayView[@comparator.SavedAccuracy], Map[String, @comparator.ScoreThreshold], check_average? : Bool) -> @comparator.AccuracyResult raise InputError
 
 pub fn resolve_shapes(@common.TensorMetadata, shapes? : Map[String, ReadOnlyArray[Int32]], dimensions? : Map[String, Int32]) -> Map[String, ReadOnlyArray[Int32]] raise InputError
 
@@ -268,6 +272,8 @@ pub using @comparator {type SavedScore}
 pub using @comparator {type ScoreIteration}
 
 pub using @comparator {type ScoreSummary}
+
+pub using @comparator {type ScoreThreshold}
 
 pub using @comparator {type Stats}
 

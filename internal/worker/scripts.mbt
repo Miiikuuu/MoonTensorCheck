@@ -17,6 +17,32 @@ pub fn start_script(
 }
 
 ///|
+/// Resolve one threshold per distinct output in a single round trip.
+/// The worker sees output names only, without tensors or saved scores.
+pub fn Session::thresholds(
+  self : Session,
+  names : Array[String],
+) -> Map[String, @mtc.ScoreThreshold] raise @mtc.InputError {
+  errdefer self.close()
+  self.handle.request({
+    "operation": "thresholds",
+    "names": @json.to_json(names),
+  })
+  guard self.handle.response() is Array(values) &&
+    values.length() == names.length() else {
+    raise @mtc.InvalidInput("unexpected number of script thresholds")
+  }
+  let bounds = Map([])
+  for i, name in names {
+    bounds[name] = @mtc.parse_score_threshold(values[i]) catch {
+      @mtc.InvalidInput(msg) =>
+        raise @mtc.InvalidInput("\{name}: invalid script threshold: \{msg}")
+    }
+  }
+  bounds
+}
+
+///|
 fn iteration_header(
   runner : String,
   runtime : Double?,

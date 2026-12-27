@@ -60,6 +60,8 @@ pub fn postprocess_iterations(RunResults, (String, IterationResult) -> Tensors r
 
 pub fn reevaluate(ArrayView[SavedAccuracy], metric? : String, threshold? : Double, threshold_by_name? : Map[String, Double], check_error_stat? : String, check_error_stat_by_name? : Map[String, String], atol? : Double, rtol? : Double, atol_by_name? : Map[String, Double], rtol_by_name? : Map[String, Double], check_average? : Bool) -> AccuracyResult raise InputError
 
+pub fn reevaluate_with_thresholds(ArrayView[SavedAccuracy], Map[String, ScoreThreshold], check_average? : Bool) -> AccuracyResult raise InputError
+
 pub fn saved_accuracy(AccuracyResult) -> SavedAccuracy raise InputError
 
 pub fn top_k(Tensors, k? : Int32, axis? : Int32, k_by_name? : Map[String, Int32], axis_by_name? : Map[String, Int32]) -> Tensors raise InputError
@@ -342,6 +344,7 @@ pub(all) struct SavedAccuracy {
   aggregation : String
   pairs : Array[SavedPair]
 }
+pub fn SavedAccuracy::output_names(Self) -> Array[String]
 pub fn SavedAccuracy::validate(Self) -> Unit raise InputError
 
 pub(all) struct SavedPair {
@@ -371,6 +374,11 @@ pub struct ScoreSummary {
   passed : Bool
   metric : MetricDecision?
   summary : ErrorSummary?
+}
+
+pub(all) enum ScoreThreshold {
+  MetricLimit(String, Double)
+  ErrorLimits(String, Double, Double)
 }
 
 #derive(@json.FromJson, @json.ToJson)

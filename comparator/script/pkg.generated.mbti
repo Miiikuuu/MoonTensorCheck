@@ -17,6 +17,7 @@ type Hooks
 pub fn Hooks::close(Self) -> Unit
 pub fn Hooks::compare(Self, String, @comparator.IterationResult, String, @comparator.IterationResult) -> @comparator.Comparison raise @moon_tensor_check.InputError
 pub fn Hooks::postprocess(Self, String, @comparator.IterationResult) -> @comparator.Tensors raise @moon_tensor_check.InputError
+pub fn Hooks::reevaluate(Self, ArrayView[@comparator.SavedAccuracy], check_average? : Bool) -> @comparator.AccuracyResult raise @moon_tensor_check.InputError
 
 #derive(@json.ToJson)
 pub(all) struct Script {

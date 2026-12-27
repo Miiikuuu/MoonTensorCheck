@@ -62,6 +62,7 @@ The target is the [Polygraphy 0.53.6 source tree](https://github.com/NVIDIA/Tens
 | v0.51, sample shapes | [Infer exact shapes from one feed](GRAPH.md#infer-shapes-from-one-sample) in sanitize and extract | [Polygraphy and CPU checks](../tests/backends/test_fallback_shapes.py) and [an exported Iris pipeline](../examples/integrations/python/specialize_iris.py) |
 | v0.52, static shapes | [Infer symbolic shapes with Python ONNX](GRAPH.md#infer-shapes-with-onnx) during editing, conversion and reduction | [Missing native runtime](../tests/backends/test_static_shapes.py), [numeric reduction](../tests/backends/test_reduce.py) and [CLI benchmarks](../benchmarks/shape_inference.py) |
 | v0.53, script scores | [Save, average and recheck named script results](OUTPUT_SCRIPTS.md#save-and-recheck-scores) | [Six Polygraphy result classes and negative cases](../tests/test_script_scores.py), [A3 recording benchmark](../benchmarks/output_scripts.py) |
+| v0.54, script thresholds | [Recheck scores with the same Python rule](OUTPUT_SCRIPTS.md#reuse-a-threshold-rule) | [Cross-CLI thresholds, aggregation and invalid policies](../tests/test_script_thresholds.py) |
 | Accelerator tools | Multi-GPU verification still requires a compatible host | Gate integration tests on available dependencies and hardware. Report unavailable tests separately |
 
 Backend-specific dependencies belong in optional packages. MoonBit packages, errors, async I/O and the CLI supply language-specific equivalents for common types, exceptions, logging and argument handling. A mapped feature needs a working entry point, examples and reproducible checks. Support for a subset of a backend does not imply support for all its devices or operators.
@@ -126,6 +127,7 @@ Backend-specific dependencies belong in optional packages. MoonBit packages, err
 | v0.51，样本形状推断 | 在清理模型或裁剪子图时[用一组样本推断形状](GRAPH.md#用一组样本推断形状) | [Polygraphy 和 CPU 对照](../tests/backends/test_fallback_shapes.py)、[导出的 Iris 流水线](../examples/integrations/python/specialize_iris.py) |
 | v0.52，静态形状推断 | 编辑、转换或缩减模型时[通过 ONNX 推断符号维度](GRAPH.md#用-onnx-静态推断形状) | [缺少原生运行库的环境](../tests/backends/test_static_shapes.py)、[数值故障缩减](../tests/backends/test_reduce.py)和[命令行基准](../benchmarks/shape_inference.py) |
 | v0.53，脚本评分 | [保存、平均和复查脚本返回的具名评分](OUTPUT_SCRIPTS.md#保存评分并复查) | [六类 Polygraphy 结果与异常输入](../tests/test_script_scores.py)、[A3 记录回放基准](../benchmarks/output_scripts.py) |
+| v0.54，脚本阈值 | [用同一段 Python 规则复查评分](OUTPUT_SCRIPTS.md#复用阈值规则) | [双 CLI 对照阈值、聚合方式和异常规则](../tests/test_script_thresholds.py) |
 | 加速器 | 实际多卡验证仍需具备多块兼容 GPU 的主机 | 依赖设备的项目单独记录实测与未测范围。 |
 
 后端依赖独立安装。公共类型、异常、日志和参数解析采用 MoonBit 对应机制。每项功能都会给出入口、示例与验证方法，并标明支持的设备、格式和算子范围。

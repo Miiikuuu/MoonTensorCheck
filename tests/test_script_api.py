@@ -66,7 +66,7 @@ class OutputScriptApi(unittest.TestCase):
             local = Path(folder, "classes.py")
             local.write_text(python, encoding="utf8")
             commands = [line for block in blocks(english, "sh") for line in block.splitlines()]
-            self.assertEqual(len(commands), 4)
+            self.assertEqual(len(commands), 5)
             for command in commands:
                 argv = shlex.split(command.removeprefix("moon run cmd/moontensorcheck -- "))
                 args = []
@@ -131,6 +131,18 @@ test "standalone script comparison and shutdown" {
   let comparison = scored.compare("A", processed, "B", processed)
   assert_true(comparison.passed)
   assert_true(comparison.checks[1].metric is Some({ value: 0.0, .. }))
+  let report = @mtc.compare_accuracy(runs, compare_func=(_, _) => comparison)
+  let saved = [@mtc.saved_accuracy(report)]
+  assert_true(scored.reevaluate(saved).passed)
+  assert_true(@mtc.reevaluate_with_thresholds(saved, {
+    "digit": MetricLimit("l2", 0.0),
+    "confidence": MetricLimit("l2", 0.002),
+  }).passed)
+  ignore(@test.expect_error(() => @mtc.reevaluate_with_thresholds(saved, {
+    "digit": MetricLimit("l2", 0.0),
+  })))
+  scored.close()
+  ignore(@test.expect_error(() => scored.reevaluate(saved)))
 }
 """.replace("SCRIPT_PATH", path)
         with patch.dict(os.environ, MTC_PYTHON=sys.executable):

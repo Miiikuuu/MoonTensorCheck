@@ -53,6 +53,7 @@ let usage =
   #|  --postprocess-func-script FILE.py[:FUNC]  Run trusted postprocess_outputs(row)
   #|  --compare-func-script FILE.py[:FUNC]      Run trusted compare_outputs(left, right)
   #|    Return named booleans or Polygraphy scores. Averaging requires thresholds_for.
+  #|    With check accuracy, use thresholds_for(name) on saved scores only.
   #|    Scripts override the corresponding built-in functions in run and --runs.
   #|  --compare NAME...  Apply all criteria to each pair (--compare-func is an alias)
   #|    Add --validate to require finite outputs from every runner in the same pass
@@ -218,9 +219,9 @@ fn parse_args(
     }
   }
   if scripts.postprocess is Some(_) || scripts.compare is Some(_) {
-    guard runs && !recheck else {
+    guard runs && !(recheck && scripts.postprocess is Some(_)) else {
       raise @mtc.InvalidInput(
-        "output scripts require raw results from --runs or run",
+        "output scripts require --runs or run, except comparison thresholds in check accuracy",
       )
     }
   }
@@ -232,7 +233,7 @@ fn parse_args(
     guard plot_paths.is_empty() else {
       raise @mtc.InvalidInput("--compare-func-script cannot supply error plots")
     }
-    scripts.check_average = check_average == Some(true)
+    scripts.check_average = !recheck && check_average == Some(true)
     guard !(scripts.check_average && fail_fast) else {
       raise @mtc.InvalidInput("--check-average cannot be used with --fail-fast")
     }

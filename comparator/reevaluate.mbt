@@ -5,6 +5,28 @@
 // rebuild verdicts from measurements and reject unavailable statistics.
 
 ///|
+/// A per-output threshold for one of the supported comparison families.
+/// A statistic threshold carries the statistic name, atol and rtol.
+pub(all) enum ScoreThreshold {
+  MetricLimit(String, Double)
+  ErrorLimits(String, Double, Double)
+}
+
+///|
+/// List each output once, preserving first appearance across pairs and rows.
+pub fn SavedAccuracy::output_names(self : SavedAccuracy) -> Array[String] {
+  let names = Map([])
+  for pair in self.pairs {
+    for row in pair.iterations {
+      for name, _ in row {
+        names[name] = true
+      }
+    }
+  }
+  names.keys().to_array()
+}
+
+///|
 priv struct Recheck {
   threshold : Double?
   threshold_by_name : Map[String, Double]
@@ -27,11 +49,15 @@ fn Recheck::is_simple(self : Recheck) -> Bool {
 }
 
 ///|
-fn SavedAccuracy::criterion(self : SavedAccuracy) -> String? raise InputError {
+fn SavedAccuracy::criterion(
+  self : SavedAccuracy,
+) -> (String?, Map[String, Bool]) raise InputError {
   let mut kind = None
+  let names = Map([])
   for pair in self.pairs {
     for row in pair.iterations {
-      for _, score in row {
+      for name, score in row {
+        names[name] = true
         let current = match score {
           Verdict(_) => continue
           Errors(_) => "simple"
@@ -44,7 +70,7 @@ fn SavedAccuracy::criterion(self : SavedAccuracy) -> String? raise InputError {
       }
     }
   }
-  kind
+  (kind, names)
 }
 
 ///|
@@ -52,7 +78,8 @@ fn Recheck::select(
   self : Recheck,
   results : ArrayView[SavedAccuracy],
   metric : String?,
-) -> SavedAccuracy raise InputError {
+  all_names? : Map[String, Bool],
+) -> (SavedAccuracy, Map[String, Bool]) raise InputError {
   let simple = self.is_simple()
   guard !simple ||
     (
@@ -66,20 +93,24 @@ fn Recheck::select(
   let mut selected = None
   for saved in results {
     saved.validate()
-    let kind = saved.criterion()
+    let (kind, names) = saved.criterion()
+    if all_names is Some(known) {
+      for name, _ in names {
+        known[name] = true
+      }
+    }
     if requested is None || kind == requested {
       guard selected is None else {
         raise InvalidInput(
           "ambiguous saved comparisons: select one metric or error statistic",
         )
       }
-      selected = Some(saved)
+      selected = Some((saved, kind, names))
     }
   }
-  guard selected is Some(result) else {
+  guard selected is Some((result, criterion, names)) else {
     raise InvalidInput("no saved comparison matches the requested criterion")
   }
-  let criterion = result.criterion()
   guard criterion is Some(kind) else {
     raise InvalidInput("no stored scores: compare the original outputs again")
   }
@@ -102,14 +133,6 @@ fn Recheck::select(
   } else if self.threshold is Some(limit) {
     check_metric_bound(kind, limit)
   }
-  let names = Map([])
-  for pair in result.pairs {
-    for row in pair.iterations {
-      for name, _ in row {
-        names[name] = true
-      }
-    }
-  }
   for
     keys in [
       self.threshold_by_name.keys(),
@@ -123,7 +146,7 @@ fn Recheck::select(
       }
     }
   }
-  result
+  (result, names)
 }
 
 ///|
@@ -215,7 +238,81 @@ pub fn reevaluate(
     atol_by_name,
     rtol_by_name,
   }
-  let saved = settings.select(results, metric)
+  let (saved, _) = settings.select(results, metric)
+  settings.apply(saved, check_average)
+}
+
+///|
+/// Recheck one saved criterion with a complete map of per-output limits.
+/// The threshold family selects a unique criterion. A script may also have
+/// seen outputs belonging only to other criteria in the same document.
+pub fn reevaluate_with_thresholds(
+  results : ArrayView[SavedAccuracy],
+  thresholds : Map[String, ScoreThreshold],
+  check_average? : Bool,
+) -> AccuracyResult raise InputError {
+  guard !thresholds.is_empty() else {
+    raise InvalidInput("expected per-output thresholds")
+  }
+  let settings : Recheck = {
+    threshold: None,
+    threshold_by_name: {},
+    stat: None,
+    stat_by_name: {},
+    atol: None,
+    rtol: None,
+    atol_by_name: {},
+    rtol_by_name: {},
+  }
+  let mut metric = None
+  for name, threshold in thresholds {
+    let kind = match threshold {
+      MetricLimit(kind, value) => {
+        check_metric_bound(kind, value)
+        kind
+      }
+      ErrorLimits(stat, atol, rtol) => {
+        guard stat is ("max" | "mean" | "median" | "quantile") else {
+          raise InvalidInput("\{name}: expected a scalar error statistic")
+        }
+        ignore(Tolerance::new(atol~, rtol~, equal_inf=false))
+        "simple"
+      }
+    }
+    guard metric is None || metric == Some(kind) else {
+      raise InvalidInput("\{name}: mixed threshold families")
+    }
+    metric = Some(kind)
+  }
+  let known = Map([])
+  let (saved, names) = settings.select(results, metric, all_names=known)
+  for name, _ in thresholds {
+    guard known.contains(name) else {
+      raise InvalidInput("unknown saved output: \{name}")
+    }
+  }
+  for name, _ in names {
+    guard thresholds.get(name) is Some(bound) else {
+      raise InvalidInput("\{name}: missing threshold")
+    }
+    match bound {
+      MetricLimit(_, value) => settings.threshold_by_name[name] = value
+      ErrorLimits(stat, atol, rtol) => {
+        settings.stat_by_name[name] = stat
+        settings.atol_by_name[name] = atol
+        settings.rtol_by_name[name] = rtol
+      }
+    }
+  }
+  settings.apply(saved, check_average)
+}
+
+///|
+fn Recheck::apply(
+  settings : Recheck,
+  saved : SavedAccuracy,
+  check_average : Bool?,
+) -> AccuracyResult raise InputError {
   let average = check_average.unwrap_or(saved.aggregation == "average")
   let pairs = saved.pairs.map(pair => {
     let iterations = pair.iterations.mapi((index, row) => {

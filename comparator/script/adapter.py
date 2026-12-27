@@ -141,6 +141,18 @@ class OutputScripts:
     def postprocess(self, row):
         return named_values(self.transform(row), "outputs")
 
+    def thresholds(self, names):
+        lookup = getattr(self.evaluate, "thresholds_for", None)
+        if not callable(lookup):
+            raise TypeError("check accuracy requires thresholds_for(name)")
+        bounds = []
+        for name in names:
+            try:
+                bounds.append(encode_threshold(lookup(name)))
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError(f"{name}: {error}") from error
+        return bounds
+
     def compare(self, left, right):
         results = named_values(self.evaluate(left, right), "comparison verdicts")
         for name, value in results.items():

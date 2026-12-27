@@ -34,6 +34,7 @@ pub fn Session::info(Self) -> @json.Json
 pub fn Session::next_feed(Self) -> @comparator.Tensors? raise @moon_tensor_check.InputError
 pub fn Session::packed(Self) -> PackedSession
 pub fn Session::postprocess(Self, String, @comparator.IterationResult) -> @comparator.Tensors raise @moon_tensor_check.InputError
+pub fn Session::thresholds(Self, Array[String]) -> Map[String, @comparator.ScoreThreshold] raise @moon_tensor_check.InputError
 
 // Type aliases
 

@@ -34,6 +34,8 @@ pub fn parse_runs(String) -> @comparator.RunResults raise @comparator.InputError
 
 pub fn parse_runs_bytes(BytesView) -> @comparator.RunResults raise @comparator.InputError
 
+pub fn parse_score_threshold(@moonbitlang/core/json.Json) -> @comparator.ScoreThreshold raise @comparator.InputError
+
 pub fn polygraphy_json(@comparator.RunResults) -> String raise @comparator.InputError
 
 // Errors
