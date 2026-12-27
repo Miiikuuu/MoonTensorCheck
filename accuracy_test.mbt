@@ -113,6 +113,57 @@ test "change saved thresholds without mutating original scores" {
 }
 
 ///|
+test "select one saved criterion with complete named thresholds" {
+  let a = sample(2)
+  let b = sample(3)
+  let runs = @moon_tensor_check.from_runs([
+    { name: "a", iterations: [a, a], },
+    { name: "b", iterations: [a, b], },
+  ])
+  let l2 = @moon_tensor_check.saved_accuracy(
+    @moon_tensor_check.compare_accuracy(runs, compare_func=(x, y) => {
+      @moon_tensor_check.compare_metric(x, y, metric="l2", threshold=0.1)
+    }),
+  )
+  let simple = @moon_tensor_check.saved_accuracy(
+    @moon_tensor_check.compare_accuracy(runs),
+  )
+  let data = [l2, simple]
+  assert_true(l2.output_names() == ["logits"])
+  let avg = @moon_tensor_check.reevaluate_with_thresholds(
+    data,
+    { "logits": MetricLimit("l2", 0.5) },
+    check_average=true,
+  )
+  assert_true(avg.passed && avg.pairs[0].mismatched == 1)
+  assert_false(@moon_tensor_check.reevaluate([l2]).passed)
+  let bound = @moon_tensor_check.parse_score_threshold({
+    "polygraphy_class": "SimpleThreshold",
+    "check_error_stat": "max",
+    "atol": 1.0,
+    "rtol": 0.0,
+  })
+  assert_true(
+    @moon_tensor_check.reevaluate_with_thresholds(data, { "logits": bound }).passed,
+  )
+  let invalid : Array[Map[String, @moon_tensor_check.ScoreThreshold]] = [
+    {},
+    { "unknown": MetricLimit("l2", 0.1) },
+    { "logits": MetricLimit("l2", -0.1) },
+    { "logits": MetricLimit("cosine", 2.0) },
+    { "logits": ErrorLimits("elemwise", 0.0, 0.0) },
+    { "logits": ErrorLimits("mean", -0.1, 0.0) },
+  ]
+  for thresholds in invalid {
+    ignore(
+      @test.expect_error(() => {
+        @moon_tensor_check.reevaluate_with_thresholds(data, thresholds)
+      }),
+    )
+  }
+}
+
+///|
 test "rechecking summaries avoids stale element diagnostics" {
   let a = sample(2)
   let b = sample(3)

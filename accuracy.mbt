@@ -6,6 +6,7 @@ pub using @comparator {
   type SavedAccuracy,
   type SavedPair,
   type SavedScore,
+  type ScoreThreshold,
   type ErrorSummary,
   type AccuracySummary,
   type PairSummary,
@@ -59,6 +60,27 @@ pub fn accuracy_json(
   reports : ArrayView[AccuracyResult],
 ) -> String raise InputError {
   @tensor_json.accuracy_json(reports) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Decode a Polygraphy threshold object for use with saved score rechecks.
+pub fn parse_score_threshold(value : Json) -> ScoreThreshold raise InputError {
+  @tensor_json.parse_score_threshold(value) catch {
+    e => raise input_error(e)
+  }
+}
+
+///|
+/// Select and recheck a saved criterion using one threshold per output.
+/// Preserves aggregation unless explicitly overridden.
+pub fn reevaluate_with_thresholds(
+  results : ArrayView[SavedAccuracy],
+  thresholds : Map[String, ScoreThreshold],
+  check_average? : Bool,
+) -> AccuracyResult raise InputError {
+  @comparator.reevaluate_with_thresholds(results, thresholds, check_average?) catch {
     e => raise input_error(e)
   }
 }

@@ -58,6 +58,16 @@ Use `L2Result`, `CosineSimilarityResult`, `PsnrResult`, `SnrResult`, `Perceptual
 
 For `--check-average`, implement `thresholds_for(name)` and provide a scalar default for `name=""`. Keep the same measurement and bounds for each output across samples. Booleans, elementwise checks and `--fail-fast` cannot be averaged. To change thresholds offline, use one metric family or one set of error statistics per saved criterion.
 
+### Reuse a threshold rule
+
+To apply the example's current limits to `drift.json`, reuse `DigitDrift`. Change its `thresholds_for` method to try a different policy. The command requests a threshold once per distinct output name. It never invokes the comparison body. An output file can contain multiple criteria. The thresholds must all belong to one family that matches a unique saved criterion.
+
+```sh
+moon run cmd/moontensorcheck -- check accuracy drift.json --compare-func-script examples/ascend/mnist_outputs.py:DigitDrift --per-sample --json
+```
+
+Use `--per-sample` to reproduce the default of Polygraphy 0.53.6's `check accuracy`, or `--check-average` to evaluate means. Omitting both keeps the saved aggregation in MoonTensorCheck. Use `--save-accuracy-results` with a new file to retain the updated scores. In MoonBit, call `hooks.reevaluate(saved)` or pass a map such as `{ "digit": MetricLimit("l2", 0.0), "confidence": MetricLimit("l2", 0.002) }` to `@mtc.reevaluate_with_thresholds`.
+
 ### Use the native library
 
 The [script package](../comparator/script/pkg.generated.mbti) accepts an optional interpreter and a per-request timeout in milliseconds, defaulting to 120000. A MoonBit callback can use `@mtc.from_verdicts` or `@mtc.from_scores({ "drift": Scalar("l2", 0.001, 0.002) })` directly. Combine tensor-only functions and `iteration_functions` in that order. Names must be unique across both groups.
@@ -150,6 +160,16 @@ moon run cmd/moontensorcheck -- check accuracy drift.json --metric l2 --threshol
 可返回 `polygraphy.comparator` 中的 `L2Result`、`CosineSimilarityResult`、`PsnrResult`、`SnrResult`、`PerceptualMetricsResult` 或 `OutputCompareResult`，同时提供对应的阈值对象和数值。没有计算的误差统计可成对省略绝对误差和相对误差。只有 `elemwise` 使用保留的布尔判定，其余判定均由分数和阈值计算。接口拒绝任意对象和仿造结果的字典。
 
 使用 `--check-average` 时请实现 `thresholds_for(name)`，并为 `name=""` 提供默认的标量判定规则。同一输出在各轮的指标和阈值需一致。布尔值、逐元素判定和 `--fail-fast` 无法用于平均判定。需要离线调整阈值时，每组结果应使用同一类指标或误差统计。
+
+### 复用阈值规则
+
+复用 `DigitDrift` 可把示例中的当前阈值应用到 `drift.json`。调整 `thresholds_for` 方法即可试验不同规则。每个不同的输出名只查询一次阈值，复查过程不会调用比较函数体。文件可保存多项比较，所有阈值必须属于同一类，且只能匹配其中一项。
+
+```sh
+moon run cmd/moontensorcheck -- check accuracy drift.json --compare-func-script examples/ascend/mnist_outputs.py:DigitDrift --per-sample --json
+```
+
+用 `--per-sample` 复现 Polygraphy 0.53.6 的 `check accuracy` 默认行为，用 `--check-average` 检查平均值。两项均省略时，MoonTensorCheck 保留文件中的聚合方式。用 `--save-accuracy-results` 指向新文件即可保留复查结果。MoonBit 用户可调用 `hooks.reevaluate(saved)`，或向 `@mtc.reevaluate_with_thresholds` 传入 `{ "digit": MetricLimit("l2", 0.0), "confidence": MetricLimit("l2", 0.002) }` 这样的映射。
 
 ### 在原生库中使用
 

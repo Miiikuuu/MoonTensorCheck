@@ -174,7 +174,7 @@ For two separate exports, [`run --load-outputs baseline.json candidate.json`](do
 
 Use `--runs` with a [directory of saved iterations](docs/WORKFLOWS.md#compare-a-directory-of-saved-iterations) or [read a large JSON run in batches](docs/INDEXED_RUNS.md#english). [Save scores](docs/WORKFLOWS.md#change-thresholds-without-loading-tensors) to change thresholds later. Repeat `--pair I J` to choose other zero-based pairs. Use `--runs FILE --validate` for NaN checks on every sample. In MoonBit, call `@mtc.parse_runs` or `@mtc.from_runs`, then `@mtc.compare_accuracy`, `@mtc.postprocess` or `@mtc.validate_runs`. See [run format and aggregation](docs/PORTING.md#run-results).
 
-Use [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#english) to check tolerances, L2 distance and cosine similarity in one run. Save all three scores and adjust each threshold later without loading the model. The MoonBit API accepts named callbacks through `@mtc.compare_many` and `@mtc.multi_accuracy_stream`.
+Use [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#english) to check tolerances, L2 distance and cosine similarity in one run. Save the scores and change thresholds [with a Python script](docs/OUTPUT_SCRIPTS.md#reuse-a-threshold-rule) or `@mtc.reevaluate_with_thresholds` without loading the model. For live runs, `@mtc.compare_many` and `@mtc.multi_accuracy_stream` accept named callbacks.
 
 Add [`--validate --compare simple l2`](docs/MULTI_COMPARE.md#check-finite-values-and-accuracy-together) to check for NaN and infinity across every runner while comparing selected pairs. The JSON report gives separate `validation` and `accuracy` results.
 
@@ -268,7 +268,7 @@ The report encodes nonfinite values as strings. Pair comparison loads both files
 
 To use a local checkout, place `MoonTensorCheck` and your existing `consumer` project in the same parent directory. From that directory, run `moon work init MoonTensorCheck consumer`. If you already have a workspace, run `moon work use MoonTensorCheck` instead.
 
-Add `"Miiikuuu/moon_tensor_check@0.53.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
+Add `"Miiikuuu/moon_tensor_check@0.54.0"` to the `import` list in `consumer/moon.mod`. Import the library in the calling package’s `moon.pkg`.
 
 ```moonbit
 import {
@@ -543,7 +543,7 @@ moon run cmd/moontensorcheck -- --runs examples/runs/three.json --pair 0 1 --met
 
 `--runs` 可以逐个读取[分轮保存的目录](docs/WORKFLOWS.md#逐轮比较保存结果)，也可以[分批读取单个大型 JSON 结果文件](docs/INDEXED_RUNS.md#简体中文)。[保存报告](docs/WORKFLOWS.md#不读原始张量重新设阈值)后可直接调整阈值复查。重复 `--pair I J` 可选择多对运行器，编号从 0 开始。用 `--runs FILE --validate` 检查每轮的 NaN。在 MoonBit 中先调用 `@mtc.parse_runs` 或 `@mtc.from_runs`，再调用 `@mtc.compare_accuracy`、`@mtc.postprocess` 或 `@mtc.validate_runs`。详见[结果格式与汇总规则](docs/PORTING.md#run-results)。
 
-用 [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#简体中文) 一次检查容差、L2 距离和余弦相似度。保存三项结果后，无需加载模型就能分别调整阈值。MoonBit 也可以用 `@mtc.compare_many` 和 `@mtc.multi_accuracy_stream` 传入具名比较函数。
+用 [`--compare simple distance_metrics`](docs/MULTI_COMPARE.md#简体中文) 一次检查容差、L2 距离和余弦相似度。保存评分后，可用 [Python 脚本](docs/OUTPUT_SCRIPTS.md#复用阈值规则)或 `@mtc.reevaluate_with_thresholds` 调整阈值，无需加载模型。实时运行时可用 `@mtc.compare_many` 和 `@mtc.multi_accuracy_stream` 传入具名比较函数。
 
 用 [`--validate --compare simple l2`](docs/MULTI_COMPARE.md#同时检查有限值和精度) 在比较指定运行器的同时，检查所有运行器是否出现 NaN 或无穷值。JSON 报告分别列出 `validation` 和 `accuracy` 的结果。
 
@@ -637,7 +637,7 @@ JSON 报告的 `checks` 先按基准顺序列出结果，再追加多余的输�
 
 可以通过本地工作区引入源码。假设现有项目 `consumer` 与克隆的 `MoonTensorCheck` 位于同一目录，在它们的父目录运行 `moon work init MoonTensorCheck consumer`。如果已有工作区，则用 `moon work use MoonTensorCheck` 添加模块。
 
-在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.53.0"`，在调用方的 `moon.pkg` 中导入库。
+在 `consumer/moon.mod` 的 `import` 列表中加入 `"Miiikuuu/moon_tensor_check@0.54.0"`，在调用方的 `moon.pkg` 中导入库。
 
 ```moonbit
 import {

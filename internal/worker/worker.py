@@ -283,6 +283,9 @@ def serve(create_session):
                     describe = getattr(session, "describe", None)
                     document(channel, describe() if describe else session.info)
                     continue
+                if isinstance(entries, dict) and entries.get("operation") == "thresholds":
+                    document(channel, session.thresholds(entries["names"]))
+                    continue
                 if isinstance(entries, dict) and entries.get("operation") in (
                     "postprocess",
                     "compare",

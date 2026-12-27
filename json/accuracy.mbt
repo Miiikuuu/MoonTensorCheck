@@ -39,16 +39,41 @@ fn score_number(value : Json?) -> Double raise @comparator.InputError {
 }
 
 ///|
+/// Decode the threshold portion of a score or a thresholds_for response.
+/// The caller validates ranges and whether the statistic can be rechecked.
+pub fn parse_score_threshold(
+  value : Json,
+) -> @comparator.ScoreThreshold raise @comparator.InputError {
+  guard value is Object(bounds) &&
+    bounds.get("polygraphy_class") is Some(String(tag)) else {
+    raise @comparator.InvalidInput("missing threshold type")
+  }
+  if tag == "SimpleThreshold" {
+    guard bounds.get("check_error_stat") is Some(String(stat)) else {
+      raise @comparator.InvalidInput("invalid saved error thresholds")
+    }
+    return ErrorLimits(
+      stat,
+      score_number(bounds.get("atol")),
+      score_number(bounds.get("rtol")),
+    )
+  }
+  for metric in ["l2", "cosine", "psnr", "snr", "lpips"] {
+    let (_, name, _) = score_kind(metric)
+    if name == tag {
+      return MetricLimit(metric, score_number(bounds.get("threshold")))
+    }
+  }
+  raise @comparator.InvalidInput("unsupported threshold type: \{tag}")
+}
+
+///|
 fn parse_errors(
   fields : Map[String, Json],
-  bounds : Map[String, Json],
+  stat : String,
+  atol : Double,
+  rtol : Double,
 ) -> @comparator.SavedScore raise @comparator.InputError {
-  guard bounds.get("polygraphy_class") is Some(String("SimpleThreshold")) &&
-    bounds.get("check_error_stat") is Some(String(stat)) else {
-    raise @comparator.InvalidInput("invalid saved error thresholds")
-  }
-  let atol = score_number(bounds.get("atol"))
-  let rtol = score_number(bounds.get("rtol"))
   let values = Map([])
   for mode in ["max", "mean", "median", "quantile"] {
     let a = fields.get("\{mode}_absdiff")
@@ -89,23 +114,21 @@ fn parse_score(
   }
   guard value is Object(fields) &&
     fields.get("polygraphy_class") is Some(String(kind)) &&
-    fields.get("thresholds") is Some(Object(bounds)) else {
+    fields.get("thresholds") is Some(bounds) else {
     raise @comparator.InvalidInput("invalid saved output")
   }
-  if kind == "OutputCompareResult" {
-    return parse_errors(fields, bounds)
-  }
-  for metric in ["l2", "cosine", "psnr", "snr", "lpips"] {
-    let (tag, threshold_tag, field) = score_kind(metric)
-    if kind == tag {
-      guard bounds.get("polygraphy_class") == Some(Json::string(threshold_tag)) else {
-        raise @comparator.InvalidInput("invalid threshold for \{tag}")
+  match parse_score_threshold(bounds) {
+    ErrorLimits(stat, atol, rtol) if kind == "OutputCompareResult" =>
+      parse_errors(fields, stat, atol, rtol)
+    MetricLimit(metric, threshold) => {
+      let (tag, _, field) = score_kind(metric)
+      guard kind == tag else {
+        raise @comparator.InvalidInput("invalid threshold for \{kind}")
       }
-      let score = score_number(fields.get(field))
-      return Scalar(metric, score, score_number(bounds.get("threshold")))
+      Scalar(metric, score_number(fields.get(field)), threshold)
     }
+    _ => raise @comparator.InvalidInput("invalid threshold for \{kind}")
   }
-  raise @comparator.InvalidInput("unsupported saved comparison: \{kind}")
 }
 
 ///|

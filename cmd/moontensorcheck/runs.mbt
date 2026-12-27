@@ -140,6 +140,12 @@ fn recheck_saved(
   mode : RunOptions,
   saved : ArrayView[@mtc.SavedAccuracy],
 ) -> @mtc.AccuracyResults raise @mtc.InputError {
+  if mode.scripts.compare is Some(spec) {
+    let result = mode.scripts
+      .open()
+      .reevaluate(saved, check_average?=mode.check_average)
+    return @mtc.combine_accuracy([spec.function], [result])
+  }
   let names = options.criteria.names
   if names.is_empty() {
     let single = @mtc.reevaluate(

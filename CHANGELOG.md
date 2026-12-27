@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.54.0
+
+- Reuse a comparison script's [per-output threshold rules](docs/OUTPUT_SCRIPTS.md#reuse-a-threshold-rule) in `check accuracy`. The worker receives distinct output names in one request. MoonBit rechecks the selected scores without invoking the raw comparison.
+- Expose `ScoreThreshold`, `reevaluate_with_thresholds` and `Hooks::reevaluate`. Reject missing measurements and mixed threshold families, preserve the saved aggregation by default and check the results against both Polygraphy and the original document.
+
 ## 0.53.0
 
 - Accept [named Polygraphy scores](docs/OUTPUT_SCRIPTS.md#save-and-recheck-scores) from comparison scripts. Save the original thresholds, check averages and re-evaluate measurements offline.

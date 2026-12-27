@@ -87,6 +87,31 @@ pub fn Hooks::postprocess(
 }
 
 ///|
+/// Use only the comparison script's thresholds_for(name) method. Resolve
+/// each distinct output once, then re-evaluate saved scores in MoonBit.
+pub fn Hooks::reevaluate(
+  self : Hooks,
+  results : ArrayView[@mtc.SavedAccuracy],
+  check_average? : Bool,
+) -> @mtc.AccuracyResult raise @mtc.InputError {
+  guard !self.closed && self.compare else {
+    raise @mtc.InvalidInput("no active comparison script")
+  }
+  errdefer self.close()
+  let names = Map([])
+  for item in results {
+    for name in item.output_names() {
+      names[name] = true
+    }
+  }
+  guard !names.is_empty() else {
+    raise @mtc.InvalidInput("no saved outputs to recheck")
+  }
+  let bounds = self.session.thresholds(names.keys().to_array())
+  @mtc.reevaluate_with_thresholds(results, bounds, check_average?)
+}
+
+///|
 /// Invoke the comparator and validate the named scores or boolean verdicts.
 pub fn Hooks::compare(
   self : Hooks,
